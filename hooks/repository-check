@@ -3,6 +3,7 @@
 # Usage: repository-check [repository-root]
 set -euo pipefail
 
+HERE="$(cd "$(dirname "$0")" && pwd)"
 root="${1:-$(git rev-parse --show-toplevel 2>/dev/null || true)}"
 if [ -z "$root" ] || ! git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   echo "STATUS: blocked"
@@ -54,7 +55,11 @@ else
   needs=1
 fi
 
-if git diff --quiet && git diff --cached --quiet; then
+if ! tree_status="$(git status --porcelain --untracked-files=normal --ignore-submodules=none)"; then
+  echo "Working tree: cannot inspect"
+  echo "STATUS: blocked"
+  exit 3
+elif [ -z "$tree_status" ]; then
   echo "Working tree: clean"
 else
   echo "Working tree: has changes (review before rebasing or submitting)"
@@ -90,6 +95,21 @@ else
   echo "  branch or moving the work to its own working tree is what removes the report."
 fi
 
+# Ordinary project plans share these filenames. Require the machine-readable
+# TaskFlow header pair (the Spec scaffold only carries a version and its title).
+for file in prd.md plan.md spec.md todo.md; do
+  [ -f "$file" ] || continue
+  if [ "$file" = todo.md ]; then
+    [ "$(bash "$HERE/markdown-field" 'Todo entry' "$file" 2>/dev/null)" = 1 ] || continue
+  else
+    version="$(bash "$HERE/markdown-field" 'Task version' "$file" 2>/dev/null)" || continue
+    [[ "$version" =~ ^v[1-9][0-9]*$ ]] || continue
+    bash "$HERE/markdown-field" Status "$file" >/dev/null 2>&1 || { [ "$file" = spec.md ] && grep -q '^# Spec — ' "$file"; } || continue
+  fi
+  echo "Misplaced TaskFlow document: $file"
+  needs=1
+done
+
 # A task directory (active or achieved) that no Todo `- Task:` line names is a
 # lost Todo record beside live documents — actionable integrity, unlike the
 # informational uncommitted-artifact lines above. Report only: never delete.
@@ -100,6 +120,13 @@ if [ -d TaskFlowDocs ]; then
   if [ -f TaskFlowDocs/todo.md ]; then
     refs="$(sed -n 's/^- Task: `\([^`]*\)`.*/\1/p' TaskFlowDocs/todo.md | sed 's|/*$||')"
   fi
+  while IFS= read -r ref; do
+    [[ "$ref" =~ ^TaskFlowDocs/(achieved/)?[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9][a-z0-9-]*$ ]] || continue
+    if [ ! -d "$ref" ]; then
+      echo "Todo references missing task directory: $ref"
+      needs=1
+    fi
+  done <<< "$refs"
   for dir in TaskFlowDocs/*/ TaskFlowDocs/achieved/*/; do
     [ -d "$dir" ] || continue
     [ -f "$dir/prd.md" ] || [ -f "$dir/plan.md" ] || continue

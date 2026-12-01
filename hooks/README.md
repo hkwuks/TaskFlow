@@ -24,6 +24,7 @@ taskflow/hooks/
 ├── test-diagnostic-log # privacy, export and nonblocking fixture
 ├── ledger-lock                 # nonblocking guard for task evidence and handoff
 ├── reuse-worktree             # journaled reuse and evidence restoration
+├── test-task-integrity       # planning draft and task layout regression fixture
 ├── test-ledger-lock           # concurrent handoff guard fixture
 ├── test-worktree-candidates # archived worktree discovery fixture
 ├── test-reuse-worktree        # archived worktree reuse fixture

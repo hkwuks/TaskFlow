@@ -110,6 +110,23 @@ write_file() {
   mv "$tmp" "$path"
 }
 
+# Describe exactly the regular files a promotion created. Anything else, including
+# a hidden entry, cannot be discarded by unpromote.
+scaffold_files() (
+  shopt -s dotglob nullglob
+  local dir="$1" file name hash
+  local -a digest=(sha256sum)
+  command -v sha256sum >/dev/null 2>&1 || digest=(shasum -a 256)
+  [ -d "$dir" ] && [ ! -L "$dir" ] || fail "Cannot verify task directory: $dir"
+  for file in "$dir"/*; do
+    name=${file##*/}
+    case "$name" in prd.md|plan.md|spec.md) ;; *) fail "Additional task content: $file" ;; esac
+    [ -f "$file" ] && [ ! -L "$file" ] || fail "Not an original regular file: $file"
+    hash="$("${digest[@]}" < "$file")" || fail "Cannot fingerprint $file"
+    printf '%s=%s\n' "$name" "${hash%% *}"
+  done
+)
+
 ends_with_newline() {
   [ -s "$1" ] || return 1
   [ "$(tail -c 1 "$1" | od -An -tx1 | tr -d ' \n')" = "0a" ]
@@ -456,6 +473,13 @@ END {
     if (j == 0) die(ENVIRON["TASKFLOW_NOTFOUND"])
     a = bstart(j); b = bend(j)
     loadpairs(pairs, a, b)
+    initial = ENVIRON["TASKFLOW_INITIAL_FILES"]
+    if (initial != "" && !setr(a, b, "Initial files", initial)) {
+      for (i = a; i <= b; i++) if (at(line[i], "- Task: ")) {
+        insert(i + 1, "- Initial files: " initial)
+        break
+      }
+    }
     emit()
     exit 0
   }
@@ -1012,8 +1036,6 @@ case "$command" in
     if [ -e "$root/TaskFlowDocs/$task" ]; then fail "task already exists: $task"; fi
     docs="$root/TaskFlowDocs"
     base="$docs/$task"
-    prd="$base/prd.md"
-    plan="$base/plan.md"
     todo="$docs/todo.md"
     [ -f "$todo" ] || fail "todo.md missing; promotion not started"
 
@@ -1027,7 +1049,8 @@ case "$command" in
       TASKFLOW_NOTFOUND="Todo entry not found: $todo_id" | sed -n '2p')"
 
     bash "$SCRIPT_DIR/version-baseline" init "$root" "$task" v1 || fail "Git baseline not established; promotion not started"
-    mkdir -p "$base"
+    scaffold="$work/scaffold"
+    mkdir "$scaffold"
     {
       printf '%s\n' "# $title"
       printf '%s\n' '> Task version: v1' '> Status: planning' ''
@@ -1059,7 +1082,7 @@ case "$command" in
 
 ## Open Questions
 '
-    } | write_file "$prd"
+    } > "$scaffold/prd.md"
 
     {
       printf '%s\n' "# Plan — $title"
@@ -1125,7 +1148,7 @@ case "$command" in
 
 - v1 — planning.
 '
-    } | write_file "$plan"
+    } > "$scaffold/plan.md"
 
     if [ "$size" = "large" ]; then
       {
@@ -1148,7 +1171,7 @@ case "$command" in
 
 ## Open Questions
 '
-      } | write_file "$base/spec.md"
+      } > "$scaffold/spec.md"
     fi
 
     {
@@ -1157,8 +1180,13 @@ case "$command" in
       printf 'Task\t`TaskFlowDocs/%s/`\n' "$task"
       printf 'Next action\tComplete PRD / Spec / Plan and request approval.\n'
     } > "$tmp_pairs"
+    initial_files="$(scaffold_files "$scaffold" | paste -sd ' ' -)" || fail "Cannot record initial task files"
+    mkdir "$base" || fail "Cannot create new task directory: $base"
+    for doc in "$scaffold"/*; do
+      (set -o noclobber; cat "$doc" > "$base/${doc##*/}") || fail "Task creation interrupted; inspect $base"
+    done
     run_awk_to "$todo" "$todo" TASKFLOW_CMD=edit TASKFLOW_ID="$todo_id" TASKFLOW_PAIRS="$tmp_pairs" \
-      TASKFLOW_NOTFOUND="Todo entry not found: $todo_id"
+      TASKFLOW_INITIAL_FILES="$initial_files" TASKFLOW_NOTFOUND="Todo entry not found: $todo_id"
     echo "promote OK: $todo_id -> $task ($size)"
     workspace="$(git -C "$root" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$root")"
     branch="$(git -C "$root" symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
@@ -1170,17 +1198,7 @@ case "$command" in
     echo 'Before drafting, consider available capabilities (skills, tools, MCP, agents) for the current phase; use those that help, or work unaided.'
     ;;
 
-  # The inverse of `promote`, for the case `promote` itself now refuses but
-  # older trees and hand-written links can still carry: a Task: path that points
-  # at a directory somebody meant to be a different name. `remove` cannot be
-  # that inverse — it refuses a promoted entry on purpose, because deleting the
-  # entry would orphan the directory. This deletes the directory and then the
-  # link, in that order, so a failure leaves the entry still pointing at
-  # something real instead of at nothing.
-  #
-  # What it refuses is the whole of its safety. There is no backup: the
-  # directory is removed, and the four conditions below are what keeps that from
-  # being somebody's work in progress.
+  # Only an untouched, untracked scaffold can be withdrawn automatically.
   unpromote)
     split_root "$@"
     [ "${#rest[@]}" -eq 2 ] || fail 'usage: task unpromote <todo-id> <reason> [--root <path>]'
@@ -1221,9 +1239,10 @@ case "$command" in
       fail "TaskFlowDocs/$task/ holds tracked files; undo it with Git, not with unpromote"
     fi
 
-    # The remaining three answer "has anyone started?" without comparing against
-    # the promote template, whose wording changes: an approval that is not still
-    # `requested`, or a document that has left `planning`, is somebody's work.
+    # Preserve the specific lifecycle diagnostics before comparing the receipt.
+    for doc in plan.md prd.md; do
+      [ -f "$base/$doc" ] && [ ! -L "$base/$doc" ] || fail "Missing or replaced task document: $base/$doc"
+    done
     approval_status="$(sed -n '/^## Approval$/,/^## /s/^- Status: //p' "$base/plan.md" 2>/dev/null | head -1)"
     [ "$approval_status" = "requested" ] \
       || fail "plan.md's Approval is not 'requested' (${approval_status:-missing}); this promotion has been worked on"
@@ -1233,14 +1252,10 @@ case "$command" in
         || fail "$doc is not at '> Status: planning' (${doc_status:-missing}); this promotion has been worked on"
     done
 
-    # Printed before the removal, so the caller sees what is about to go. There
-    # is no undo, and this line is the only record of what was there.
-    echo "removing TaskFlowDocs/$task/:"
-    for f in "$base"/*; do
-      [ -e "$f" ] || continue
-      echo "  ${f##*/}"
-    done
-    rm -rf "$base"
+    initial_files="$(printf '%s\n' "$entry" | sed -n 's/^- Initial files: //p')"
+    [ -n "$initial_files" ] || fail "Original file list missing; preserve and inspect TaskFlowDocs/$task/"
+    current_files="$(scaffold_files "$base" | paste -sd ' ' -)" || fail "Task files could not be verified; directory preserved"
+    [ "$initial_files" = "$current_files" ] || fail "Original files are missing or changed; preserve and inspect TaskFlowDocs/$task/"
 
     {
       printf 'Status\tinbox\n'
@@ -1248,11 +1263,37 @@ case "$command" in
       printf 'Next action\tClarify and promote when ready.\n'
       printf 'Updated\t%s\n' "$today"
     } > "$tmp_pairs"
-    run_awk_to "$todo" "$todo" TASKFLOW_CMD=edit TASKFLOW_ID="$todo_id" TASKFLOW_PAIRS="$tmp_pairs" \
-      TASKFLOW_NOTFOUND="Todo entry not found: $todo_id"
-    run_awk_to "$todo" "$todo" TASKFLOW_CMD=next TASKFLOW_ID="$todo_id" \
+    # Prepare both edits before moving any user files. A failed edit leaves the
+    # original task and its registration intact.
+    run_awk_to "$work/unpromoted" "$todo" TASKFLOW_CMD=edit TASKFLOW_ID="$todo_id" TASKFLOW_PAIRS="$tmp_pairs" \
+      TASKFLOW_INITIAL_FILES=none TASKFLOW_NOTFOUND="Todo entry not found: $todo_id"
+    holding="$(mktemp -d "$docs/.unpromote.$task.XXXXXX")"
+    if ! run_awk_to "$holding/todo" "$work/unpromoted" TASKFLOW_CMD=next TASKFLOW_ID="$todo_id" \
       TASKFLOW_NEXT_ACTION="Clarify and promote when ready." TASKFLOW_NOTES="Unpromoted $today: $reason" \
-      TASKFLOW_NOTFOUND="Todo entry not found: $todo_id"
+      TASKFLOW_NOTFOUND="Todo entry not found: $todo_id"; then
+      rmdir "$holding"
+      fail "Cannot prepare Todo update; directory preserved"
+    fi
+    mv "$base" "$holding/scaffold" || fail "Directory move failed; inspect $holding"
+    # Other editors can write between the initial check and the move. Verify the
+    # captured directory before committing the Todo change or discarding files.
+    if ! captured="$(scaffold_files "$holding/scaffold" | paste -sd ' ' -)" || [ "$captured" != "$initial_files" ]; then
+      if [ ! -e "$base" ] && [ ! -L "$base" ]; then
+        mv "$holding/scaffold" "$base"
+        rm "$holding/todo"
+        rmdir "$holding"
+        fail "Task files changed during withdrawal; restored $base"
+      fi
+      fail "Task path was recreated; both copies preserved. Inspect $holding"
+    fi
+    mv "$holding/todo" "$todo" || fail "Todo update failed; restore scaffold from $holding"
+    echo "removing TaskFlowDocs/$task/:"
+    for doc in plan.md prd.md spec.md; do
+      [ -f "$holding/scaffold/$doc" ] || continue
+      echo "  $doc"
+      rm -- "$holding/scaffold/$doc"
+    done
+    rmdir "$holding/scaffold" "$holding"
 
     echo "unpromote OK: $todo_id ($task)"
     # Stated here rather than in a document, because the next thing a caller
