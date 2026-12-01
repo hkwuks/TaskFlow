@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Read recorded child links and checkpoints without acquiring any worktree membership.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/task-run-context"
+[ "$#" -ge 1 ] || invalid 'Usage: task-children PARENT-TODO [--child-root child-task-id linked-checkout]...'
+root="$(git rev-parse --show-toplevel)"
+resolve_todo "$1"; shift
+parent="$task"; parent_version="$(bash "$HERE/markdown-field" 'Task version' "$base/plan.md")"
+roots=()
+while IFS= read -r -d '' field; do
+  case "$field" in 'worktree '*) roots+=("${field#worktree }");; esac
+done < <(git -C "$root" worktree list --porcelain -z)
+selected_ids=(); selected_roots=()
+while [ "$#" -gt 0 ]; do
+  [ "$#" -ge 3 ] && [ "$1" = --child-root ] && bash "$HERE/task-id" "$2" || invalid 'Invalid --child-root.'
+  requested="$(git -C "$3" rev-parse --show-toplevel)" || invalid 'Child checkout unavailable.'
+  known=no
+  for candidate in "${roots[@]}"; do [ "$candidate" != "$requested" ] || known=yes; done
+  [ "$known" = yes ] || invalid 'Select a linked checkout in the same repository.'
+  selected_ids+=("$2"); selected_roots+=("$requested"); shift 3
+done
+# Parse only the real Related Tasks section. Template examples inside fences are inert.
+links() {
+  awk -v role="$1" '
+    { sub(/\r$/, ""); text=$0; sub(/^ ? ? ?/, "", text)
+      mark=substr(text,1,1); n=0
+      if (mark=="`" || mark=="~") while(substr(text,n+1,1)==mark) n++
+      if (fence!="") {
+        if (mark==fence && n>=width && substr(text,n+1) ~ /^[[:space:]]*$/) fence=""
+        next
+      }
+      if (n>=3 && (mark!="`" || index(substr(text,n+1),"`")==0)) {fence=mark; width=n; next}
+    }
+    /^## / {inside=($0=="## Related Tasks"); if(inside) blocks++; next}
+    inside && index($0,"- " role ": ")==1 {
+      line=substr($0,length(role)+5); gsub(/`/,"",line)
+      sub(/^[[:space:]]+/,"",line); sub(/[[:space:]]+$/,"",line)
+      if (line=="" || line=="None") next
+      if (role=="Parent") {print line; next}
+      count=split(line,paths,/[[:space:],]+/)
+      for(i=1;i<=count;i++) if(paths[i]!="") print paths[i]
+    }
+    END { if (fence!="" || blocks>1) exit 3 }
+  ' "$2"
+}
+child_summary() (
+  child="$1"; scope=("${roots[@]}"); chosen=0
+  for i in "${!selected_ids[@]}"; do
+    if [ "${selected_ids[i]}" = "$child" ]; then
+      scope=("${selected_roots[i]}"); chosen=$((chosen+1))
+    fi
+  done
+  [ "$chosen" -le 1 ] || blocked 'duplicate checkout selection'
+  matches=()
+  for candidate in "${scope[@]}"; do
+    for prefix in TaskFlowDocs TaskFlowDocs/achieved; do
+      dir="$candidate/$prefix/$child"
+      if [ -f "$dir/plan.md" ]; then
+        direct_path "$candidate" TaskFlowDocs achieved || blocked 'indirect archive path'
+        direct_path "$candidate/$prefix" "$child" plan.md || blocked 'indirect child path'
+        matches+=("$dir")
+      fi
+    done
+  done
+  case "${#matches[@]}" in
+    0) blocked 'missing child checkout or archive' ;;
+    1) dir="${matches[0]}" ;;
+    *) blocked "ambiguous child copies; select --child-root $child <checkout>" ;;
+  esac
+  parent_link="$(links Parent "$dir/plan.md")" || blocked 'invalid child relationship'
+  if [[ "$parent_link" =~ ^TaskFlowDocs/(achieved/)?([a-z0-9-]+)/?[[:space:]]+\(Task[[:space:]]version:[[:space:]](v[1-9][0-9]*)\)$ ]]; then
+    [ "${BASH_REMATCH[2]}" = "$parent" ] || blocked 'child points to a different parent'
+    basis="${BASH_REMATCH[3]}"
+  else
+    blocked 'missing or ambiguous versioned parent relationship'
+  fi
+  version="$(bash "$HERE/markdown-field" 'Task version' "$dir/plan.md")" || blocked 'invalid child version'
+  [[ "$version" =~ ^v[1-9][0-9]*$ ]] || blocked 'invalid child version'
+  phase="$(bash "$HERE/markdown-field" Status "$dir/plan.md")" || blocked 'invalid child phase'
+  rows="$(list_records "$dir" "$version")" || blocked 'invalid child checkpoints'
+  printf 'child\t%s\t%s\t%s\tparent-basis=%s\n' "$child" "$version" "$phase" "$basis"
+  if [ -n "$rows" ]; then printf '%s\n' "$rows"; else echo 'no-checkpoints'; fi
+  [ "$basis" = "$parent_version" ] || blocked "review child against current parent $parent_version"
+)
+children="$(links Children "$base/plan.md")" || blocked 'Invalid Related Tasks section.'
+[ -n "$children" ] || { echo 'no-children'; exit 0; }
+result=0
+while IFS= read -r path; do
+  child="${path%/}"; child="${child#TaskFlowDocs/}"; child="${child#achieved/}"
+  if ! bash "$HERE/task-id" "$child" >/dev/null 2>&1; then
+    echo 'unavailable: invalid child task path'; result=3; continue
+  fi
+  if output="$(child_summary "$child" 2>&1)"; then printf '%s\n' "$output"
+  else printf 'unavailable\t%s\t%s\n' "$child" "$output"; result=3; fi
+done <<< "$children"
+exit "$result"

@@ -4,6 +4,8 @@ Read this reference when configuring TaskFlow on a host that supports lifecycle 
 
 ## What a host/harness hook is
 
+Claude Code, Codex, CodeBuddy, dsh and Trae can use the same explicit `task-dispatch` command wherever their Agent has shell access to the designated checkout. A host with a scheduler can deliver the bound prompt on its own cadence. Hosts without a configured scheduler can continue the task manually. See [recurring research](recurring.md) for the Codex setup and the shared execution protocol.
+
 A **host/harness hook** is a script or MCP-tool call that the Agent's host runs automatically at a lifecycle event (session start, a tool call, a turn stop, compaction). The host hands the hook one JSON event on stdin and the hook may reply with JSON to add context, block/annotate an action, or (on permission events) approve or deny. Hooks are deterministic and host-side; they do not run a second LLM by default, and they never see the model's reasoning.
 
 Hooks are **optional optimization, not a prerequisite**. A host without hooks runs the exact same TaskFlow flow; the Agent itself performs every step a hook would have automated.
@@ -382,6 +384,12 @@ repo-root/
         ├── test-write-entry           # resumed writers and external first planning
         ├── reuse-worktree             # journaled reuse and evidence restoration
         ├── test-task-integrity       # planning draft and task layout regression fixture
+        ├── task-run                  # claim, checkpoint and resume approved research windows
+        ├── task-run-context          # resolve Todo records and read window checkpoints
+        ├── run-intervals.awk         # merge verified dates and compute remaining gaps
+        ├── task-children             # read child status and outstanding observations
+        ├── task-dispatch             # deliver a scheduled observation to its designated checkout
+        ├── test-recurring-tasks      # exercise manual, parent and scheduled entry points
         ├── test-ledger-lock           # concurrent handoff guard fixture
         ├── test-worktree-candidates    # archived worktree discovery fixture
         ├── test-reuse-worktree        # archived worktree reuse fixture

@@ -343,9 +343,9 @@ try {
     # can be caught automatically.
     #
     if ($env:TASKFLOW_STDIN_SELFCHECK -ne '1') {
-        foreach ($reuseTest in @('test-ledger-lock', 'test-reuse-worktree')) {
-            & "$here\run-hook.cmd" $reuseTest (Join-Path $Root $reuseTest)
-            if ($LASTEXITCODE -ne 0) { throw "$reuseTest failed" }
+        foreach ($fixtureTest in @('test-ledger-lock', 'test-reuse-worktree', 'test-recurring-tasks')) {
+            & "$here\run-hook.cmd" $fixtureTest (Join-Path $Root $fixtureTest)
+            if ($LASTEXITCODE -ne 0) { throw "$fixtureTest failed" }
         }
         & "$here\run-hook.cmd" test-multi-todo (Join-Path $Root 'multi-todo')
         if ($LASTEXITCODE -ne 0) { throw 'multi Todo test failed' }

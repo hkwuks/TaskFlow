@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Each call is short-lived. A fencing receipt spans calls; Git carries only research results.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/task-run-context"
+source "$HERE/ledger-lock"
+source "$HERE/worktree-owner"
+usage() {
+  echo 'Usage in the task checkout: task-run list TODO vN | show|claim TODO vN FROM..TO | recover TODO vN FROM..TO observed-receipt | save TODO vN FROM..TO receipt partial|complete verified-dates summary evidence-ref' >&2
+  exit 2
+}
+[ "$#" -ge 3 ] || usage
+action="$1"; todo="$2"; version="$3"; shift 3
+case "$action:$#" in list:0|show:1|claim:1|recover:2|save:6) ;; *) usage ;; esac
+[[ "$version" =~ ^v[1-9][0-9]*$ ]] || usage
+root="$(git rev-parse --show-toplevel)" || exit 2
+gitdir="$(git rev-parse --absolute-git-dir)" || exit 2
+case "$action" in
+  list|show) ;;
+  *)
+    [ -f "$gitdir/commondir" ] || blocked 'Select the designated linked task worktree.'
+    taskflow_ledger_acquire "$gitdir" || blocked 'Worktree busy or handoff pending; retry.'
+    temporary=''; lease_tmp=''
+    cleanup() {
+      [ -z "$temporary" ] || rm -f -- "$temporary"
+      [ -z "$lease_tmp" ] || rm -f -- "$lease_tmp"
+      taskflow_ledger_release
+    }
+    trap cleanup EXIT
+    [ "$(git -C "$root" rev-parse --absolute-git-dir)" = "$gitdir" ] || blocked 'Worktree changed.'
+    ;;
+esac
+resolve_todo "$todo"
+if [ "$action" = list ]; then list_records "$base" "$version"; exit; fi
+window="$1"; shift
+[[ "$window" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\.\.[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || usage
+coverage() {
+  awk -v window="$window" -v previous="$1" -v verified="$2" -f "$HERE/run-intervals.awk" || invalid 'Use valid ISO dates inside the requested FROM..TO window.'
+}
+coverage - - >/dev/null
+direct_path "$base" runs "$version" "$window.tsv" || blocked 'Indirect checkpoint path.'
+folder="$base/runs/$version"; file="$folder/$window.tsv"
+if [ "$action" = show ]; then
+  [ -f "$file" ] || blocked 'No saved checkpoint for this window.'
+  sed 's/\r$//' "$file"; exit
+fi
+[ "$todo_state" = in_progress ] && [ "$base" = "$root/TaskFlowDocs/$task" ] || blocked 'The Todo is not actively executing in this checkout.'
+[ "$(bash "$HERE/markdown-field" 'Task version' "$base/plan.md")" = "$version" ] || blocked 'Task version changed; inspect the current Plan.'
+phase="$(bash "$HERE/markdown-field" Status "$base/plan.md")"
+case "$phase" in in_progress|checking) ;; *) blocked "Task cannot run in phase $phase." ;; esac
+direct_path "$base" prd.md && bash "$HERE/completion-gate" --approval-only "$base" >/dev/null || blocked 'Task approval is unavailable.'
+owner_identity && owner_load && [ "$branch" != @detached ] || blocked 'Select a named task branch with a stable session ID.'
+
+last=''; run_state=new; covered=-; digest=new
+if [ -e "$file" ]; then
+  [ -f "$file" ] || blocked 'Invalid checkpoint file.'
+  last="$(tail -n 1 "$file")"
+  last="${last%$'\r'}"
+  IFS=$'\t' read -r saved_version saved_window run_state covered gaps summary evidence <<< "$last"
+  [ "$saved_version" = "$version" ] && [ "$saved_window" = "$window" ] &&
+    [[ "$run_state" =~ ^(partial|complete)$ ]] && [ -n "$evidence" ] || blocked 'Invalid checkpoint; inspect before continuing.'
+  digest="$(git hash-object --no-filters "$file")"
+fi
+# A saved revision invalidates an old receipt even after a crash before cleanup.
+leases="$gitdir/taskflow/run-claims/$task/$version"
+direct_path "$gitdir" taskflow run-claims "$task" "$version" "$window" || blocked 'Indirect claim path.'
+lease="$leases/$window"; holder=''; claim_id=''; before=''
+if [ -f "$lease" ]; then
+  IFS=$'\t' read -r holder claim_id before < "$lease" || blocked 'Invalid claim; inspect before recovery.'
+  [ -n "$holder" ] && [ -n "$claim_id" ] && [ -n "$before" ] || blocked 'Invalid claim.'
+  if [ "$before" != "$digest" ]; then claim_id=''; fi
+fi
+case "$action" in
+  claim|recover)
+    if [ "$run_state" = complete ]; then printf 'complete\t%s\n' "$last"; exit 0; fi
+    if [ "$action" = recover ]; then
+      [ -n "$claim_id" ] && [ "$1" = "$claim_id" ] || blocked 'Claim changed; inspect the current holder.'
+    elif [ -n "$claim_id" ]; then
+      printf 'occupied\t%s\t%s\n' "$holder" "$claim_id" >&2
+      exit 3
+    fi
+    owner_join no || blocked 'Could not register worktree writer.'
+    mkdir -p -- "$leases"
+    lease_tmp="$(mktemp "$leases/claim.XXXXXXXXXXXX")"
+    claim_id="${lease_tmp##*/}"
+    printf '%s\t%s\t%s\n' "$owner_id" "$claim_id" "$digest" > "$lease_tmp"
+    mv -f -- "$lease_tmp" "$lease"; lease_tmp=''
+    printf 'claimed\t%s\t%s\n' "$claim_id" "$run_state"
+    ;;
+  save)
+    supplied="$1"; result="$2"; verified="$3"; summary="$4"; evidence="$5"
+    [[ "$verified" =~ ^[0-9.,-]+$ ]] || invalid 'Invalid verified dates.'
+    [[ "$result" =~ ^(partial|complete)$ ]] || usage
+    for field in "$summary" "$evidence"; do
+      [ -n "$field" ] && [[ "$field" != *[[:cntrl:]]* ]] || invalid 'Provide single-line, shareable summary and evidence reference.'
+    done
+    merged="$(coverage "$covered" "$verified")"
+    IFS=$'\t' read -r covered gaps <<< "$merged"
+    [ "$result" != complete ] || [ "$gaps" = - ] || invalid "Unverified dates: $gaps"
+    row="$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s' "$version" "$window" "$result" "$covered" "$gaps" "$summary" "$evidence")"
+    if [ "$row" = "$last" ]; then
+      # A retried save may arrive after another writer claimed the same partial window.
+      if [ -n "$claim_id" ] && [ "$claim_id" = "$supplied" ] && [ "$holder" = "$owner_id" ]; then rm -f -- "$lease"; fi
+      printf 'recorded\t%s\n' "$row"; exit 0
+    fi
+    [ "$run_state" != complete ] || blocked 'Window already completed with a different result.'
+    [ -n "$claim_id" ] && [ "$supplied" = "$claim_id" ] && [ "$holder" = "$owner_id" ] || blocked 'Stale or missing claim; inspect and claim the window again.'
+    owner_join no || blocked 'Could not register worktree writer.'
+    mkdir -p -- "$folder"
+    temporary="$(mktemp "$folder/.checkpoint.XXXXXXXX")"
+    if [ -f "$file" ]; then cat "$file" > "$temporary"; fi
+    printf '%s\n' "$row" >> "$temporary"
+    mv -f -- "$temporary" "$file"; temporary=''
+    rm -f -- "$lease"
+    printf 'recorded\t%s\n' "$row"
+    ;;
+esac

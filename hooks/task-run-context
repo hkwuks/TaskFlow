@@ -1,0 +1,40 @@
+# Shared by task-run and the parent view. Caller supplies root and HERE.
+blocked() { printf '%s\n' "$*" >&2; exit 3; }
+invalid() { printf '%s\n' "$*" >&2; exit 2; }
+
+# Refuse indirect components before reading records or publishing new ones.
+direct_path() {
+  local current="$1" part
+  shift
+  for part in "$@"; do
+    current="$current/$part"
+    [ ! -L "$current" ] || return 1
+  done
+}
+resolve_todo() {
+  local id="$1" entry rel
+  [[ "$id" =~ ^(TF|T)-[0-9]{8}-[A-Za-z0-9]+$ ]] || invalid 'Supply the exact local Todo ID (or the promoted Issue reference ID).'
+  direct_path "$root" TaskFlowDocs todo.md || blocked 'Indirect Todo path.'
+  entry="$(bash "$HERE/task" get "$id" --root "$root")" || blocked "Unknown Todo: $id"
+  todo_state="$(sed -n 's/^- Status: //p' <<< "$entry")"
+  rel="$(sed -n 's|^- Task: `TaskFlowDocs/\([^`]*\)/`$|\1|p' <<< "$entry")"
+  task="${rel#achieved/}"
+  bash "$HERE/task-id" "$task" >/dev/null || blocked 'Todo has no unique task directory.'
+  if [ "$rel" = "$task" ]; then
+    direct_path "$root" TaskFlowDocs "$task" plan.md || blocked 'Indirect task path.'
+  else
+    [ "$rel" = "achieved/$task" ] && direct_path "$root" TaskFlowDocs achieved "$task" plan.md || blocked 'Invalid archived task path.'
+  fi
+  base="$root/TaskFlowDocs/$rel"
+  [ -f "$base/plan.md" ] || blocked 'Linked Plan is unavailable in this checkout.'
+}
+# One latest revision per window, ordered by window. Outstanding work comes first.
+list_records() {
+  local base="$1" version="$2" file
+  direct_path "$base" runs "$version" || return 3
+  for file in "$base/runs/$version"/*.tsv; do
+    [ ! -L "$file" ] || return 3
+    [ -f "$file" ] || continue
+    tail -n 1 "$file" || return 3
+  done | awk -F '\t' '{sub(/\r$/, "")} NF!=7 {exit 3} $3=="partial" {print; next} {done[++n]=$0} END {for(i=1;i<=n;i++) print done[i]}'
+}

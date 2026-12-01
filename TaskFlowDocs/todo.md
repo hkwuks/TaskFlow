@@ -655,18 +655,13 @@ has an issue number or URL.
 - Task: `TaskFlowDocs/achieved/2026-10-24-hooks-doc-sync/`
 - Next action: None — completed and archived.
 
-## Define TaskFlow compatibility with loop and long-running tasks: repeated externa
+## 长期研究的分阶段执行、父子任务协调与自动化派发
 
 - ID: TF-20261008-ca2fce
-- Status: inbox
-- Priority: normal
-- Owner: Claude
-- Source: user request 2026-10-08, 8-item doc/tooling batch
-- Added: 2026-10-08
-- Updated: 2026-10-08
-- Goal: Define TaskFlow compatibility with loop and long-running tasks: repeated external driving of one task, partial progress records, and resume boundaries when a task is entered many times
-- Task: Not promoted.
-- Next action: Clarify and promote when ready.
+- Status: done
+- Goal: 让同一长期研究任务可由不同会话或外部调度反复驱动，保存部分进展并安全续跑，复用父子任务关系汇总结果，按阶段交付手动执行、父任务复核和自动化派发。
+- Task: `TaskFlowDocs/achieved/2026-12-01-recurring-tasks/`
+- Next action: None — completed and archived.
 
 ## Add a brainstorming and idea-refinement concept class to the phase-to-capability
 

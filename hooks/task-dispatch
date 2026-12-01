@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Bind an external wake-up to one explicit execution checkout and the manual claim protocol.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+[ "$#" -eq 4 ] || { echo 'Usage: task-dispatch <absolute-task-checkout> <todo> <version> <from..to>' >&2; exit 2; }
+case "$1" in /*|[A-Za-z]:/*) ;; *) echo 'Specify the absolute designated task checkout.' >&2; exit 2 ;; esac
+cd -- "$1" || { echo 'Designated checkout unavailable.' >&2; exit 3; }
+prefix="$(git rev-parse --show-prefix)" && [ -z "$prefix" ] || { echo 'Select the root of the designated Git worktree.' >&2; exit 3; }
+shift
+exec bash "$HERE/task-run" claim "$@"
