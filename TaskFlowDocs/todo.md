@@ -52,16 +52,10 @@ has an issue number or URL.
 ## 保护撤销提升时的规划草稿，检查根目录任务文档与失效登
 
 - ID: TF-20261201-884bac
-- Status: in_progress
-- Priority: normal
-- Owner: Unknown
-- Source: user request
-- Kind: defect
-- Added: 2026-12-01
-- Updated: 2026-12-01
+- Status: done
 - Goal: 保护撤销提升时的规划草稿，检查根目录任务文档与失效登记并准确报告未跟踪文件
-- Task: `TaskFlowDocs/2026-12-01-task-integrity/`
-- Next action: Complete PRD / Spec / Plan and request approval.
+- Task: `TaskFlowDocs/achieved/2026-12-01-task-integrity/`
+- Next action: None — completed and archived.
 
 ## Detect WSL Git reading Windows worktree metadata and explain how to run the chec
 

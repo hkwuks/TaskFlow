@@ -1,7 +1,7 @@
 # 任务目录完整性修复
 
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Skills / Tools Used
 

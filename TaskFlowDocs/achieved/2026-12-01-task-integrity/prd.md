@@ -1,7 +1,7 @@
 # 保护规划草稿并核对任务目录
 
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Task Kind
 
