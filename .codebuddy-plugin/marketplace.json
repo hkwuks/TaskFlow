@@ -11,8 +11,8 @@
       "source": {
         "source": "url",
         "url": "https://github.com/hkwuks/TaskFlow.git",
-        "ref": "v1.2.10",
-        "sha": "d1984fb99e2bd6857ece29196ab513d282769fbd"
+        "ref": "v1.3.0",
+        "sha": "8fe61a0dd0d5c7d498b5ae94e50a0055251df4d4"
       },
       "author": {
         "name": "TaskFlow",
