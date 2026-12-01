@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-01
+
+### Added
+
+- Resume an approved research task by observation window. `task-run` records verified dates and outstanding gaps, preserves earlier checkpoints, and recognizes a repeated result. [#156](https://github.com/hkwuks/TaskFlow/pull/156)
+- Inspect child tasks with `task-children`. The parent owner can see progress, gaps and evidence, including when a sibling is archived or unavailable.
+- Connect an Agent's scheduler to `task-dispatch`. Manual and scheduled runs share the same window claim. After an explicit handoff, the previous worker cannot overwrite the new result.
+
+### Installation and known limitations
+
+- Existing tasks need no migration. Refresh the Claude Code, Codex or CodeBuddy marketplace and update the plugin. For dsh, install the full commit SHA of this release. For Trae, copy the skill and hook configuration from the tagged checkout and point the hook paths at it.
+- Use one writing checkout per recurring study. Other machines can read committed checkpoints after synchronization. Enable each real schedule through its host. The integration tests exercise dispatch and recovery with synthetic data.
+
+### Verification
+
+- The [main workflow](https://github.com/hkwuks/TaskFlow/actions/runs/46614642191) passed all eight jobs on merged base `3aebd81`, including Ubuntu, macOS and Windows smoke tests. The [final PR workflow](https://github.com/hkwuks/TaskFlow/actions/runs/46612190794) also passed.
+- The release changes the changelog, manifest versions and README version samples. The following commit updates the two marketplace pins. The local release checks cover repository state, version and pin consistency, Skill metadata and whitespace. The implementation smoke matrix is covered by the linked CI runs.
+
+### Release
+
+- Tag and [GitHub Release](https://github.com/hkwuks/TaskFlow/releases/tag/v1.3.0): `v1.3.0`. Both marketplace entries pin the full commit named by this annotated tag.
+
 ## [1.2.10] — 2026-12-01
 
 ### Changed
