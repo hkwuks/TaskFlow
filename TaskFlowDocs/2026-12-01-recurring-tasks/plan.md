@@ -96,7 +96,7 @@
 
 - `2238856` 实现手动执行、按区间保存与补录。运行 `bash hooks/test-recurring-tasks <临时路径> manual`。
 - `d586b74` 实现父任务按需汇总。运行同一测试的 `parent` 模式。
-- 第三阶段通过 `all` 模式验证手动与外部派发并发，并接入仓库的 Bash 和 Windows 冒烟测试。
+- `d98c432` 实现第三阶段。测试的 `all` 模式验证手动与外部派发并发，并接入仓库的 Bash 和 Windows 冒烟测试。
 
 ## Verification / Review
 
@@ -107,6 +107,8 @@
 - 2026-12-01 Step 1: Git Bash 手动夹具通过；缺口补齐、同结果重试和第二检出读回均符合预期。
 
 用 60 组可复现日期集合与 Python datetime 独立比对，含闰年、世纪年和跨年区间，结果全部一致。Skill 校验及 Bash 语法检查通过。Codex 定时提示的接法依据官方文档和当前宿主工具接口，集成测试实际调用派发命令。用户研究会话的真实日程由该任务的负责人启用。
+
+Windows 全量冒烟测试以退出码 0 完成，打开标准输入的回归用例耗时 135 秒。新增用例也通过 `run-hook.cmd test-recurring-tasks` 在含中文与空格的临时路径独立验证。Linux 和 macOS 等待远端 CI。
 
 ## Change Log
 
