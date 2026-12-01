@@ -407,6 +407,7 @@ repo-root/
         ├── approval-check               # the one rule for whether a Plan's version is approved
         ├── completion-gate              # the one rule for an approved, finished Plan
         ├── markdown-field      # read task metadata outside fenced examples
+        ├── research-evidence   # check evidence references for marked research tasks
         ├── version-baseline             # verify each task version has a Git rollback point
         ├── task                         # explicit intake/promote/state/progress/unaided/complete
         ├── summarize-state              # shared state-summary generator
@@ -422,6 +423,7 @@ repo-root/
         ├── todo-check                   # no merge in a commit or rev range dropped a Todo entry
         ├── test-capability-attribution  # task and stage attribution regression
         ├── test-capability-context      # invocation context regression
+        ├── test-research-evidence       # evidence structure and approval regression
         ├── test-host-parity             # synthetic host event and declaration fixture
         ├── smoke-test-windows.ps1       # PowerShell/cmd full lifecycle regression
         ├── test-multi-todo              # shared task and per-item lifecycle regression

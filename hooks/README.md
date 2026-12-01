@@ -55,6 +55,7 @@ taskflow/hooks/
 ├── approval-check      # the one rule for whether a Plan's current version is approved
 ├── completion-gate     # the one rule for what counts as an approved, finished Plan
 ├── markdown-field      # read task metadata outside fenced examples
+├── research-evidence   # check evidence references for marked research tasks
 ├── version-baseline             # verify each task version has a Git rollback point
 ├── task                # explicit intake/promote/unpromote/state/progress/unaided/recover/complete edits
 ├── archive             # full archive transaction (incl. Todo update)
@@ -70,6 +71,7 @@ taskflow/hooks/
 ├── run-hook.cmd        # cross-platform launcher (polyglot batch/bash)
 ├── test-capability-attribution  # task and stage attribution regression
 ├── test-capability-context      # invocation context regression
+├── test-research-evidence       # evidence structure and approval regression
 ├── test-host-parity    # synthetic host event and capability declaration fixture
 ├── smoke-test-windows.ps1 # Windows PowerShell/cmd lifecycle regression
 ├── test-multi-todo              # shared task and per-item lifecycle regression

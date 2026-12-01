@@ -343,7 +343,7 @@ try {
     # can be caught automatically.
     #
     if ($env:TASKFLOW_STDIN_SELFCHECK -ne '1') {
-        foreach ($fixtureTest in @('test-ledger-lock', 'test-reuse-worktree', 'test-recurring-tasks')) {
+        foreach ($fixtureTest in @('test-ledger-lock', 'test-reuse-worktree', 'test-recurring-tasks', 'test-research-evidence')) {
             & "$here\run-hook.cmd" $fixtureTest (Join-Path $Root $fixtureTest)
             if ($LASTEXITCODE -ne 0) { throw "$fixtureTest failed" }
         }

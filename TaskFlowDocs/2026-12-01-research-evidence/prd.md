@@ -1,6 +1,6 @@
 # 研究证据进入 PRD、Spec 和 Plan
 > Task version: v1
-> Status: planning
+> Status: checking
 
 ## Goal
 

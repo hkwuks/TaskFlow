@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+# Exercise the evidence checker and the actual approval entry point.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+[ "$#" -eq 1 ] && [ ! -e "$1" ] || exit 2
+mkdir -p "$1"
+fixture="$(cd "$1" && pwd -P)"
+samples="$fixture/samples"; public=https://example.invalid/research-evidence/guide
+mkdir -p "$samples/reference"
+checker() { bash "$HERE/research-evidence" "$1"; }
+expect_error() {
+  local expected="$1" message="$2" rc=0
+  shift 2
+  "$@" > "$fixture/diagnostic" 2>&1 || rc=$?
+  if [ "$rc" -ne "$expected" ] || ! grep -Fq -- "$message" "$fixture/diagnostic"; then
+    printf 'Expected exit %s with %s, got %s\n' "$expected" "$message" "$rc" >&2
+    cat "$fixture/diagnostic" >&2
+    exit 1
+  fi
+}
+declare_research() { printf '\n## Research Evidence\n\n- Mode: required\n'; }
+evidence_use() { printf '\n## Evidence Use\n\n- %s: %s\n' "$1" "$2"; }
+unknown_use() {
+  printf '\n## Evidence Use\n\n- Unknown: Does the new client preserve local timestamps?\n- Impact: This constrains the portable parsing decision.\n- Verify: Replay the documented sample in both host environments.\n'
+}
+index_text() {
+  cat <<END_INDEX
+# Reviewed findings
+
+## E-01
+
+- Source: $public
+- Finding: The fixture documents local project execution.
+- Verify: Check the source section about local projects.
+- Limitation: The source does not establish a real execution.
+
+## E-02
+
+- Source: hooks/task-run-context at revision 92b10c6
+- Finding: The legacy result reader enumerates existing windows.
+- Verify: Inspect list_records using git show.
+- Limitation: The reader does not reveal windows without a checkpoint.
+END_INDEX
+}
+printf '# Ordinary task\n\n~~~~markdown\n## Research Evidence\n- Mode: required\n~~~~\n' > "$samples/prd.md"
+checker "$samples"
+declare_research >> "$samples/prd.md"
+evidence_use E-01 'Keep the acceptance tied to the documented host behavior.' >> "$samples/prd.md"
+evidence_use E-02 'Choose date enumeration instead of scanning only stored windows.' > "$samples/spec.md"
+evidence_use E-02 'Build a fixture with an entirely absent weekly result.' > "$samples/plan.md"
+index_text > "$samples/reference/evidence.md"
+before="$(git hash-object "$samples/prd.md" "$samples/spec.md" "$samples/plan.md" "$samples/reference/evidence.md")"
+checker "$samples"
+[ "$before" = "$(git hash-object "$samples/prd.md" "$samples/spec.md" "$samples/plan.md" "$samples/reference/evidence.md")" ]
+
+mv "$samples/reference/evidence.md" "$fixture/verified-index"
+expect_error 3 'reference/evidence.md is missing' checker "$samples"
+sed '/^- Verify: Check the source section/d' "$fixture/verified-index" > "$samples/reference/evidence.md"
+expect_error 3 'E-01 needs Verify' checker "$samples"
+sed 's@^- Source: https://.*@- Source: C:/Users/example/private.txt@' "$fixture/verified-index" > "$samples/reference/evidence.md"
+expect_error 3 'E-01 needs a public URL or shareable repository-relative source' checker "$samples"
+sed -e 's@^## E-02$@## E-01@' "$fixture/verified-index" > "$samples/reference/evidence.md"
+expect_error 3 'E-01 is declared more than once' checker "$samples"
+cp "$fixture/verified-index" "$samples/reference/evidence.md"
+evidence_use E-42 'Use the source to select the observation duration.' > "$samples/spec.md"
+expect_error 3 'spec.md cites E-42' checker "$samples"
+evidence_use E-01 'TODO' > "$samples/spec.md"
+expect_error 3 'spec.md: E-01 needs a concrete decision' checker "$samples"
+evidence_use E-02 'Limit output claims to verified windows.' > "$samples/spec.md"
+printf '~~~~markdown\n## Evidence Use\n- E-999: Example only.\n~~~~\n' >> "$samples/plan.md"
+checker "$samples"
+declare_research >> "$samples/prd.md"
+expect_error 3 'needs one Research Evidence section' checker "$samples"
+
+declare_research > "$samples/prd.md"
+unknown_use >> "$samples/prd.md"
+mv "$samples/spec.md" "$fixture/old-spec"
+mv "$samples/reference/evidence.md" "$fixture/old-index"
+printf '## Spec Pointers\n\nNo spec required — small research question.\n' > "$samples/plan.md"
+unknown_use >> "$samples/plan.md"
+checker "$samples"
+sed '/^- Verify:/d' "$samples/plan.md" > "$fixture/missing-verify"
+mv "$fixture/missing-verify" "$samples/plan.md"
+expect_error 3 'plan.md: the Unknown entry needs Verify.' checker "$samples"
+printf '%s\n' 'PASS read-only evidence validation, scoped activation, coverage and unknowns'
+
+repo="$fixture/repo"; work="$fixture/approval checkout"
+git init -qb main "$repo"
+git -C "$repo" -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false commit -qm initial --allow-empty
+git -C "$repo" worktree add -qb feature/research-fixture "$work"
+cd "$work"
+export TASKFLOW_SESSION_ID=research-evidence-fixture
+task_command() { bash "$HERE/task" "$@"; }
+ready_plan() {
+  local size="$1"
+  cat <<'PLAN'
+# Fixture
+> Task version: v1
+> Status: planning
+
+## Spec Pointers
+
+PLAN
+  if [ "$size" = small ]; then echo 'No spec required — isolated decision.'; else echo '- spec.md'; fi
+  cat <<'PLAN'
+
+## Skills / Tools Used
+
+- [PRD] Unaided — considered: requirements elicitation and framing
+- [Plan] Unaided — considered: work breakdown and task decomposition
+- [Test] Unaided — considered: testing strategy
+PLAN
+  if [ "$size" = large ]; then echo '- [Spec] Unaided — considered: architecture and design specification'; fi
+  cat <<'PLAN'
+
+## Plan Review
+
+- Verdict: sound
+- Coverage: The fixture verifies the approved behavior.
+- Verifiability: Check the approval state and outcome.
+- Layer ownership: The fixture supplies input to the real checker.
+
+## Approval
+
+- Status: requested
+- Approved by: pending
+- Approved at: pending
+- Approved version: pending
+- Approved scope: pending
+PLAN
+}
+prepare() {
+  local slug="$1" size="$2" goal="$3" todo
+  task_command intake "$goal" fixture --local > "$fixture/intake"
+  todo="$(awk '/^intake OK:/ { print $3 }' "$fixture/intake")"
+  task_command promote "$todo" "$slug" "$size" --kind capability >/dev/null
+  export TASKFLOW_TASK_ID="$slug"
+  task_dir="TaskFlowDocs/$slug"
+  ready_plan "$size" > "$task_dir/plan.md"
+  task_command unaided PRD --considered 'requirements elicitation and framing' >/dev/null
+  task_command unaided Plan --considered 'work breakdown and task decomposition' >/dev/null
+  task_command unaided Test --considered 'testing strategy' >/dev/null
+  if [ "$size" = large ]; then task_command unaided Spec --considered 'architecture and design specification' >/dev/null; fi
+}
+commit_fixture() {
+  git add -- TaskFlowDocs
+  git -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false commit -qm "$1"
+}
+prepare 2026-12-01-plain-approval small 'Verify ordinary document routing'
+cat > "$task_dir/prd.md" <<'PRD'
+# Ordinary task
+> Task version: v1
+> Status: planning
+
+## External Facts
+
+- Depends on external facts: no
+- Why not: The local decision follows from `prd.md`.
+
+~~~~markdown
+## Research Evidence
+- Mode: required
+~~~~
+PRD
+task_command approve "$TASKFLOW_TASK_ID" fixture >/dev/null
+grep -qF -- '- Status: approved' "$task_dir/plan.md"
+commit_fixture 'Record ordinary approval'
+
+prepare 2026-12-01-research-approval large 'Compare sources for observation methods'
+printf '# Marked task\n> Task version: v1\n> Status: planning\n\n## External Facts\n\n- Depends on external facts: yes\n- Source: %s\n- What it settled: Defines where the fixture can run.\n' "$public" > "$task_dir/prd.md"
+declare_research >> "$task_dir/prd.md"
+evidence_use E-01 'Follow the documented local execution scope.' >> "$task_dir/prd.md"
+printf '# Spec\n> Task version: v1\n' > "$task_dir/spec.md"
+evidence_use E-02 'Use the existing record shape for checkpoints.' >> "$task_dir/spec.md"
+evidence_use E-02 'Include a window without a checkpoint in the test.' >> "$task_dir/plan.md"
+before="$(git hash-object "$task_dir/prd.md" "$task_dir/spec.md" "$task_dir/plan.md" TaskFlowDocs/todo.md)"
+expect_error 1 'reference/evidence.md is missing' task_command approve "$TASKFLOW_TASK_ID" fixture
+[ "$before" = "$(git hash-object "$task_dir/prd.md" "$task_dir/spec.md" "$task_dir/plan.md" TaskFlowDocs/todo.md)" ]
+mkdir -p "$task_dir/reference"
+index_text > "$task_dir/reference/evidence.md"
+expect_error 1 'no lookup backs' task_command approve "$TASKFLOW_TASK_ID" fixture
+[ "$before" = "$(git hash-object "$task_dir/prd.md" "$task_dir/spec.md" "$task_dir/plan.md" TaskFlowDocs/todo.md)" ]
+task_command external "$public" --why 'Synthetic lookup provenance for this approval fixture.' >/dev/null
+task_command approve "$TASKFLOW_TASK_ID" fixture >/dev/null
+grep -qF -- '- Status: approved' "$task_dir/plan.md"
+commit_fixture 'Record sourced research approval'
+
+prepare 2026-12-01-open-research small 'Investigate unresolved local timestamp behavior'
+cat > "$task_dir/prd.md" <<'PRD'
+# Open research
+> Task version: v1
+> Status: planning
+
+## External Facts
+
+- Depends on external facts: no
+- Why not: Run the comparison locally, as specified in `plan.md`.
+PRD
+declare_research >> "$task_dir/prd.md"
+unknown_use >> "$task_dir/prd.md"
+unknown_use >> "$task_dir/plan.md"
+task_command approve "$TASKFLOW_TASK_ID" fixture >/dev/null
+grep -qF -- '- Status: approved' "$task_dir/plan.md"
+printf '%s\n' 'PASS approval preserves plain tasks, checks sources, and accepts a testable unknown without a Spec'
