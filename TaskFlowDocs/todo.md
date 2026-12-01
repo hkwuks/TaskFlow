@@ -38,7 +38,7 @@ has an issue number or URL.
 ## 创建开发分支前核实所选基线的远端提交
 
 - ID: TF-20261201-062ae8
-- Status: in_progress
+- Status: done
 - Priority: normal
 - Owner: Unknown
 - Source: user
@@ -47,7 +47,7 @@ has an issue number or URL.
 - Updated: 2026-12-01
 - Goal: 按目标主仓及分支检查远端更新，落后先快进，核实并建好开发分支后才写 PRD、Spec 或 Plan。
 - Task: Not promoted.
-- Next action: 实现与本地集成验证已完成，等待用户验收。
+- Next action: 已验收；远端基线检查与工作树机制在 PR #154 一并交付。
 
 ## 修复从只读咨询转向仓库写入或委派实施时漏登记任务的问
 
