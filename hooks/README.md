@@ -278,9 +278,11 @@ above is the one this repository documents.
   per-session marker, and exits 0 on every path: a hook that timed out is discarded by
   the host while the prompt still reaches Claude, so a slow disk degrades to no
   reminder rather than to a blocked prompt. Planning gets a short capability reminder;
-  the existing entrance reminder also applies in a TaskFlow repository with no task.
-  Two active tasks, a `ready` task, a `cwd` outside a repository, and unusable
-  input all produce none. When the Plan's `## Reference Pointers` marks material with
+  a Git checkout with no TaskFlow history gets a short intake reminder. It covers
+  the transition from advice to writing files or delegating implementation. Recorded
+  checkouts with no active task also get the backend and capability guidance.
+  Multiple tasks in a base checkout get workspace-selection guidance. A single
+  `ready` task, ambiguous tasks in a linked worktree, and unusable input produce no reminder. Outside Git, a valid working directory gets the conditional target-project reminder so a task is registered where its deliverables belong. When the Plan's `## Reference Pointers` marks material with
   `- [Reinforce] \`path\` — reason`, it adds one line naming those paths between the state
   line and the classification question; a path that no longer resolves prints as
   `MISSING:` rather than vanishing. That section is the only thing it reads out of the

@@ -74,17 +74,6 @@ esac
 # input carries no `cwd` at all and dsh's bridge fills it from the session, so a
 # missing value falls back to the process working directory rather than silencing
 # the hook on a host that never sends one.
-root="${event_cwd:-$PWD}"
-worktree="$(git -C "$root" rev-parse --show-toplevel 2>/dev/null)" || exit 0
-[ -n "$worktree" ] || exit 0
-
-# The one derivation of a task's state already exists and is covered by smoke.
-# Re-reading `plan.md` here would be a second set of answers to the same
-# questions (which directories are active, which Step is next, how approval is
-# read), so this hook consumes that line instead of re-deriving it.
-summary="$(TASKFLOW_REPO_ROOT="$worktree" bash "$HERE/summarize-state" 2>/dev/null)" || exit 0
-[ -n "$summary" ] || exit 0
-
 escape_for_json() {
     local s="$1"
     s="${s//\\/\\\\}"
@@ -95,32 +84,39 @@ escape_for_json() {
     printf '%s' "$s"
 }
 
-# The entrance reminder, for the state that had no signal at all: this work tree
-# has no in-flight task, but the repository does use TaskFlow (`summarize-state`
-# says so with `# TaskFlow (no active task)`, which it prints only when
-# `todo.md` or an `achieved/` directory is present).
-#
-# Measured 2026-11-03, session `272bb345`: the session had been given the state
-# twice (startup and after a compaction), and the user then said "fix D1". The
-# Agent skipped `intake`, promotion, PRD/Plan, approval and the worktree, and
-# edited a tracked source file in the base checkout. Nothing said a word: the
-# capability gate's predicate is the basename of a stage document, `task promote`
-# checks the tree only when it is called, and SessionStart injects *state*, not a
-# gate. The line that was supposed to cover it — "applicable work is recorded
-# first" — is prose, and prose at the top of a long session is what a terse
-# instruction like "fix D1" displaces.
-#
-# This is the only hook that runs on every prompt, so it is the only place a
-# line can arrive *with* the instruction rather than hours before it. It
-# deliberately says nothing when the repository does not use TaskFlow, and
-# nothing when a task is in flight (the four-line reminder below owns that
-# case). It never refuses anything: `--task` says a hard gate belongs at
-# `PreToolUse`, and the user chose this delivery instead.
+
+# The host's current directory is not necessarily the user's target project.
+# Leave intent and target selection to the agent. A prompt hook only supplies context.
+first_intake_reminder() {
+  local ctx='Use the preceding plan to interpret confirmations. If the agreed action changes a repository or delivers a development artifact, use an existing matching task or register in the target project before the first repository write or delegating implementation. Use its selected Todo backend (local: installed hooks/task intake). Read-only advice and read-only delegation need no intake unless TaskFlow was explicitly requested. Non-development documents retain their usual workflow. For a release, follow RELEASE.md.'
+  printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"%s"}}\n' "$(escape_for_json "$ctx")"
+}
+
+root="${event_cwd:-$PWD}"
+[ -d "$root" ] || exit 0
+if ! worktree="$(git -C "$root" rev-parse --show-toplevel 2>/dev/null)"; then
+  first_intake_reminder
+  exit 0
+fi
+[ -n "$worktree" ] || exit 0
+
+# The one derivation of a task's state already exists and is covered by smoke.
+# Re-reading `plan.md` here would be a second set of answers to the same
+# questions (which directories are active, which Step is next, how approval is
+# read), so this hook consumes that line instead of re-deriving it.
+summary="$(TASKFLOW_REPO_ROOT="$worktree" bash "$HERE/summarize-state" 2>/dev/null)" || exit 0
+[ -n "$summary" ] || exit 0
+
+
+# Advice can become implementation after a short confirmation, including in a
+# checkout with no TaskFlow history. The agent knows what it is about to do.
+# Give it the intake rule on each prompt without classifying the prompt text.
 capability_guidance='Before substantive work, match the current work against available capability descriptions (skills, tools, MCP, agents). Consider task-specific expertise as well as lifecycle guidance: for example, research, specification, work breakdown, implementation, testing, review or decision records, as relevant to this work. If a capability fits, read or invoke it through the host and review its result against the confirmed scope; surface unconfirmed assumptions instead of treating them as requirements. Otherwise work unaided. Before creating a worktree for a new development task, inspect reuse candidates with bash hooks/repository-check and verify idle status.'
 
 entrance_reminder() {
   local ctx
   case "$(printf '%s\n' "$summary" | sed -n '1p')" in
+    '# TaskFlow (not started in this repository)') first_intake_reminder; return ;;
     '# TaskFlow (no active task)') ;;
     *) exit 0 ;;
   esac
@@ -137,6 +133,7 @@ Read-only work — explanation, translation, status, research, review, diagnosis
       ctx='This repository has an invalid remote Todo configuration. Repair it before selecting an intake location; do not silently switch to a different backend.' ;;
   esac
   ctx="$ctx
+Read a short confirmation together with the preceding plan. Before the first repository write or delegating implementation, apply the intake rule to the agreed action. For a release, follow RELEASE.md.
 For development tasks: $capability_guidance"
   printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "UserPromptSubmit",\n    "additionalContext": "%s"\n  }\n}\n' "$(escape_for_json "$ctx")"
   exit 0

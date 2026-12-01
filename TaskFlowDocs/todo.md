@@ -35,6 +35,20 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 修复从只读咨询转向仓库写入或委派实施时漏登记任务的问
+
+- ID: TF-20261201-e6d27a
+- Status: in_progress
+- Priority: normal
+- Owner: Unknown
+- Source: user request
+- Kind: defect
+- Added: 2026-12-01
+- Updated: 2026-12-01
+- Goal: 修复从只读咨询转向仓库写入或委派实施时漏登记任务的问题，覆盖尚无 TaskFlowDocs 的 Git 检出。
+- Task: `TaskFlowDocs/2026-12-01-first-intake/`
+- Next action: Complete PRD / Spec / Plan and request approval.
+
 ## Detect WSL Git reading Windows worktree metadata and explain how to run the chec
 
 - ID: TF-20261121-8a3c54
