@@ -100,6 +100,10 @@
 
 ## Verification / Review
 
+### PR 提交
+
+按 `.github/pull_request_template.md` 填写英文 PR。Summary 描述按窗口续跑、父任务汇总及定时派发。TaskFlow traceability 给出本任务路径、hooks 与 skill 范围、源分支和目标。GitHub 确认 `hkwuks/TaskFlow` 为主仓，默认分支为 `main`，有写权限。提交前远端 main 与本地基线均为 `8ffe7ec`。Verification 列出下方的本机与 Skill 验证和差异检查，远端 Hooks 结果由 PR 触发后回填。Review boundaries 对应已核对的改动路径、合成测试数据、单一执行工作树约束及真实日程的启用条件。
+
 - 2026-12-01 Step 3: 手动与定时并发、崩溃接管、迟到写入、重复投递及失效目标均通过。含中文空格路径的 Windows 启动器独立复验通过。
 
 - 2026-12-01 Step 2: 父任务夹具通过，验证归档、缺失和多副本子任务，文档和工作树占用保持一致。
