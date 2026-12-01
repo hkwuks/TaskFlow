@@ -35,6 +35,20 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 保护撤销提升时的规划草稿，检查根目录任务文档与失效登
+
+- ID: TF-20261201-884bac
+- Status: in_progress
+- Priority: normal
+- Owner: Unknown
+- Source: user request
+- Kind: defect
+- Added: 2026-12-01
+- Updated: 2026-12-01
+- Goal: 保护撤销提升时的规划草稿，检查根目录任务文档与失效登记并准确报告未跟踪文件
+- Task: `TaskFlowDocs/2026-12-01-task-integrity/`
+- Next action: Complete PRD / Spec / Plan and request approval.
+
 ## Detect WSL Git reading Windows worktree metadata and explain how to run the chec
 
 - ID: TF-20261121-8a3c54

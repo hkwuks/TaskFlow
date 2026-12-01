@@ -1,0 +1,58 @@
+# 任务目录完整性修复
+
+> Task version: v1
+> Status: checking
+
+## Skills / Tools Used
+
+- [PRD] Declared `code-review-and-quality` — defect investigation，已用临时 Git 仓库复现四种异常。
+- [Plan] Unaided — considered: work breakdown，将撤销和只读检查分别验收。
+- [Test] Unaided — considered: testing strategy，用真实命令和临时目录检验返回码及文件内容。
+
+## Plan Review
+
+- Verdict: sound
+- Coverage: 包含旧任务、空模板、用户草稿、错误布局和未跟踪文件。
+- Verifiability: 对照回归用例的退出码、诊断路径和保留下来的文件。
+- Layer ownership: 插件 hooks 负责判定；测试进入 smoke-test。改动影响所有安装者。
+
+## Approval
+
+- Status: approved
+- Approved by: 用户
+- Approved at: 2026-12-01 10:13 +0800
+- Approved version: v1
+- Approved scope: PRD / Plan
+
+## Steps
+
+### Step 1 — 修复撤销和仓库诊断
+
+- Goal: 提升时记录原始文档，撤销前验证；检查目录、Todo 引用和未跟踪文件。
+- Dependencies: Git、Bash、已有的本地测试夹具。
+- Files: hooks/task、hooks/repository-check、hooks/smoke-test、技能说明。
+- Implementation checklist:
+  - [x] 实现文件保护与只读检查。
+  - [x] 验证四项回归和正常路径。
+- Acceptance: 见 PRD。退出前报告具体文件或缺失路径。
+- Verification: 使用 Git Bash 执行针对性测试，运行技能格式检查和 Git 空白检查。
+- Rollback: 回退本次实现；保留任务原件和 Todo。
+- Status: done
+
+## Verification / Review
+
+- 2026-12-01 Step 1: 新增回归与相关既有 smoke 用例通过
+
+修复前四种异常均已复现。修复后 Windows Git Bash 运行 hooks/test-task-integrity 通过，覆盖大小任务、变更与缺失的 Spec、隐藏研究资料、无初始摘要、Todo 不完整、根目录文档与围栏示例、失效引用和未跟踪文件。原 smoke-test 的撤销、未提交文档和孤立目录三段用例通过。技能 quick_validate.py 与 git diff --check 通过。本地未运行全量跨平台矩阵。
+
+## Change Log
+
+- 2026-12-01 用户同意三项处置原则，并确认原工作树空闲。
+
+## Follow-ups
+
+工作树空闲机制建议由占用方在最后一次写入结束后显式释放。交接记录存放于工作树专属 Git 元数据，绑定工作树身份、分支、HEAD 和占用会话。接手时在同一把锁下核对并消费释放记录，重新运行现有交接检查。多个会话中任一仍占用、记录失配或会话异常消失时保留未知状态。仅在必须复用状态未知的树时询问用户。当前版本仍使用人工确认。
+
+## Version History
+
+- v1 — 初版。
