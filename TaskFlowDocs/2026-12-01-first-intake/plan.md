@@ -58,6 +58,8 @@ No spec required — small, self-contained task.
 - Windows Codex commandWindows 启动器在含中文和空格的路径上返回正确事件。既有逐轮提醒、远端后端与无效配置、工作树发现和宿主接线夹具通过，五份宿主配置均指向同一提醒。离线 evals 六项、技能格式和 git diff --check 通过。
 - 上述测试验证命令、事件与输出。真实宿主中模型收到提示后是否按顺序登记，仍需实际会话验证。
 
+- GitHub Hooks 在 c1c85eb 通过 Ubuntu、macOS、Windows 完整 smoke、evals、CI 复用和 Todo 合并审计。发布检查按路径跳过。
+
 ## Change Log
 
 - 2026-12-01 用户明确按工作是否适用决定登记，包括跨目录选定目标项目；首次文件编辑采用提醒，写入委派前登记，只读委派继续。
