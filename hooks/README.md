@@ -23,6 +23,10 @@ taskflow/hooks/
 ├── diagnostic-log      # enables, disables and exports diagnostic records
 ├── test-diagnostic-log # privacy, export and nonblocking fixture
 ├── ledger-lock                 # nonblocking guard for task evidence and handoff
+├── branch-base               # verify selected local base against live target
+├── start-worktree            # create and claim a task worktree before planning
+├── worktree-owner            # per-session membership, release and checked takeover
+├── test-worktree-ownership   # session and remote-base integration fixtures
 ├── reuse-worktree             # journaled reuse and evidence restoration
 ├── test-task-integrity       # planning draft and task layout regression fixture
 ├── test-ledger-lock           # concurrent handoff guard fixture
@@ -341,6 +345,8 @@ above is the one this repository documents.
 - Smoke: `bash smoke-test` (builds temporary TaskFlowDocs fixtures and, on
   Windows, runs the full lifecycle through PowerShell 5.1 + `run-hook.cmd` in
   a path containing spaces and Chinese characters).
+
+At branch creation, `start-worktree <type>/<slug> [base]` and `reuse-worktree start` check the live target of the selected base. A behind local base must fast-forward before planning. `worktree-owner status` lists the holders of a linked worktree. Each session claims before work and releases after its last write. The final release enables handoff if the recorded checkout still matches. See the skill for manual takeover and crash recovery.
 
 Hosts without hooks run the base flow unchanged; hooks are optional.
 

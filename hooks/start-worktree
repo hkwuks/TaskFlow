@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Explicit development entry point; no network access from automatic hooks.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/worktree-owner"
+[ "$#" -ge 1 ] && [ "$#" -le 2 ] || { echo 'usage: start-worktree <type>/<slug> [base-branch]' >&2; exit 2; }
+new_branch="$1"; base="${2:-main}"
+slug="${new_branch#*/}"
+[[ "$slug" != "$new_branch" && "$slug" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || exit 2
+git check-ref-format --branch "$new_branch" >/dev/null || exit 2
+owner_identity
+root="$(git rev-parse --show-toplevel)"
+[ ! -f "$(git -C "$root" rev-parse --absolute-git-dir)/commondir" ] || { echo 'Run start-worktree from the base checkout.' >&2; exit 1; }
+[ ! -L "$root/.worktrees" ] || { echo 'Unexpected symlink at .worktrees.' >&2; exit 1; }
+target="$root/.worktrees/$slug"
+[ ! -e "$target" ] && [ ! -L "$target" ] || { echo 'Target worktree path exists.' >&2; exit 1; }
+sha="$(bash "$HERE/branch-base" "$root" "$base")"
+[ "$(git -C "$root" rev-parse --verify "refs/heads/$base^{commit}")" = "$sha" ] || exit 1
+git -C "$root" worktree add -b "$new_branch" "$target" "$sha"
+if ! bash "$HERE/worktree-owner" claim --confirmed-idle --root "$target"; then
+  echo "Created $target; ownership registration failed. Inspect status and retry claim before editing." >&2; exit 1
+fi
+printf 'Task workspace: %s\nBranch: %s\nBase: %s %s\n' "$target" "$new_branch" "$base" "$sha"

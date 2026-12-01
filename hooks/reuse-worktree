@@ -5,7 +5,8 @@ LC_ALL=C
 export LC_ALL
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/ledger-lock"
-usage() { echo 'usage: reuse-worktree start <archived-task> <new-branch> <base-branch> <verified-base-sha> --confirmed-idle [--root <worktree>] | resume <archived-current-task> <target-task> <target-branch> <snapshot-id> --confirmed-idle [--root <worktree>] | recover --confirmed-idle [--root <worktree>]' >&2; exit 2; }
+source "$HERE/worktree-owner"
+usage() { echo 'usage: reuse-worktree start <archived-task> <new-branch> <base-branch> <auto|verified-base-sha> [--confirmed-idle] [--root <worktree>] | resume <archived-current-task> <target-task> <target-branch> <snapshot-id> [--confirmed-idle] [--root <worktree>] | recover --confirmed-idle [--root <worktree>]' >&2; exit 2; }
 fail() { echo "$*" >&2; exit 1; }
 [ "$#" -ge 1 ] || usage
 command="$1"; shift
@@ -15,9 +16,12 @@ while [ "$#" -gt 0 ]; do
   if [ "$1" = --root ]; then [ "$#" -eq 2 ] || usage; root="$2"; shift 2
   else args+=("$1"); shift; fi
 done
+confirmed=no
 case "$command" in
-  start) [ "${#args[@]}" -eq 5 ] && [ "${args[4]}" = --confirmed-idle ] || usage ;;
-  resume) [ "${#args[@]}" -eq 5 ] && [ "${args[4]}" = --confirmed-idle ] || usage ;;
+  start|resume)
+    if [ "${#args[@]}" -eq 5 ] && [ "${args[4]}" = --confirmed-idle ]; then confirmed=yes
+    elif [ "${#args[@]}" -ne 4 ]; then usage; fi
+    owner_identity || exit 1 ;;
   recover) [ "${#args[@]}" -eq 1 ] && [ "${args[0]}" = --confirmed-idle ] || usage ;;
   *) usage ;;
 esac
@@ -34,6 +38,7 @@ case "$gitdir" in "$maingit"/worktrees/*) ;; *) fail 'Worktree metadata is outsi
 case "$root$gitdir" in *$'\n'*|*$'\r'*) fail 'Worktree paths with newlines require manual handling.' ;; esac
 taskflow_ledger_acquire "$gitdir" allow-pending || fail 'Ledger lock is busy or stale; inspect the owner before removing an empty lock directory.'
 trap taskflow_ledger_release EXIT
+[ "$(git -C "$root" rev-parse --absolute-git-dir)" = "$gitdir" ] || fail 'Worktree identity changed before handoff.'
 store="$gitdir/taskflow"; journal="$store/handoff.pending"
 ledgers='evidence released declarations external released.discarded capability-contexts capability-pending'
 read_field() { [ -f "$journal/$1" ] && [ ! -L "$journal/$1" ] || fail "Invalid handoff record: $1"; cat "$journal/$1"; }
@@ -124,17 +129,23 @@ if [ "$command" = recover ]; then
     root="$old_root"
   fi
   [ ! -e "$snapshot/recovered-journal" ] || fail 'Recovery history already exists.'
+  # Recovery has no claim on behalf of a live session. Retain the old receipt
+  # for inspection, but require a fresh idle decision after rollback.
+  if [ -f "$store/ownership" ]; then mv "$store/ownership" "$journal/ownership-at-recovery"; fi
   mv "$journal" "$snapshot/recovered-journal" || fail 'Could not preserve recovery journal.'
   printf 'Recovered original task %s; snapshot retained at %s. Any created new branch was retained.\n' "$old_task" "$snapshot"
   exit 0
 fi
+owner_load || fail 'Invalid ownership record; inspect before handoff.'
+[ -z "${members[*]-}" ] || { owner_report >&2; fail 'Worktree has registered sessions; choose another tree or confirm the named inactive owner before forget.'; }
+[ "$state" = released ] || [ "$confirmed" = yes ] || fail "Idle state is $state. Prefer another worktree; confirm only if this one is required."
 old_task="${args[0]}"
 bash "$HERE/task-id" "$old_task" >/dev/null || exit 2
 if [ "$command" = start ]; then
   new_branch="${args[1]}"; base_branch="${args[2]}"; expected="${args[3]}"
   git -C "$root" check-ref-format --branch "$new_branch" >/dev/null || fail 'Invalid new branch.'
   git -C "$root" check-ref-format --branch "$base_branch" >/dev/null || fail 'Invalid base branch.'
-  [[ "$expected" =~ ^[0-9a-f]{40,64}$ ]] || fail 'Expected base must be a full verified commit ID.'
+  [ "$expected" = auto ] || [[ "$expected" =~ ^[0-9a-f]{40,64}$ ]] || fail 'Expected base must be a full verified commit ID.'
 else
   target_task="${args[1]}"; new_branch="${args[2]}"; snapshot_id="${args[3]}"
   bash "$HERE/task-id" "$target_task" >/dev/null || exit 2
@@ -170,7 +181,8 @@ old_sha="$(git -C "$root" rev-parse --verify 'HEAD^{commit}')" || fail 'Cannot r
 old_branch="$(git -C "$root" symbolic-ref --quiet --short HEAD || true)"
 [ -n "$old_branch" ] || old_branch='@detached'
 if [ "$command" = start ]; then
-  base_sha="$(git -C "$root" rev-parse --verify "refs/heads/$base_branch^{commit}" 2>/dev/null)" || fail 'Base branch does not exist.'
+  base_sha="$(bash "$HERE/branch-base" "$root" "$base_branch")" || fail 'Development base is unverified.'
+  [ "$expected" != auto ] || expected="$base_sha"
   [ "$base_sha" = "$expected" ] || fail 'Base branch differs from the verified commit.'
   [ "$old_branch" != "$base_branch" ] || fail 'The reusable worktree must not be on the base branch.'
   if [ "$old_branch" = '@detached' ]; then git -C "$root" merge-base --is-ancestor "$old_sha" "$base_sha" || fail 'Detached HEAD is not contained in the verified base.'; fi
@@ -189,6 +201,18 @@ else
     fi
   done
 fi
+# An inherited archive can appear in every branch. A released session on an
+# unfinished branch does not make that archive the current task.
+for active in "$root"/TaskFlowDocs/*/plan.md; do
+  [ -f "$active" ] || continue
+  task_path="${active%/plan.md}"; task_name="${task_path##*/}"
+  case "$task_name" in achieved|repository-docs) continue ;; esac
+  if [ "$task_name" = "${old_branch##*/}" ] || [ "$task_name" = "${root##*/}" ]; then
+    fail "The current task $task_name is still active; choose another worktree."
+  fi
+  fork="$(git -C "$root" merge-base "$old_sha" "$base_sha")" || fail 'Cannot verify active tasks against a common base.'
+  git -C "$root" diff --quiet "$fork" "$old_sha" -- "TaskFlowDocs/$task_name" || fail "Active task $task_name has branch-specific work; choose another worktree."
+done
 for doc in prd.md plan.md; do
   path="TaskFlowDocs/achieved/$old_task/$doc"
   git -C "$root" cat-file -e "HEAD:$path" 2>/dev/null || fail "Archived $doc is not committed."
@@ -270,6 +294,9 @@ if [ "$root" != "$target_root" ]; then
   git -C "$mainroot" worktree move "$root" "$target_root" || fail 'Worktree move failed; inspect the Git worktree list and recover the handoff from the existing path.'
   root="$target_root"
 fi
+owner_load || fail 'Could not read ownership at the target; recover the handoff.'
+trusted=yes
+owner_save "$owner_id" || fail 'Could not claim the target; recover the handoff.'
 write_field phase verified
 mv "$journal" "$snapshot/journal" || fail 'Could not preserve completed handoff journal.'
 printf 'Handoff %s: %s on branch %s at %s. Previous ledger snapshot: %s\n' "$command" "$root" "$new_branch" "$base_sha" "$snapshot"

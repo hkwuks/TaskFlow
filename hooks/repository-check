@@ -172,7 +172,11 @@ while IFS= read -r line; do
       # Most recently changed archived task is only a lead, not proof of ownership.
       task="$(git -C "$path" log -1 --format= --name-only -- TaskFlowDocs/achieved 2>/dev/null | awk -F/ '$1 == "TaskFlowDocs" && $2 == "achieved" && NF > 3 && !seen { print $3; seen=1 }')" || task=""
       if [ -n "$task" ] && [ -f "$path/TaskFlowDocs/achieved/$task/prd.md" ] && [ -f "$path/TaskFlowDocs/achieved/$task/plan.md" ]; then
-        if [ -n "$status" ]; then state='changes present'; else state='clean; idle unknown'; fi
+        if [ -n "$status" ]; then state='changes present'
+        else
+          ownership="$(bash "$HERE/worktree-owner" status --root "$path")" || ownership=invalid
+          state="clean; idle ${ownership%% *}"
+        fi
         printf '%s\n' "  candidate: $path: recent archive $task ($state)"
         candidates=1
       else
@@ -185,7 +189,7 @@ done <<EOF
 $worktree_list
 EOF
 [ "$candidates" -eq 1 ] || echo '- none found'
-echo '  Confirm the current task, idle state and ignored files before reuse-worktree; this is not an eligibility verdict.'
+echo '  Verify the archive and ignored files. Prefer released worktrees; choose another if occupied or unknown. Confirm idle only for necessary takeovers.'
 
 # A linked worktree whose branch is already in the base, and whose tree is
 # clean, has nothing left to protect: the branch holds every commit it had, and

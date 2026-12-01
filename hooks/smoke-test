@@ -36,6 +36,7 @@ bash "$HERE/test-capability-context" "$tmp/capability-context-fixture"
 bash "$HERE/test-capability-attribution" "$tmp/capability-attribution-fixture"
 bash "$HERE/test-base-document-permit"
 bash "$HERE/test-worktree-candidates"
+bash "$HERE/test-worktree-ownership"
 bash "$HERE/test-multi-todo" "$tmp/multi-todo-fixture"
 bash "$HERE/test-version-baseline" "$tmp/version-baseline-fixture"
 bash "$HERE/test-diagnostic-log" "$tmp/diagnostic-fixture"
@@ -2893,7 +2894,7 @@ set -e
 grep -q 'STATUS: blocked' "$iso_out" || { echo "FAIL base-tree promote not blocked"; cat "$iso_out"; exit 1; }
 grep -q 'not a task worktree' "$iso_out" || { echo "FAIL base-tree promote did not name the reason"; cat "$iso_out"; exit 1; }
 # Everything the script can know is filled in, so the reader only picks <type>.
-grep -q 'git worktree add \.worktrees/2026-01-01-promoted-in-base -b <type>/2026-01-01-promoted-in-base ' "$iso_out" \
+grep -q 'start-worktree <type>/2026-01-01-promoted-in-base ' "$iso_out" \
   || { echo "FAIL base-tree promote did not print a runnable command with <task-id> and <base> filled in"; cat "$iso_out"; exit 1; }
 grep -q '<type>' "$iso_out" || { echo "FAIL base-tree promote silently chose a branch prefix"; cat "$iso_out"; exit 1; }
 grep -q 'feature | fix | docs | chore' "$iso_out" || { echo "FAIL base-tree promote did not list the legal prefixes"; cat "$iso_out"; exit 1; }
@@ -2924,10 +2925,10 @@ grep -q 'not a task worktree' "$iso_out" && { echo "FAIL task worktree promotion
 
 git -C "$iso" worktree add -q --detach "$iso/.worktrees/detached-task" \
   || { echo "FAIL detached task worktree fixture"; exit 1; }
-bash "$HERE/task" promote TF-20260101-aa 2026-01-01-detached-task small --kind capability --root "$iso/.worktrees/detached-task" > "$iso_out" 2>&1 \
-  || { echo "FAIL promotion in detached worktree"; cat "$iso_out"; exit 1; }
-grep -qF 'Branch: detached HEAD' "$iso_out" \
-  || { echo "FAIL detached promotion invented a branch"; cat "$iso_out"; exit 1; }
+if bash "$HERE/task" promote TF-20260101-aa 2026-01-01-detached-task small --kind capability --root "$iso/.worktrees/detached-task" > "$iso_out" 2>&1; then
+  echo 'FAIL wrote planning documents before creating the development branch'; exit 1
+fi
+grep -qF 'detached HEAD' "$iso_out" && [ ! -e "$iso/.worktrees/detached-task/TaskFlowDocs/2026-01-01-detached-task" ] || exit 1
 
 # Outside Git the gate does not apply: `--root` is allowed to be any directory,
 # and refusing there would break callers who never had this problem.
@@ -7590,7 +7591,7 @@ ent_ev="$(printf '%s' "$ent_out" | bash "$HERE/json-field" hookSpecificOutput.ho
 # command is the same prose that was already being ignored.
 printf '%s\n' "$ent_ctx" | grep -q -F 'hooks/task intake' \
   || { echo "FAIL entrance reminder does not name the intake command"; exit 1; }
-printf '%s\n' "$ent_ctx" | grep -q -F 'git worktree add' \
+printf '%s\n' "$ent_ctx" | grep -q -F 'hooks/start-worktree' \
   || { echo "FAIL entrance reminder does not name the isolation command"; exit 1; }
 # The exclusion is what keeps the line from firing on a question. A reminder that
 # has to be read and dismissed on every prompt is one a reader learns to skip.
