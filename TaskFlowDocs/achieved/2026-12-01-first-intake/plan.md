@@ -1,6 +1,6 @@
 # Plan — 修复从只读咨询转向仓库写入或委派实施时漏登记任务的问
 > Task version: v1
-> Status: checking
+> Status: completed
 
 No spec required — small, self-contained task.
 

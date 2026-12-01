@@ -1,7 +1,7 @@
 # 首次实施前登记任务
 
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Task Kind
 
