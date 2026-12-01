@@ -370,6 +370,7 @@ repo-root/
         ├── test-diagnostic-log          # privacy and nonblocking fixture
         ├── ledger-lock                 # nonblocking guard for task evidence and handoff
         ├── reuse-worktree             # journaled reuse and evidence restoration
+        ├── test-task-integrity       # planning draft and task layout regression fixture
         ├── test-ledger-lock           # concurrent handoff guard fixture
         ├── test-worktree-candidates    # archived worktree discovery fixture
         ├── test-reuse-worktree        # archived worktree reuse fixture
@@ -448,6 +449,8 @@ This mirrors the `obra/superpowers/hooks` convention: flat directory, extensionl
 The tree is the inventory, and `hooks/smoke-test` asserts it against the directory in this file and in `hooks/README.md` alike: a script added, renamed, or removed without its line here is a suite failure.
 
 Not every script in the tree is a lifecycle command, and the two are documented in different places. `hooks/task` and the four it drives (`task-id`, `completion-gate`, `archive`, `version`, `reopen`) are the lifecycle, and their rows are above. `hooks/release-version` and `hooks/repository-check` belong to the release procedure instead — `release-version` writes the mechanical version literals across the eight files that carry them, and `repository-check` performs a read-only governance and fork-readiness check that also names every worktree whose branch is already merged. Both are documented in `RELEASE.md`, which is where their ordering and preconditions live; they are listed here so that a reader routed to the hooks layout knows they exist, not so that a second copy of the procedure lives here.
+
+The read-only `hooks/repository-check` reports TaskFlow-marked documents at the repository root and canonical Todo links whose task directories are missing. Either finding sets `STATUS: needs-user-input`. An untracked non-ignored file makes the working tree dirty without changing the verdict on its own.
 
 **`hooks/remote-topology` is a read-only network command and is not wired to an event.** The explicit `remote-todo` commands also use the network when invoked. It answers what `git remote -v` cannot: which repository each remote names, whether this clone can push to it, and which base a pull request should target. `CONTRIBUTING.md` requires the receiving repository be established rather than inferred from a remote named `origin` or `upstream`, and remote names carry no role — a fork's `origin` may be the author's own fork or the upstream. Every fact it prints is read from `GET /repos/{owner}/{repo}`: `fork`, `parent.full_name`, `source.full_name`, `default_branch`, and `permissions.push`. The base is not inferred — a fork targets the repository it was forked from and a non-fork targets itself, both read from `parent`.
 
