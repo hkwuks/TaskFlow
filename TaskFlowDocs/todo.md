@@ -676,7 +676,7 @@ has an issue number or URL.
 - Status: in_progress
 - Goal: 让同一长期研究任务可由不同会话或外部调度反复驱动，保存部分进展并安全续跑，复用父子任务关系汇总结果，按阶段交付手动执行、父任务复核和自动化派发。
 - Task: `TaskFlowDocs/2026-12-01-recurring-tasks/`
-- Next action: v2 Steps 1–7 已实现并通过定向验证。获得授权后用独立 Codex 合成日程完成 Step 8。
+- Next action: v2 已通过本机检查和真实 Codex 合成日程验收。提交 PR 后核对 Linux、macOS 和 Windows CI，再完成第 8 步的验收记录。
 - Updated: 2026-12-01
 
 ## Add a brainstorming and idea-refinement concept class to the phase-to-capability
