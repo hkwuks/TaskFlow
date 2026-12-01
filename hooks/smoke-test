@@ -2896,7 +2896,7 @@ set -e
 grep -q 'STATUS: blocked' "$iso_out" || { echo "FAIL base-tree promote not blocked"; cat "$iso_out"; exit 1; }
 grep -q 'not a task worktree' "$iso_out" || { echo "FAIL base-tree promote did not name the reason"; cat "$iso_out"; exit 1; }
 # Everything the script can know is filled in, so the reader only picks <type>.
-grep -q 'start-worktree <type>/2026-01-01-promoted-in-base ' "$iso_out" \
+grep -q 'task-workspace start <type>/2026-01-01-promoted-in-base ' "$iso_out" \
   || { echo "FAIL base-tree promote did not print a runnable command with <task-id> and <base> filled in"; cat "$iso_out"; exit 1; }
 grep -q '<type>' "$iso_out" || { echo "FAIL base-tree promote silently chose a branch prefix"; cat "$iso_out"; exit 1; }
 grep -q 'feature | fix | docs | chore' "$iso_out" || { echo "FAIL base-tree promote did not list the legal prefixes"; cat "$iso_out"; exit 1; }
@@ -7535,7 +7535,8 @@ rem_silent() {  # rem_silent <label> <input>
   [ -z "$out" ] || { echo "FAIL prompt-reminder spoke on $1: $out"; exit 1; }
 }
 write_rem_plan ready
-rem_silent "a ready task" "$(rem_event "$rem_repo")"
+rem_ready="$(rem_event "$rem_repo" | bash "$HERE/prompt-reminder" | bash "$HERE/json-field" hookSpecificOutput.additionalContext)"
+[[ "$rem_ready" = *'latest single proposal'* ]] || { echo 'FAIL ready task dropped the confirmation rule'; exit 1; }
 write_rem_plan in_progress
 mkdir -p "$rem_repo/TaskFlowDocs/2026-10-22-second"
 cp "$rem_plan" "$rem_repo/TaskFlowDocs/2026-10-22-second/plan.md"
@@ -7596,7 +7597,7 @@ ent_ev="$(printf '%s' "$ent_out" | bash "$HERE/json-field" hookSpecificOutput.ho
 # command is the same prose that was already being ignored.
 printf '%s\n' "$ent_ctx" | grep -q -F 'hooks/task intake' \
   || { echo "FAIL entrance reminder does not name the intake command"; exit 1; }
-printf '%s\n' "$ent_ctx" | grep -q -F 'hooks/start-worktree' \
+printf '%s\n' "$ent_ctx" | grep -q -F 'hooks/task-workspace start' \
   || { echo "FAIL entrance reminder does not name the isolation command"; exit 1; }
 # The exclusion is what keeps the line from firing on a question. A reminder that
 # has to be read and dismissed on every prompt is one a reader learns to skip.
@@ -7614,7 +7615,8 @@ printf '%s\n' "$ent_planning" | grep -q -F 'available capability descriptions' \
 [ "$(printf '%s\n' "$ent_planning" | grep -c -F 'available capability descriptions')" -eq 1 ] \
   || { echo "FAIL planning reminder repeated capability guidance"; exit 1; }
 printf '# Plan - demo\n> Task version: v1\n> Status: ready\n' > "$ent_repo/TaskFlowDocs/2026-11-04-demo/plan.md"
-rem_silent "a ready task" "$(ent_event "$ent_repo")"
+ent_ready="$(ent_event "$ent_repo" | bash "$HERE/prompt-reminder" | bash "$HERE/json-field" hookSpecificOutput.additionalContext)"
+[[ "$ent_ready" = *'task-workspace continue'* ]] || { echo 'FAIL ready task omitted the continue entry'; exit 1; }
 rm -rf "$ent_repo/TaskFlowDocs/2026-11-04-demo"
 # The first question is read-only. The next prompt confirms a plan to write a
 # script or delegate that implementation. Neither prompt should create records.

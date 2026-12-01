@@ -90,4 +90,31 @@ git -C "$repo" worktree add -qb feature/ambiguous "$tmp/ambiguous" integration
 deny env -u TASKFLOW_BASE_BRANCH bash "$HERE/worktree-entry" verify "$tmp/ambiguous"
 grep -q TASKFLOW_BASE_BRANCH "$tmp/reason"
 bash "$HERE/worktree-entry" verify "$tmp/ambiguous"
-echo 'PASS reclaimed write entry and external planning base'
+# A read-only proposal does not claim. Confirmation resolves the exact record
+# offline, checks its recorded version and respects a concurrent status change.
+bash "$HERE/worktree-owner" release --root "$wt"
+before="$(bash "$HERE/worktree-owner" status --root "$wt")"
+proposal_event="$(printf '{"hook_event_name":"UserPromptSubmit","cwd":"%s","prompt":"next?"}' "$(git -C "$wt" rev-parse --show-toplevel)")"
+printf '%s' "$proposal_event" | bash "$HERE/prompt-reminder" > "$tmp/reminder"
+grep -q 'latest single proposal' "$tmp/reminder"
+resume() { (cd "$repo" && bash "$HERE/task-workspace" continue "$id" "$wt" "$@"); }
+deny resume --version v9
+grep -q 'Plan changed' "$tmp/reason"
+[ "$(bash "$HERE/worktree-owner" status --root "$wt")" = "$before" ]
+resume --version v1 > "$tmp/location"
+grep -Fq "Task workspace: $(git -C "$wt" rev-parse --show-toplevel)" "$tmp/location"
+grep -Fq "Todo: $id" "$tmp/location"
+git -C "$wt" add TaskFlowDocs && git -C "$wt" commit -qm 'active task'
+git -C "$repo" worktree add -qb feature/copy "$tmp/inherited" HEAD
+git -C "$tmp/inherited" merge -q --ff-only feature/managed
+deny bash -c 'cd "$1" && bash "$2/task-workspace" continue "$3"' _ "$repo" "$HERE" "$id"
+grep -q 'Multiple copies' "$tmp/reason"
+bash "$HERE/task" state "$task" blocked --root "$wt" >/dev/null
+deny resume
+grep -q 'blocked' "$tmp/reason"
+# Empty Git repositories need an explicit baseline decision, not an implicit commit.
+git init -q "$tmp/empty"
+deny bash -c 'cd "$1" && bash "$2/task-workspace" start fix/demo' _ "$tmp/empty" "$HERE"
+grep -q 'initial Git commit' "$tmp/reason"
+if git -C "$tmp/empty" rev-parse --verify HEAD 2>/dev/null; then exit 1; fi
+echo 'PASS reclaimed write entry, external planning base and confirmed task resolution'

@@ -24,7 +24,8 @@ taskflow/hooks/
 ├── test-diagnostic-log # privacy, export and nonblocking fixture
 ├── ledger-lock                 # nonblocking guard for task evidence and handoff
 ├── branch-base               # verify selected local base against live target
-├── start-worktree            # create and claim a task worktree before planning
+├── task-workspace            # resolve a confirmed Todo or start a development workspace
+├── start-worktree            # reuse a released archive or create and claim the workspace
 ├── worktree-owner            # per-session membership, release and checked takeover
 ├── worktree-entry            # reclaim before writing; verify external branch ancestry before planning
 ├── test-worktree-ownership   # session and remote-base integration fixtures

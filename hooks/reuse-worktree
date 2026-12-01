@@ -8,9 +8,12 @@ source "$HERE/ledger-lock"
 source "$HERE/worktree-owner"
 source "$HERE/worktree-entry"
 usage() { echo 'usage: reuse-worktree start <archived-task> <new-branch> <base-branch> <auto|verified-base-sha> [--confirmed-idle] [--root <worktree>] | resume <archived-current-task> <target-task> <target-branch> <snapshot-id> [--confirmed-idle] [--root <worktree>] | recover --confirmed-idle [--root <worktree>]' >&2; exit 2; }
-fail() { echo "$*" >&2; exit 1; }
+failure_status=1
+fail() { echo "$*" >&2; exit "$failure_status"; }
 [ "$#" -ge 1 ] || usage
 command="$1"; shift
+# Automatic selection may skip an ineligible candidate only before handoff.
+if [ "$command" = try-start ]; then command=start; failure_status=4; fi
 root='.'
 args=()
 while [ "$#" -gt 0 ]; do
@@ -36,6 +39,9 @@ mainroot="$(git -C "$mainroot" rev-parse --show-toplevel 2>/dev/null)" || fail '
 maingit="$(git -C "$mainroot" rev-parse --absolute-git-dir 2>/dev/null)" || fail 'Cannot resolve the main Git directory.'
 [ "$maingit" = "$mainroot/.git" ] && [ ! -L "$mainroot/.git" ] && [ ! -L "$gitdir" ] || fail 'Git metadata is outside the project or uses an unsupported layout.'
 case "$gitdir" in "$maingit"/worktrees/*) ;; *) fail 'Worktree metadata is outside the project.' ;; esac
+if [ "$failure_status" -eq 4 ] && awk -v path="$root" '/^worktree / {current=substr($0,10)} /^locked($| )/ && current == path {found=1} END {exit !found}' <<< "$trees"; then
+  fail 'Git worktree is locked; preserve it.'
+fi
 case "$root$gitdir" in *$'\n'*|*$'\r'*) fail 'Worktree paths with newlines require manual handling.' ;; esac
 taskflow_ledger_acquire "$gitdir" allow-pending || fail 'Ledger lock is busy or stale; inspect the owner before removing an empty lock directory.'
 trap taskflow_ledger_release EXIT
@@ -182,9 +188,9 @@ old_sha="$(git -C "$root" rev-parse --verify 'HEAD^{commit}')" || fail 'Cannot r
 old_branch="$(git -C "$root" symbolic-ref --quiet --short HEAD || true)"
 [ -n "$old_branch" ] || old_branch='@detached'
 if [ "$command" = start ]; then
-  base_sha="$(bash "$HERE/branch-base" "$root" "$base_branch")" || fail 'Development base is unverified.'
+  base_sha="$(bash "$HERE/branch-base" "$root" "$base_branch")" || { echo 'Development base is unverified.' >&2; exit 1; }
   [ "$expected" != auto ] || expected="$base_sha"
-  [ "$base_sha" = "$expected" ] || fail 'Base branch differs from the verified commit.'
+  [ "$base_sha" = "$expected" ] || { echo 'Base branch differs from the verified commit.' >&2; exit 1; }
   [ "$old_branch" != "$base_branch" ] || fail 'The reusable worktree must not be on the base branch.'
   if [ "$old_branch" = '@detached' ]; then git -C "$root" merge-base --is-ancestor "$old_sha" "$base_sha" || fail 'Detached HEAD is not contained in the verified base.'; fi
   if git -C "$root" show-ref --verify --quiet "refs/heads/$new_branch"; then fail 'New branch already exists.'; fi
@@ -235,6 +241,7 @@ for name in $ledgers; do
 done
 history="$store/handoff-history"
 [ ! -L "$history" ] || fail 'Invalid handoff history.'
+failure_status=1  # From here on, failures require inspecting this handoff.
 mkdir -p "$history/$old_task" || fail 'Cannot create task history.'
 [ ! -L "$history/$old_task" ] || fail 'Invalid task history.'
 snapshot="$(mktemp -d "$history/$old_task/$old_sha.XXXXXXXX")" || fail 'Cannot reserve snapshot.'

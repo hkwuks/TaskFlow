@@ -13,11 +13,59 @@ git check-ref-format --branch "$new_branch" >/dev/null || exit 2
 owner_identity
 root="$(git rev-parse --show-toplevel)"
 [ ! -f "$(git -C "$root" rev-parse --absolute-git-dir)/commondir" ] || { echo 'Run start-worktree from the base checkout.' >&2; exit 1; }
-[ ! -L "$root/.worktrees" ] || { echo 'Unexpected symlink at .worktrees.' >&2; exit 1; }
-target="$root/.worktrees/$slug"
-[ ! -e "$target" ] && [ ! -L "$target" ] || { echo 'Target worktree path exists.' >&2; exit 1; }
+if ! git -C "$root" rev-parse --verify "refs/heads/$base^{commit}" >/dev/null 2>&1 && [ -z "$(git -C "$root" rev-list -1 --all)" ]; then
+  echo 'No initial Git commit. Confirm which files belong in the baseline before making the first commit.' >&2; exit 3
+fi
+# A project may use the singular spelling or specify its established parent.
+parent="${TASKFLOW_WORKTREE_DIR:-}"
+if [ -z "$parent" ]; then
+  parent=.worktrees
+  if [ -d "$root/.worktree" ] && [ ! -d "$root/.worktrees" ]; then parent=.worktree; fi
+fi
+[[ "$parent" =~ ^[.]?[a-zA-Z0-9_-][.a-zA-Z0-9_-]*$ && "$parent" != *. && "$parent" != .[gG][iI][tT] ]] || { echo 'Invalid worktree directory name.' >&2; exit 2; }
+[ ! -L "$root/$parent" ] || { echo "Unexpected symlink at $root/$parent." >&2; exit 1; }
+target="$root/$parent/$slug"
 sha="$(bash "$HERE/branch-base" "$root" "$base")"
-[ "$(git -C "$root" rev-parse --verify "refs/heads/$base^{commit}")" = "$sha" ] || exit 1
+trees="$(git -C "$root" worktree list --porcelain)"
+while IFS= read -r line; do
+  case "$line" in 'worktree '*) candidate="${line#worktree }" ;; *) continue ;; esac
+  candidate_dir="${candidate%/*}"
+  if [ "$candidate_dir" != "$root/$parent" ]; then
+    [ -z "${TASKFLOW_WORKTREE_DIR:-}" ] || continue
+    case "$candidate_dir" in "$root/.worktrees"|"$root/.worktree") ;; *) continue ;; esac
+  fi
+  if [ ! -d "$candidate" ] || [ -L "$candidate_dir" ] || [ -L "$candidate" ]; then
+    printf 'Skipping %s: missing or indirect worktree path.\n' "$candidate" >&2; continue
+  fi
+  ownership="$(bash "$HERE/worktree-owner" status --root "$candidate" 2>/dev/null)" || ownership=unknown
+  case "$ownership" in
+    'released '*) ;;
+    *) printf 'Skipping %s: ownership %s.\n' "$candidate" "${ownership%% *}" >&2; continue ;;
+  esac
+  old_task="$(git -C "$candidate" log -1 --format= --name-only -- TaskFlowDocs/achieved |
+    awk -F/ '$1 == "TaskFlowDocs" && $2 == "achieved" && NF > 3 && !seen { print $3; seen=1 }')"
+  [ -n "$old_task" ] || { printf 'Skipping %s: no committed task archive.\n' "$candidate" >&2; continue; }
+  branch="$(git -C "$candidate" symbolic-ref --quiet --short HEAD)" || continue
+  # An archive inherited from another branch cannot identify this tree's task.
+  if [ "${branch##*/}" != "$old_task" ] && [ "${candidate##*/}" != "$old_task" ]; then
+    archive_commit="$(git -C "$candidate" log -1 --format=%H -- "TaskFlowDocs/achieved/$old_task")"
+    reflog="$(git -C "$candidate" reflog show --format='%H %gs' "$branch")" || continue
+    if ! grep -q "^$archive_commit commit" <<< "$reflog"; then
+      printf 'Skipping %s: cannot tie archive %s to this worktree.\n' "$candidate" "$old_task" >&2; continue
+    fi
+  fi
+  # Status is a discovery hint. The handoff itself verifies under its lock.
+  if bash "$HERE/reuse-worktree" try-start "$old_task" "$new_branch" "$base" "$sha" --root "$candidate"; then
+    printf 'Task workspace: %s\nBranch: %s\nBase: %s %s\n' "$candidate_dir/$slug" "$new_branch" "$base" "$sha"
+    exit 0
+  else
+    result=$?
+    [ "$result" -eq 4 ] || exit "$result"
+  fi
+done <<< "$trees"
+[ ! -e "$target" ] && [ ! -L "$target" ] || { echo 'Target worktree path exists.' >&2; exit 1; }
+echo 'No eligible released archive in the selected worktree directory; creating a worktree.' >&2
+[ "$(git -C "$root" rev-parse --verify "refs/heads/$base^{commit}")" = "$sha" ] || { echo 'Base moved during workspace selection; retry.' >&2; exit 1; }
 git -C "$root" worktree add -b "$new_branch" "$target" "$sha"
 root="$(git -C "$target" rev-parse --show-toplevel)"
 gitdir="$(git -C "$root" rev-parse --absolute-git-dir)"

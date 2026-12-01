@@ -1030,8 +1030,8 @@ case "$command" in
         "whatever branch is checked out. Create the task worktree and rerun promote" \
         "from inside it:" \
         "" \
-        "  bash <taskflow-hooks>/start-worktree <type>/$task <selected-base>" \
-        "  cd .worktrees/$task" \
+        "  bash <taskflow-hooks>/task-workspace start <type>/$task <selected-base>" \
+        "  Use the printed Task workspace path as the working directory; rerun the same promote there." \
         "" \
         "Choose the intended base branch; <type> is one of feature | fix | docs | chore," \
         "chosen from what the task changes." \

@@ -1,5 +1,5 @@
 # 修复工作树写入入口
-> Task version: v1
+> Task version: v2
 > Status: checking
 
 ## Related Tasks
@@ -27,8 +27,8 @@
 
 - Status: approved
 - Approved by: 用户
-- Approved at: 2026-12-01 13:04 +0800
-- Approved version: v1
+- Approved at: 2026-12-01 14:02 +0800
+- Approved version: v2
 - Approved scope: PRD / Plan
 
 ## Steps
@@ -45,7 +45,17 @@
 - Rollback: 回退独立修复提交。
 - Status: done
 
+### Step 2 — 确认提议并进入正确工作树
+
+- Goal: 复用原任务及条件，统一续做与新建入口，核实宿主写入行为。
+- Implementation checklist:
+  - [x] 验证任务标识与阶段、归档工作树复用、缺少首次提交和 Desktop 写入。
+- Acceptance: 三个真实会话的失败路径有可重复的检查。
+- Status: done
+
 ## Verification / Review
+
+- 2026-12-01 Step 2: 任务续做、工作树自动选择和定向回归通过；当前 Desktop 嵌套补丁硬拦截实测未通过，已记录。
 
 - 2026-12-01 Step 1: 通过写入登记、外部基线与离线续写回归
 
@@ -54,4 +64,9 @@
 - 通过写入口、工作树占用与复用、账本锁、基线文档许可、远程 Todo 提升/状态/归档回归，以及首次文档隔离和跨工作树能力记录的定向 smoke。
 - 本机使用 Windows 和 Git Bash，完整跨平台 CI 待运行。
 
+- v2 验证通过：复用现有 Todo、版本过期停下、多个工作树存在同一记录时报告歧义、阻断阶段不领取，以及空仓在首次提交前停止。读取建议不改变占用。普通开始入口自动复用了已归档的工作树，保留原 gitdir、旧分支与交接记录。针对提示、交接恢复及并发占用的 Git Bash 回归通过。
+- Desktop 实测（安装版 1.2.9+codex.20261127）：在临时仓库主检出的 fix 分支调用 promote 得到 exit 3，随后在主检出和关联工作树分别通过 functions.exec 调用 tools.apply_patch。读取两处 probe.txt 均为新内容，均有 git diff。主检出硬拦截验收未通过，宿主向插件派发的内层事件未知，临时仓库已清理。
+
 ## Follow-ups
+
+- 在安装候选版本的新 Desktop 会话重复同一对照，核实宿主事件派发，再判定能否由插件强制拦截嵌套补丁。

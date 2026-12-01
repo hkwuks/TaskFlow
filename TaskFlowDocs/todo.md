@@ -48,7 +48,7 @@ has an issue number or URL.
 - Goal: 修复工作树写入口：重新领取已释放会话的占用，首次规划前核实外部开发分支的基线。
 - Task: `TaskFlowDocs/2026-12-01-write-entry/`
 - Initial files: plan.md=6fb2ce8d8f71c14d3b4b14aeb7ab9b093ec6414ca46c395f98f76022a25eec1f prd.md=b5095b1fc002eb213eabbf2137051a6ae9ee828e91e5d052df9878bbe400b3c2
-- Next action: 等待用户验收工作树写入和首次规划修复。
+- Next action: 验收 v2 续做与工作树选择；Desktop 嵌套补丁的主检出硬拦截在当前安装版实测未通过。
 
 ## 创建开发分支前核实所选基线的远端提交
 

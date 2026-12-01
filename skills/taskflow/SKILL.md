@@ -21,6 +21,18 @@ This is an order, not a second gate: an applicability decision that is wrong is 
 
 TaskFlow may coordinate with host/harness hooks (Claude Code, Codex CLI, CodeBuddy, dsh, and Trae) for bounded bookkeeping and context. Host hooks are optional optimization, not a prerequisite: an environment without hooks runs the same flow. See [references/runtime.md](references/runtime.md) for what hooks may and may not do.
 
+### Proposals and confirmed follow-ups
+
+When proposing an executable next step, keep its project, existing Todo ID (or full Issue identity), task, workspace, Plan version, action and prerequisites together in the conversation. Include the task reference in the proposal when known. An ordered sequence retains its conditions. Advice alone changes no project file and claims no workspace.
+
+A short confirmation accepts the latest unambiguous single proposal. If the user was offered mutually exclusive options, resolve which one they chose. After compaction or a restart, recover the proposal from verifiable conversation and project records. For semantic matches compare the deliverable, acceptance and next step. Ask only when the unresolved choice changes the outcome or workspace. A unique active task or similar wording alone does not establish intent.
+
+After confirmation in a Git project, run the installed entry point from that project. In a non-Git project keep the file-mode workflow: verify the Todo, Plan, phase and prerequisites in the intended directory before editing.
+
+- Existing task: `bash <hooks>/task-workspace continue <todo-id> [known-worktree] [--version vN]`. A promoted remote Issue has a local reference ID. Check the Issue explicitly when its live state determines the action. Read back the current Plan, approval and results. Skip finished work, preserve conditions (such as blind review before a run), and re-scope or reopen when required. A claim does not grant Plan approval.
+- New task: `bash <hooks>/task-workspace start <type>/<slug> [base]`. It checks the target base and attempts a locked handoff of an eligible released archive before creating a worktree. Set `TASKFLOW_WORKTREE_DIR` to the project's worktree directory name when required. Use the printed workspace for intake/promotion and all edits. If intake already ran in the base, carry the exact Todo record into the selected workspace and retry its promotion; preserve any unrelated changes.
+- A blocked entry stops development writes, including patches, shell edits and delegated implementation. Resolve the reason and retry. With an unborn Git base, agree the first commit's file scope with the user before creating it. An unobservable host write still requires the same agent-side workspace check.
+
 ## Source of truth
 
 For an active task, the task directory is:
@@ -158,8 +170,8 @@ Download caches are not installed environments: do not point multiple tasks at t
 **Isolate before the first document.** A task's artifacts are written in Phase 1, not Phase 5, so the isolation has to come first: before creating any `TaskFlowDocs/<slug>/` file or `todo.md` entry, give the task its own branch and its own working tree, and stay in it for the rest of the task. When an archived, committed worktree is safely available, use the explicit reuse handoff below; otherwise create a new worktree as shown.
 
 ```bash
-bash <taskflow-hooks>/start-worktree <type>/<slug> <base>
-cd .worktrees/<slug>
+bash <taskflow-hooks>/task-workspace start <type>/<slug> <base>
+cd "<printed-task-workspace-path>"
 ```
 
 Select the task's actual target repository and base branch **before creating the development branch and before drafting PRD, Spec or Plan**. Both `start-worktree` and `reuse-worktree start` verify the live remote tip of that base (default `main`). A tracked base may have a different upstream branch name. With ambiguous remotes, identify the target and set `TASKFLOW_BASE_REMOTE`. If the local base is behind, fetch and fast-forward the base checkout with `--ff-only`, then retry. Stop on network errors or divergent history. A repository without remotes can start from a local base. Existing branches resume without a remote check.
@@ -180,8 +192,8 @@ If work has already started in the base checkout, move it before continuing:
 cd <base-root>
 git status --short                   # what is actually uncommitted here
 git stash push -u -m "<slug>"        # -u carries new files; named so it is findable
-bash <taskflow-hooks>/start-worktree <type>/<slug> <base>
-cd .worktrees/<slug>
+bash <taskflow-hooks>/task-workspace start <type>/<slug> <base>
+cd "<printed-task-workspace-path>"
 git stash pop                        # the work arrives as uncommitted changes here
 ```
 
@@ -348,7 +360,7 @@ After the user has approved, write those five fields with `task approve <task-id
 
 ### 5. Build — implement by Plan
 
-Before the first edit, confirm the task's working tree is still the one you are in — isolation was established in Phase 1, before the first document, and this phase only carries it forward. If it was skipped, do it now before editing, following the move procedure under **Isolate before the first document**: `bash <taskflow-hooks>/start-worktree <type>/<slug> <base>`, then carry the uncommitted work across rather than re-doing it. Read the applicable repository guidance first — `CONTRIBUTING.md` names the branch prefixes and the base-branch rule; follow it when the repository states one, and otherwise branch as `<type>/<description>` off the intended base. Record the branch and worktree in `plan.md` when they are not obvious from the task directory.
+Before the first edit, confirm the task's working tree is still the one you are in — isolation was established in Phase 1, before the first document, and this phase only carries it forward. If it was skipped, do it now before editing, following the move procedure under **Isolate before the first document**: `bash <taskflow-hooks>/task-workspace start <type>/<slug> <base>`, then carry the uncommitted work across rather than re-doing it. Read the applicable repository guidance first — `CONTRIBUTING.md` names the branch prefixes and the base-branch rule; follow it when the repository states one, and otherwise branch as `<type>/<description>` off the intended base. Record the branch and worktree in `plan.md` when they are not obvious from the task directory.
 
 Local tasks and promoted remote tasks retain references in `TaskFlowDocs/todo.md`, so merging parallel branches may touch that file even when the branches share nothing else. TaskFlow installs a per-entry Git merge driver for it (see [runtime.md](references/runtime.md)); merge the branches locally so it runs, and expect an ordinary content conflict when a pull request is merged in a hosting web UI.
 
