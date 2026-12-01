@@ -1,89 +1,118 @@
 #!/usr/bin/env bash
-# Read recorded child links and checkpoints without acquiring any worktree membership.
+# Read related child plans, checkpoints and due windows without claiming a worktree.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/task-run-context"
-[ "$#" -ge 1 ] || invalid 'Usage: task-children PARENT-TODO [--child-root child-task-id linked-checkout]...'
+source "$HERE/run-schedule"
+usage() {
+  invalid 'Usage: task-children PARENT-TODO [--at LOCAL-TIME ZONE [--target TARGET]] [--child-root CHILD CHECKOUT]...'
+}
+[ "$#" -ge 1 ] || usage
 root="$(git rev-parse --show-toplevel)"
 resolve_todo "$1"; shift
 parent="$task"; parent_version="$(bash "$HERE/markdown-field" 'Task version' "$base/plan.md")"
 roots=()
-while IFS= read -r -d '' field; do
-  case "$field" in 'worktree '*) roots+=("${field#worktree }");; esac
-done < <(git -C "$root" worktree list --porcelain -z)
-selected_ids=(); selected_roots=()
+while IFS= read -r -d '' path; do roots+=("$path"); done < <(linked_roots "$root")
+selected_ids=(); selected_roots=(); at=''; zone=''; target=''
 while [ "$#" -gt 0 ]; do
-  [ "$#" -ge 3 ] && [ "$1" = --child-root ] && bash "$HERE/task-id" "$2" || invalid 'Invalid --child-root.'
-  requested="$(git -C "$3" rev-parse --show-toplevel)" || invalid 'Child checkout unavailable.'
-  known=no
-  for candidate in "${roots[@]}"; do [ "$candidate" != "$requested" ] || known=yes; done
-  [ "$known" = yes ] || invalid 'Select a linked checkout in the same repository.'
-  selected_ids+=("$2"); selected_roots+=("$requested"); shift 3
+  case "$1" in
+    --at)
+      [ "$#" -ge 3 ] && [ -z "$at" ] && [ -n "$2" ] && [ -n "$3" ] || usage
+      at="$2"; zone="$3"; shift 3
+      ;;
+    --target)
+      [ "$#" -ge 2 ] && [ -z "$target" ] && [ -n "$2" ] || usage
+      target="$2"; shift 2
+      ;;
+    --child-root)
+      [ "$#" -ge 3 ] && bash "$HERE/task-id" "$2" || usage
+      requested="$(git -C "$3" rev-parse --show-toplevel)" || invalid 'Child checkout unavailable.'
+      known=no
+      for candidate in "${roots[@]}"; do [ "$candidate" != "$requested" ] || known=yes; done
+      [ "$known" = yes ] || invalid 'Select a linked checkout in the same repository.'
+      selected_ids+=("$2"); selected_roots+=("$requested"); shift 3
+      ;;
+    *) usage ;;
+  esac
 done
-# Parse only the real Related Tasks section. Template examples inside fences are inert.
-links() {
-  awk -v role="$1" '
-    { sub(/\r$/, ""); text=$0; sub(/^ ? ? ?/, "", text)
-      mark=substr(text,1,1); n=0
-      if (mark=="`" || mark=="~") while(substr(text,n+1,1)==mark) n++
-      if (fence!="") {
-        if (mark==fence && n>=width && substr(text,n+1) ~ /^[[:space:]]*$/) fence=""
-        next
-      }
-      if (n>=3 && (mark!="`" || index(substr(text,n+1),"`")==0)) {fence=mark; width=n; next}
+[ -z "$target" ] || [ -n "$at" ] || usage
+child_todo() {
+  local child="$1" checkout="$2"
+  direct_path "$checkout" TaskFlowDocs todo.md || blocked 'Indirect child Todo path.'
+  [ -f "$checkout/TaskFlowDocs/todo.md" ] || blocked 'Child Todo ledger unavailable.'
+  awk -v task="$child" '
+    function item() {
+      if (link==("- Task: " tick "TaskFlowDocs/" task "/" tick) &&
+          (status=="in_progress" || status=="checking") && id!="") { count++; result=id }
+      id=""; status=""; link=""
     }
-    /^## / {inside=($0=="## Related Tasks"); if(inside) blocks++; next}
-    inside && index($0,"- " role ": ")==1 {
-      line=substr($0,length(role)+5); gsub(/`/,"",line)
-      sub(/^[[:space:]]+/,"",line); sub(/[[:space:]]+$/,"",line)
-      if (line=="" || line=="None") next
-      if (role=="Parent") {print line; next}
-      count=split(line,paths,/[[:space:],]+/)
-      for(i=1;i<=count;i++) if(paths[i]!="") print paths[i]
-    }
-    END { if (fence!="" || blocks>1) exit 3 }
-  ' "$2"
+    BEGIN { tick=sprintf("%c",96) }
+    { sub(/\r$/, "") }
+    /^## / { item(); next }
+    /^- ID: / { id=substr($0,7); next }
+    /^- Status: / { status=substr($0,11); next }
+    /^- Task: / { link=$0 }
+    END { item(); if (count!=1) exit 3; print result }
+  ' "$checkout/TaskFlowDocs/todo.md" || blocked 'No unique actively executing Todo in the child checkout.'
 }
 child_summary() (
-  child="$1"; scope=("${roots[@]}"); chosen=0
+  local child="$1" chosen=0 i candidate prefix dir plan checkout='' version phase reference rows child_git child_id
+  local scope=("${roots[@]}") matches=() workspaces=()
   for i in "${!selected_ids[@]}"; do
     if [ "${selected_ids[i]}" = "$child" ]; then
       scope=("${selected_roots[i]}"); chosen=$((chosen+1))
     fi
   done
   [ "$chosen" -le 1 ] || blocked 'duplicate checkout selection'
-  matches=()
   for candidate in "${scope[@]}"; do
     for prefix in TaskFlowDocs TaskFlowDocs/achieved; do
       dir="$candidate/$prefix/$child"
       if [ -f "$dir/plan.md" ]; then
         direct_path "$candidate" TaskFlowDocs achieved || blocked 'indirect archive path'
         direct_path "$candidate/$prefix" "$child" plan.md || blocked 'indirect child path'
-        matches+=("$dir")
+        matches+=("$dir"); workspaces+=("$candidate")
       fi
     done
   done
   case "${#matches[@]}" in
     0) blocked 'missing child checkout or archive' ;;
-    1) dir="${matches[0]}" ;;
+    1) dir="${matches[0]}"; checkout="${workspaces[0]}" ;;
     *) blocked "ambiguous child copies; select --child-root $child <checkout>" ;;
   esac
-  parent_link="$(links Parent "$dir/plan.md")" || blocked 'invalid child relationship'
-  if [[ "$parent_link" =~ ^TaskFlowDocs/(achieved/)?([a-z0-9-]+)/?[[:space:]]+\(Task[[:space:]]version:[[:space:]](v[1-9][0-9]*)\)$ ]]; then
-    [ "${BASH_REMATCH[2]}" = "$parent" ] || blocked 'child points to a different parent'
-    basis="${BASH_REMATCH[3]}"
-  else
-    blocked 'missing or ambiguous versioned parent relationship'
-  fi
-  version="$(bash "$HERE/markdown-field" 'Task version' "$dir/plan.md")" || blocked 'invalid child version'
+  plan="$dir/plan.md"
+  reference="$(related_links Parent "$plan")" || blocked 'invalid child relationship'
+  parent_reference "$reference" || blocked 'missing or ambiguous versioned parent relationship'
+  [ "$parent_name" = "$parent" ] || blocked 'child points to a different parent'
+  version="$(bash "$HERE/markdown-field" 'Task version' "$plan")" || blocked 'invalid child version'
   [[ "$version" =~ ^v[1-9][0-9]*$ ]] || blocked 'invalid child version'
-  phase="$(bash "$HERE/markdown-field" Status "$dir/plan.md")" || blocked 'invalid child phase'
-  rows="$(list_records "$dir" "$version")" || blocked 'invalid child checkpoints'
-  printf 'child\t%s\t%s\t%s\tparent-basis=%s\n' "$child" "$version" "$phase" "$basis"
-  if [ -n "$rows" ]; then printf '%s\n' "$rows"; else echo 'no-checkpoints'; fi
-  [ "$basis" = "$parent_version" ] || blocked "review child against current parent $parent_version"
+  phase="$(bash "$HERE/markdown-field" Status "$plan")" || blocked 'invalid child phase'
+  printf 'child\t%s\t%s\t%s\tparent-basis=%s\n' "$child" "$version" "$phase" "$parent_basis"
+
+  if [ -z "$target" ]; then
+    rows="$(list_records "$dir" "$version")" || blocked 'invalid child checkpoints'
+    if [ -n "$rows" ]; then printf '%s\n' "$rows"; else echo 'no-checkpoints'; fi
+  fi
+  [ "$parent_basis" = "$parent_version" ] || blocked "review child against current parent $parent_version"
+  [ -n "$at" ] || return 0
+  schedule_read "$plan"
+  if [ "$scheduled" != yes ] && [ -z "$target" ]; then return 0; fi
+  child_git="$(git -C "$checkout" rev-parse --absolute-git-dir)" || blocked 'Child Git metadata unavailable.'
+  if [ -n "$target" ]; then
+    [ -f "$child_git/commondir" ] || blocked 'Select a linked child worktree.'
+    case "$phase" in in_progress|checking) ;; *) blocked 'Child is not eligible for execution.' ;; esac
+    direct_path "$dir" prd.md && bash "$HERE/completion-gate" --approval-only "$dir" >/dev/null ||
+      blocked 'Child approval is unavailable.'
+    schedule_dispatch_check "$dir" "$version" "$checkout" "$target"
+    child_id="$(child_todo "$child" "$checkout")" || exit $?
+    [[ "$child_id" =~ ^(TF|T)-[0-9]{8}-[A-Za-z0-9]+$ ]] || blocked 'Invalid child Todo ID.'
+  fi
+  rows="$(schedule_view "$dir" "$version" "$child" "$child_git" "$at" "$zone")" || exit $?
+  if [ -n "$target" ] && grep -Eq '^(partial|missed|due)[[:space:]]' <<< "$rows"; then
+    printf 'eligible\t%s\t%s\t%s\t%s\n' "$child_id" "$version" "$checkout" "$schedule_entry"
+  fi
+  printf '%s\n' "$rows"
 )
-children="$(links Children "$base/plan.md")" || blocked 'Invalid Related Tasks section.'
+children="$(related_links Children "$base/plan.md")" || blocked 'Invalid Related Tasks section.'
 [ -n "$children" ] || { echo 'no-children'; exit 0; }
 result=0
 while IFS= read -r path; do

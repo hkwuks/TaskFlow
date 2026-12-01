@@ -28,6 +28,66 @@ resolve_todo() {
   base="$root/TaskFlowDocs/$rel"
   [ -f "$base/plan.md" ] || blocked 'Linked Plan is unavailable in this checkout.'
 }
+linked_roots() {
+  local field
+  while IFS= read -r -d '' field; do
+    case "$field" in 'worktree '*) printf '%s\0' "${field#worktree }";; esac
+  done < <(git -C "$1" worktree list --porcelain -z)
+}
+related_links() {
+  awk -v role="$1" '
+    { sub(/\r$/, ""); text=$0; sub(/^ ? ? ?/, "", text)
+      mark=substr(text,1,1); n=0
+      if (mark==sprintf("%c",96) || mark=="~") while(substr(text,n+1,1)==mark) n++
+      if (fence!="") {
+        if (mark==fence && n>=width && substr(text,n+1) ~ /^[[:space:]]*$/) fence=""
+        next
+      }
+      if (n>=3 && (mark=="~" || index(substr(text,n+1),mark)==0)) {fence=mark; width=n; next}
+    }
+    /^## / {inside=($0=="## Related Tasks"); if(inside) blocks++; next}
+    inside && index($0,"- " role ": ")==1 {
+      line=substr($0,length(role)+5); gsub(sprintf("%c",96),"",line)
+      sub(/^[[:space:]]+/,"",line); sub(/[[:space:]]+$/,"",line)
+      if (line=="" || line=="None") next
+      if (role=="Parent") {print line; next}
+      count=split(line,paths,/[[:space:],]+/)
+      for(i=1;i<=count;i++) if(paths[i]!="") print paths[i]
+    }
+    END { if (fence!="" || blocks>1) exit 3 }
+  ' "$2"
+}
+# Parse the named parent and the version the child reviewed.
+parent_reference() {
+  [[ "$1" =~ ^TaskFlowDocs/(achieved/)?([a-z0-9-]+)/?[[:space:]]+\(Task[[:space:]]version:[[:space:]](v[1-9][0-9]*)\)$ ]] || return 1
+  parent_name="${BASH_REMATCH[2]}"; parent_basis="${BASH_REMATCH[3]}"
+  bash "$HERE/task-id" "$parent_name" >/dev/null
+}
+parent_current() {
+  local dir="$1" root="$2" reference candidate prefix plan resolved='' checkout='' current
+  reference="$(related_links Parent "$dir/plan.md")" || blocked 'Invalid parent relationship.'
+  parent_basis=-; parent_gitdir=''
+  [ -n "$reference" ] || return 0
+  parent_reference "$reference" || blocked 'Record a unique versioned parent relationship.'
+  while IFS= read -r -d '' candidate; do
+    for prefix in TaskFlowDocs TaskFlowDocs/achieved; do
+      plan="$candidate/$prefix/$parent_name/plan.md"
+      [ -f "$plan" ] || continue
+      direct_path "$candidate" TaskFlowDocs achieved &&
+        direct_path "$candidate/$prefix" "$parent_name" plan.md || blocked 'Indirect parent path.'
+      [ -z "$resolved" ] || blocked 'Multiple parent checkouts found. Resolve the recorded parent before execution.'
+      resolved="$plan"; checkout="$candidate"
+    done
+  done < <(linked_roots "$root")
+  [ -n "$resolved" ] || blocked 'The parent Plan is unavailable in the linked worktrees.'
+  current="$(bash "$HERE/markdown-field" 'Task version' "$resolved")" || blocked 'Cannot verify parent version.'
+  [ "$current" = "$parent_basis" ] || blocked "Review child against current parent $current."
+  direct_path "${resolved%/*}" prd.md &&
+    bash "$HERE/completion-gate" --approval-only "${resolved%/*}" >/dev/null ||
+    blocked 'The current parent version has no valid approval.'
+  parent_gitdir="$(git -C "$checkout" rev-parse --absolute-git-dir)" ||
+    blocked 'Parent worktree metadata is unavailable.'
+}
 # One latest revision per window, ordered by window. Outstanding work comes first.
 list_records() {
   local base="$1" version="$2" file

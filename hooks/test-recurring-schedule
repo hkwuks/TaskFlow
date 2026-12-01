@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+# End-to-end checks for schedules using synthetic research and two child worktrees.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+mkdir -p "$1"
+fixture="$(cd "$1" && pwd)"
+repo="$fixture/base"; weekly="$fixture/weekly task"; monthly="$fixture/monthly"; parent="$fixture/parent"
+child=2026-12-01-weekly; other=2026-12-01-monthly; lead=2026-12-01-parent
+child_id=TF-20261201-weekly; other_id=TF-20261201-monthly; parent_id=TF-20261201-parent
+zone=Asia/Shanghai; at=2027-01-03T18:05; target=codex:fixture
+first=2026-12-07..2026-12-13; busy=2026-12-14..2026-12-20
+missed=2026-12-21..2026-12-27; recent=2026-12-28..2027-01-03; month=2026-12-01..2026-12-31
+
+git init -q -b main "$repo"
+git -C "$repo" -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false commit -qm initial --allow-empty
+mkdir -p "$fixture/control"
+expect_exit() {
+  local expected="$1" rc=0; shift
+  "$@" > "$fixture/control/failure" 2>&1 || rc=$?
+  if [ "$rc" -ne "$expected" ]; then
+    printf 'Expected exit %s, got %s: %s\n' "$expected" "$rc" "$*" >&2
+    cat "$fixture/control/failure" >&2; exit 1
+  fi
+}
+contains() {
+  if ! grep -Fq -- "$1" <<< "$2"; then printf 'Missing %s in:\n%s\n' "$1" "$2" >&2; exit 1; fi
+}
+excludes() {
+  if grep -Fq -- "$1" <<< "$2"; then printf 'Unexpected %s in:\n%s\n' "$1" "$2" >&2; exit 1; fi
+}
+prepare() {
+  local checkout="$1" task="$2" id="$3" version="$4" dir
+  git -C "$repo" worktree add -qb "feature/$task" "$checkout"
+  dir="$checkout/TaskFlowDocs/$task"
+  mkdir -p "$dir"
+  cat > "$checkout/TaskFlowDocs/todo.md" <<EOF
+## Research
+- ID: $id
+- Status: in_progress
+- Task: \`TaskFlowDocs/$task/\`
+EOF
+  cat > "$dir/plan.md" <<EOF
+# Research
+> Task version: $version
+> Status: in_progress
+
+## Approval
+
+- Status: approved
+- Approved by: fixture
+- Approved version: $version
+EOF
+  cp "$dir/plan.md" "$dir/prd.md"
+}
+schedule() {
+  local checkout="$1" task="$2" frequency="$3" from="$4" until="$5" history="$6" top
+  top="$(git -C "$checkout" rev-parse --show-toplevel)"
+  cat >> "$checkout/TaskFlowDocs/$task/plan.md" <<EOF
+
+## Research Schedule
+
+- First day: $from
+- Last day: $until
+- Frequency: $frequency
+- Time zone: $zone
+- Close time: 18:00
+- Execution checkout: $top
+- Dispatch target: $target
+- Research entry: reference/synthetic.tsv
+- History: $history
+
+## Related Tasks
+
+- Parent: \`TaskFlowDocs/$lead/ (Task version: v1)\`
+EOF
+}
+prepare "$weekly" "$child" "$child_id" v2
+prepare "$monthly" "$other" "$other_id" v1
+prepare "$parent" "$lead" "$parent_id" v1
+schedule "$weekly" "$child" weekly 2026-12-07 2027-01-03 'carry v1'
+schedule "$monthly" "$other" monthly 2026-12-01 2027-02-28 review
+awk -v operation=schedule -v asof=2028-02-29T18:00 -v from=2028-01-27 -v until=2028-03-02 \
+  -v frequency=monthly -v close_time=18:00 -f "$HERE/run-intervals.awk" -f "$HERE/run-schedule.awk" \
+  > "$fixture/control/monthly-calendar"
+printf '%s\n' 2028-01-27..2028-01-31 2028-02-01..2028-02-29 > "$fixture/control/monthly-expected"
+cmp "$fixture/control/monthly-expected" "$fixture/control/monthly-calendar"
+awk -v operation=schedule -v asof=2026-12-11T18:00 -v from=2026-12-01 -v until=2026-12-13 \
+  -v frequency=weekly -v week_end=friday -v close_time=18:00 \
+  -f "$HERE/run-intervals.awk" -f "$HERE/run-schedule.awk" > "$fixture/control/weekly-calendar"
+printf '%s\n' 2026-12-01..2026-12-04 2026-12-07..2026-12-11 > "$fixture/control/weekly-expected"
+cmp "$fixture/control/weekly-expected" "$fixture/control/weekly-calendar"
+cat >> "$parent/TaskFlowDocs/$lead/plan.md" <<EOF
+
+## Related Tasks
+
+- Children: TaskFlowDocs/$child/, TaskFlowDocs/$other/
+EOF
+old="$weekly/TaskFlowDocs/$child/runs/v1"
+mkdir -p "$old"
+printf 'v1\t%s\tpartial\t2026-12-07..2026-12-12\t2026-12-13\told gap\tweekly-report\n' "$first" > "$old/$first.tsv"
+printf 'v1\t%s\tcomplete\t%s\t-\tcarried complete\tweekly-report\n' "$missed" "$missed" > "$old/$missed.tsv"
+week() { (cd "$weekly" && bash "$HERE/task-run" "$1" "$child_id" v2 "${@:2}"); }
+month_run() { (cd "$monthly" && bash "$HERE/task-run" "$1" "$other_id" v1 "${@:2}"); }
+overview() { (cd "$parent" && bash "$HERE/task-children" "$parent_id" "$@"); }
+dispatch() { bash "$HERE/task-dispatch" "$(git -C "$weekly" rev-parse --show-toplevel)" "$child_id" v2 "$@"; }
+
+export TASKFLOW_SESSION_ID=busy-worker
+busy_receipt="$(week claim "$busy" --at "$at" "$zone" | cut -f2)"
+export TASKFLOW_SESSION_ID=manual-worker
+before="$(week due 2027-01-03T17:59 "$zone")"
+contains $'study\tobserving' "$before"
+excludes "$recent" "$before"
+expect_exit 2 week due "$at" UTC
+expect_exit 3 week claim "$recent" --at 2027-01-03T17:59 "$zone"
+expect_exit 3 week closeout 2027-01-03T17:59 "$zone" ended too-early
+week due "$at" "$zone" > "$fixture/control/ordered"
+ordered="$(cat "$fixture/control/ordered")"
+contains "$(printf 'partial\t%s\t2026-12-13\tcarried' "$first")" "$ordered"
+contains "$(printf 'occupied\t%s\t%s\tnew\tbusy-worker' "$busy" "$busy")" "$ordered"
+contains "$(printf 'complete\t%s\t-\tcarried' "$missed")" "$ordered"
+contains "$(printf 'due\t%s' "$recent")" "$ordered"
+expect_exit 3 dispatch --at "$at" "$zone" --target codex:wrong-thread
+out="$(dispatch --at "$at" "$zone" --target "$target")"
+contains "$(printf 'research\t%s\treference/synthetic.tsv' "$target")" "$out"
+contains "$(printf 'due\t%s' "$recent")" "$out"
+# A gap, whole missed week, and ready new window coexist in one snapshot.
+mv "$old/$missed.tsv" "$fixture/control/historical"
+out="$(week due "$at" "$zone")"
+contains "$(printf 'missed\t%s' "$missed")" "$out"
+
+expect_exit 3 week claim "$busy" --at "$at" "$zone"
+receipt="$(week claim "$first" --at "$at" "$zone" | cut -f2)"
+week save "$first" "$receipt" complete 2026-12-13 'old gap filled' weekly-report >/dev/null
+out="$(week show "$first")"
+contains "$(printf '%s\tcomplete\t%s\t-' "$first" "$first")" "$out"
+
+(TASKFLOW_SESSION_ID=manual-wake week claim "$recent" --at "$at" "$zone" > "$fixture/control/manual" 2>&1) & p1=$!
+(TASKFLOW_SESSION_ID=host-wake dispatch --at "$at" "$zone" --target "$target" > "$fixture/control/projected" &&
+ TASKFLOW_SESSION_ID=host-wake week claim "$recent" --at "$at" "$zone" > "$fixture/control/host" 2>&1) & p2=$!
+rc1=0; rc2=0; wait "$p1" || rc1=$?; wait "$p2" || rc2=$?
+case "$rc1:$rc2" in
+  0:3) winner=manual-wake; receipt="$(cut -f2 "$fixture/control/manual")" ;;
+  3:0) winner=host-wake; receipt="$(cut -f2 "$fixture/control/host")" ;;
+  *) cat "$fixture/control/manual" "$fixture/control/host" >&2; exit 1 ;;
+esac
+TASKFLOW_SESSION_ID="$winner" week save "$recent" "$receipt" complete "$recent" 'no signal' weekly-report >/dev/null
+[ "$(week show "$recent" | wc -l)" -eq 1 ]
+(cd "$weekly" && TASKFLOW_SESSION_ID="$winner" bash "$HERE/worktree-owner" release --root .)
+state="$(cd "$weekly" && bash "$HERE/worktree-owner" status --root .)"
+contains 'session=busy-worker' "$state"
+excludes "session=$winner" "$state"
+printf '%s\n' 'PASS due windows, carry forward, wrong binding, busy skip, racing sessions and release'
+
+monthly_receipt="$(month_run claim "$month" --at "$at" "$zone" | cut -f2)"
+month_run save "$month" "$monthly_receipt" complete "$month" 'monthly comparison' monthly-report >/dev/null
+before="$(git -C "$weekly" status --porcelain=v1; git -C "$monthly" status --porcelain=v1)"
+out="$(overview --at "$at" "$zone")"
+contains 'monthly-report' "$out"
+contains "$(printf 'missed\t%s' "$missed")" "$out"
+[ "$before" = "$(git -C "$weekly" status --porcelain=v1; git -C "$monthly" status --porcelain=v1)" ]
+out="$(bash "$HERE/task-dispatch" "$(git -C "$parent" rev-parse --show-toplevel)" "$parent_id" v1 --children "$at" "$zone" --target "$target")"
+contains "$(printf 'eligible\t%s\tv2' "$child_id")" "$out"
+excludes "$(printf 'eligible\t%s' "$other_id")" "$out"
+
+parent_plan="$parent/TaskFlowDocs/$lead/plan.md"; child_plan="$weekly/TaskFlowDocs/$child/plan.md"
+parent_prd="$parent/TaskFlowDocs/$lead/prd.md"
+sed 's/^> Task version: v1$/> Task version: v2/' "$parent_plan" > "$fixture/control/parent"
+cat "$fixture/control/parent" > "$parent_plan"
+expect_exit 3 week claim "$missed" --at "$at" "$zone"
+contains 'current parent v2' "$(cat "$fixture/control/failure")"
+TASKFLOW_SESSION_ID=busy-worker expect_exit 3 week save "$busy" "$busy_receipt" complete "$busy" 'old parent' weekly-report
+sed 's/version: v1)/version: v2)/' "$child_plan" > "$fixture/control/child"
+cat "$fixture/control/child" > "$child_plan"
+expect_exit 3 week claim "$missed" --at "$at" "$zone"
+contains 'no valid approval' "$(cat "$fixture/control/failure")"
+sed 's/version: v1/version: v2/' "$parent_prd" > "$fixture/control/parent-prd"
+cat "$fixture/control/parent-prd" > "$parent_prd"
+sed 's/^- Approved version: v1$/- Approved version: v2/' "$parent_plan" > "$fixture/control/approved-parent"
+cat "$fixture/control/approved-parent" > "$parent_plan"
+(
+  source "$HERE/ledger-lock"
+  taskflow_ledger_acquire "$(git -C "$parent" rev-parse --absolute-git-dir)"
+  trap taskflow_ledger_release EXIT
+  expect_exit 3 week claim "$missed" --at "$at" "$zone"
+  contains 'parent is busy' "$(cat "$fixture/control/failure")"
+)
+TASKFLOW_SESSION_ID=busy-worker expect_exit 3 week save "$busy" "$busy_receipt" complete "$busy" 'stale receipt' weekly-report
+contains 'Parent basis changed' "$(cat "$fixture/control/failure")"
+recovery="$(week recover "$busy" "$busy_receipt" --at "$at" "$zone" | cut -f2)"
+TASKFLOW_SESSION_ID=busy-worker expect_exit 3 week save "$busy" "$busy_receipt" complete "$busy" 'lost receipt' weekly-report
+week save "$busy" "$recovery" complete "$busy" 'parent basis reviewed' weekly-report >/dev/null
+
+week closeout "$at" "$zone" failed host-error >/dev/null
+contains $'host\tfailed\thost-error' "$(week due "$at" "$zone")"
+week closeout "$at" "$zone" ended host-confirmation >/dev/null
+expect_exit 3 dispatch --at "$at" "$zone" --target "$target"
+out="$(week due "$at" "$zone")"
+contains $'study\tended-with-outstanding' "$out"
+contains $'host\tended\thost-confirmation' "$out"
+receipt="$(week claim "$missed" --at "$at" "$zone" | cut -f2)"
+week save "$missed" "$receipt" complete "$missed" 'missed week filled' weekly-report >/dev/null
+contains $'study\tready-for-review' "$(week due 2027-02-28T18:01 "$zone")"
+expect_exit 3 week claim 2027-01-04..2027-01-10 --at 2027-02-28T18:01 "$zone"
+sed 's/^> Status: in_progress$/> Status: completed/' "$child_plan" > "$fixture/control/accepted-plan"
+cat "$fixture/control/accepted-plan" > "$child_plan"
+contains $'study\taccepted' "$(week due 2027-02-28T18:01 "$zone")"
+expect_exit 3 week claim "$missed" --at "$at" "$zone"
+printf '%s\n' 'PASS parent aggregation, stale basis and recovery, terminal host receipt and manual completion'

@@ -387,9 +387,12 @@ repo-root/
         ├── task-run                  # claim, checkpoint and resume approved research windows
         ├── task-run-context          # resolve Todo records and read window checkpoints
         ├── run-intervals.awk         # merge verified dates and compute remaining gaps
+        ├── run-schedule              # read approved research rules and project due windows
+        ├── run-schedule.awk          # calculate calendar-week and calendar-month windows
         ├── task-children             # read child status and outstanding observations
         ├── task-dispatch             # deliver a scheduled observation to its designated checkout
         ├── test-recurring-tasks      # exercise manual, parent and scheduled entry points
+        ├── test-recurring-schedule   # exercise due work, parent versions and host closeout
         ├── test-ledger-lock           # concurrent handoff guard fixture
         ├── test-worktree-candidates    # archived worktree discovery fixture
         ├── test-reuse-worktree        # archived worktree reuse fixture

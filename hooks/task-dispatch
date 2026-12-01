@@ -2,9 +2,33 @@
 # Bind an external wake-up to one explicit execution checkout and the manual claim protocol.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-[ "$#" -eq 4 ] || { echo 'Usage: task-dispatch <absolute-task-checkout> <todo> <version> <from..to>' >&2; exit 2; }
+source "$HERE/task-run-context"
+source "$HERE/run-schedule"
+usage() {
+  invalid 'Usage: task-dispatch ABSOLUTE-CHECKOUT TODO VERSION WINDOW | task-dispatch ABSOLUTE-CHECKOUT TODO VERSION --at|--children LOCAL-TIME ZONE --target TARGET'
+}
+[ "$#" -eq 4 ] || [ "$#" -eq 8 ] || usage
 case "$1" in /*|[A-Za-z]:/*) ;; *) echo 'Specify the absolute designated task checkout.' >&2; exit 2 ;; esac
 cd -- "$1" || { echo 'Designated checkout unavailable.' >&2; exit 3; }
 prefix="$(git rev-parse --show-prefix)" && [ -z "$prefix" ] || { echo 'Select the root of the designated Git worktree.' >&2; exit 3; }
 shift
-exec bash "$HERE/task-run" claim "$@"
+if [ "$#" -eq 3 ]; then exec bash "$HERE/task-run" claim "$@"; fi
+[ "$6" = --target ] || usage
+root="$(git rev-parse --show-toplevel)"
+resolve_todo "$1"
+[ "$(bash "$HERE/markdown-field" 'Task version' "$base/plan.md")" = "$2" ] ||
+  blocked 'Task version changed; inspect the current Plan.'
+case "$todo_state" in in_progress|checking) ;; *) blocked 'The Todo is not actively executing in this checkout.' ;; esac
+[ "$base" = "$root/TaskFlowDocs/$task" ] || blocked 'The Todo is archived.'
+direct_path "$base" prd.md && bash "$HERE/completion-gate" --approval-only "$base" >/dev/null ||
+  blocked 'Task approval is unavailable.'
+case "$3" in
+  --children) exec bash "$HERE/task-children" "$1" --at "$4" "$5" --target "$7" ;;
+  --at)
+    schedule_read "$base/plan.md"
+    schedule_dispatch_check "$base" "$2" "$root" "$7"
+    printf 'research\t%s\t%s\n' "$schedule_target" "$schedule_entry"
+    bash "$HERE/task-run" due "$1" "$2" "$4" "$5"
+    ;;
+  *) usage ;;
+esac
