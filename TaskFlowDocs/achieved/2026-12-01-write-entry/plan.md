@@ -1,6 +1,6 @@
 # 修复工作树写入入口
 > Task version: v2
-> Status: checking
+> Status: completed
 
 ## Related Tasks
 

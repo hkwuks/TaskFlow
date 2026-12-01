@@ -1,6 +1,6 @@
 # 写入时登记会话与规划前核实基线
 > Task version: v2
-> Status: checking
+> Status: completed
 
 ## Goal
 
