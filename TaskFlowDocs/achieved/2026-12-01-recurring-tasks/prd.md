@@ -1,6 +1,6 @@
 # 长期研究的分阶段执行、父子任务协调与自动化派发
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Goal
 

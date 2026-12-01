@@ -1,6 +1,6 @@
 # Plan — 长期研究的分阶段执行、父子任务协调与自动化派发
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Spec Pointers
 
@@ -130,3 +130,11 @@ Windows 全量冒烟测试以退出码 0 完成，打开标准输入的回归用
 ## Version History
 
 - v1 — planning.
+
+## Todo Record
+
+Moved verbatim from the TODO entry by `hooks/archive`, grouped by the field each block followed.
+
+### `- Notes:`
+
+- 2026-12-01 用户将三项工作归入本条。父子任务规则沿用已归档的 TF-20261008-73facd。自动化派发作为本条的后续阶段。
