@@ -43,7 +43,7 @@
 
 - 2026-12-01 Step 1: 新增回归与相关既有 smoke 用例通过
 
-修复前四种异常均已复现。修复后 Windows Git Bash 运行 hooks/test-task-integrity 通过，覆盖大小任务、变更与缺失的 Spec、隐藏研究资料、无初始摘要、Todo 不完整、根目录文档与围栏示例、失效引用和未跟踪文件。原 smoke-test 的撤销、未提交文档和孤立目录三段用例通过。技能 quick_validate.py 与 git diff --check 通过。本地未运行全量跨平台矩阵。
+修复前四种异常均已复现。修复后 Windows Git Bash 运行 hooks/test-task-integrity 通过，覆盖大小任务、变更与缺失的 Spec、隐藏研究资料、无初始摘要、Todo 不完整、根目录文档与围栏示例、失效引用和未跟踪文件。原 smoke-test 的撤销、未提交文档和孤立目录三段用例通过。技能 quick_validate.py 与 git diff --check 通过。GitHub Hooks 首轮发现两份 hooks 目录清单漏列新增回归脚本。补齐清单并单独验证清单断言后，提交 4edf8c5 的 Ubuntu、macOS、Windows 完整 smoke、evals、CI 复用测试和 Todo 合并审计全部通过。release 作业按变更路径跳过。
 
 ## Change Log
 
