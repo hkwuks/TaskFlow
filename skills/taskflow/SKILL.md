@@ -105,6 +105,8 @@ Mark an item done only after its own acceptance. Leave unfinished items in their
 
 For an approved research task that repeats across observation windows, use the manual checkpoint workflow in [references/recurring.md](references/recurring.md). A new observation continues the existing task. Review outstanding gaps first and also process newly available data.
 
+When the user asks to schedule the research, connect the host's recurring prompt to `task-dispatch` in the designated checkout. Bind the Todo, version, time zone and observation-window rule when setting up the schedule. Use the same claim and save protocol as a manual run. The recurring research reference includes a Codex prompt and return statuses.
+
 Search active tasks before creating a task. Also compare against achieved tasks to identify a later request that belongs to an achieved deliverable. Compare the request with each task's goal, deliverable, owner, scope, acceptance criteria, open questions, and next Plan Step.
 
 | Request relation | Required action |

@@ -46,12 +46,16 @@ fails() {
 }
 file="TaskFlowDocs/$task/runs/v1/$window.tsv"
 receipt="$(claim)"
+claim_file="$(git rev-parse --absolute-git-dir)/taskflow/run-claims/$task/v1/$window"
+cp "$claim_file" "$fixture/prior-claim"
 fails 2 run save "$id" v1 "$window" "$receipt" complete 2026-12-01 premature reference
 run save "$id" v1 "$window" "$receipt" partial 2026-12-01,2026-12-04..2026-12-07 'no signal so far' weekly-report >/dev/null
 [ "$(cut -f5 "$file")" = 2026-12-02..2026-12-03 ]
 run save "$id" v1 "$window" "$receipt" partial 2026-12-01 'no signal so far' weekly-report >/dev/null
 [ "$(wc -l < "$file")" -eq 1 ]
 export TASKFLOW_SESSION_ID=second
+# Simulate a process stopping after the atomic checkpoint rename, before claim cleanup.
+cp "$fixture/prior-claim" "$claim_file"
 receipt="$(claim)"
 run save "$id" v1 "$window" "$receipt" complete 2026-12-02..2026-12-03 'no signal' weekly-report >/dev/null
 [ "$(tail -n 1 "$file" | cut -f4-5)" = "$window"$'\t-' ]
@@ -63,6 +67,8 @@ git clone -q -b feature/weekly "$repo" "$fixture/reader"
 (cd "$fixture/reader" && run show "$id" v1 "$window") > "$fixture/copied"
 cmp "$file" "$fixture/copied"
 fails 2 run claim "$id" v1 2025-02-29..2025-03-01
+leap="$(awk -v window=2024-02-28..2024-03-01 -v previous=2024-03-01 -v verified=2024-02-28 -f "$HERE/run-intervals.awk")"
+[ "$leap" = $'2024-02-28,2024-03-01\t2024-02-29' ]
 printf '%s\n' 'PASS manual checkpoints, partial backfill, replay and synchronized clone'
 [ "$mode" != manual ] || exit 0
 
@@ -99,3 +105,35 @@ grep -q 'missing child checkout' "$fixture/failure"
 grep -q 'month-report' "$fixture/failure"
 printf '%s\n' 'PASS parent, archived child, ambiguous and unavailable siblings, read-only ownership'
 [ "$mode" != parent ] || exit 0
+
+window=2026-12-08..2026-12-14
+dispatch() { bash "$HERE/task-dispatch" "$tree" "$id" v1 "$window"; }
+# Independent sessions race through the same entry used by a scheduled prompt.
+(TASKFLOW_SESSION_ID=manual run claim "$id" v1 "$window" > "$fixture/manual" 2>&1) & first_pid=$!
+(TASKFLOW_SESSION_ID=scheduled dispatch > "$fixture/dispatch" 2>&1) & second_pid=$!
+a=0; b=0; wait "$first_pid" || a=$?; wait "$second_pid" || b=$?
+case "$a:$b" in
+  0:3) winner=manual; reply="$fixture/manual" ;;
+  3:0) winner=scheduled; reply="$fixture/dispatch" ;;
+  *) cat "$fixture/manual" "$fixture/dispatch"; exit 1 ;;
+esac
+old="$(cut -f2 "$reply")"; export TASKFLOW_SESSION_ID=replacement
+fails 3 dispatch
+grep -Fq "$old" "$fixture/failure"
+recovery="$(run recover "$id" v1 "$window" "$old")"
+fresh="$(cut -f2 <<< "$recovery")"
+fails 3 run recover "$id" v1 "$window" "$old"
+TASKFLOW_SESSION_ID="$winner" fails 3 run save "$id" v1 "$window" "$old" complete "$window" stale scheduled-report
+run save "$id" v1 "$window" "$fresh" complete "$window" collected scheduled-report >/dev/null
+dispatch | grep '^complete' >/dev/null
+[ "$(run show "$id" v1 "$window" | wc -l)" -eq 1 ]
+fails 3 bash "$HERE/task-dispatch" "$tree" "$id" v2 "$window"
+fails 3 bash "$HERE/task-dispatch" "$tree" TF-20261201-999999 v1 "$window"
+fails 3 bash "$HERE/task-dispatch" "$repo" "$id" v1 "$window"
+fails 2 bash "$HERE/task-dispatch" . "$id" v1 "$window"
+fails 3 children --child-root "$task" "$tree"
+grep -q 'scheduled-report' "$fixture/failure"
+sed 's/^- Status: in_progress$/- Status: done/' TaskFlowDocs/todo.md > "$fixture/closed"
+cp "$fixture/closed" TaskFlowDocs/todo.md
+fails 3 dispatch
+printf '%s\n' 'PASS duplicate dispatch, interrupted worker recovery, stale receipt, version and closed-task guards'

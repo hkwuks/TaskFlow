@@ -42,7 +42,7 @@ direct_path "$base" runs "$version" "$window.tsv" || blocked 'Indirect checkpoin
 folder="$base/runs/$version"; file="$folder/$window.tsv"
 if [ "$action" = show ]; then
   [ -f "$file" ] || blocked 'No saved checkpoint for this window.'
-  cat "$file"; exit
+  sed 's/\r$//' "$file"; exit
 fi
 [ "$todo_state" = in_progress ] && [ "$base" = "$root/TaskFlowDocs/$task" ] || blocked 'The Todo is not actively executing in this checkout.'
 [ "$(bash "$HERE/markdown-field" 'Task version' "$base/plan.md")" = "$version" ] || blocked 'Task version changed; inspect the current Plan.'
@@ -55,6 +55,7 @@ last=''; run_state=new; covered=-; digest=new
 if [ -e "$file" ]; then
   [ -f "$file" ] || blocked 'Invalid checkpoint file.'
   last="$(tail -n 1 "$file")"
+  last="${last%$'\r'}"
   IFS=$'\t' read -r saved_version saved_window run_state covered gaps summary evidence <<< "$last"
   [ "$saved_version" = "$version" ] && [ "$saved_window" = "$window" ] &&
     [[ "$run_state" =~ ^(partial|complete)$ ]] && [ -n "$evidence" ] || blocked 'Invalid checkpoint; inspect before continuing.'

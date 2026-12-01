@@ -36,5 +36,5 @@ list_records() {
     [ ! -L "$file" ] || return 3
     [ -f "$file" ] || continue
     tail -n 1 "$file" || return 3
-  done | awk -F '\t' 'NF!=7 {exit 3} $3=="partial" {print; next} {done[++n]=$0} END {for(i=1;i<=n;i++) print done[i]}'
+  done | awk -F '\t' '{sub(/\r$/, "")} NF!=7 {exit 3} $3=="partial" {print; next} {done[++n]=$0} END {for(i=1;i<=n;i++) print done[i]}'
 }

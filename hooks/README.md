@@ -32,6 +32,10 @@ taskflow/hooks/
 ├── test-write-entry           # resumed writers and external first planning
 ├── reuse-worktree             # journaled reuse and evidence restoration
 ├── test-task-integrity       # planning draft and task layout regression fixture
+├── task-run                  # claim, checkpoint and resume approved research windows
+├── task-children             # read child status and outstanding observations
+├── task-dispatch             # deliver a scheduled observation to its designated checkout
+├── test-recurring-tasks      # exercise manual, parent and scheduled entry points
 ├── test-ledger-lock           # concurrent handoff guard fixture
 ├── test-worktree-candidates # archived worktree discovery fixture
 ├── test-reuse-worktree        # archived worktree reuse fixture

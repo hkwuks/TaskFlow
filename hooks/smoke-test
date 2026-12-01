@@ -31,6 +31,7 @@ if [ $# -eq 0 ]; then
 fi
 
 bash "$HERE/test-task-integrity" "$tmp/task-integrity"
+bash "$HERE/test-recurring-tasks" "$tmp/recurring-tasks"
 bash "$HERE/test-ledger-lock" "$tmp/ledger-lock-fixture"
 bash "$HERE/test-reuse-worktree" "$tmp/reuse-worktree-fixture"
 bash "$HERE/test-capability-context" "$tmp/capability-context-fixture"
@@ -422,7 +423,7 @@ echo "== every hook parses under the shell that is running =="
 # apostrophe inside a heredoc that is itself inside `$( )`, and it reports the
 # error against the line where the substitution ends.
 for hook in "$HERE"/*; do
-  case "$hook" in *.md|*.ps1|*.json|*.cmd) continue ;; esac
+  case "$hook" in *.md|*.ps1|*.json|*.cmd|*.awk) continue ;; esac
   [ -f "$hook" ] || continue
   if ! err="$(bash -n "$hook" 2>&1)"; then
     printf '%s: %s\n' "$(basename "$hook")" "$err"

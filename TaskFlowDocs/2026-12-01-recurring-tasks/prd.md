@@ -1,6 +1,6 @@
 # 长期研究的分阶段执行、父子任务协调与自动化派发
 > Task version: v1
-> Status: in_progress
+> Status: checking
 
 ## Goal
 
@@ -32,8 +32,9 @@
 
 ## External Facts
 
-- Depends on external facts: no
-- Why not: 本次交付仓库自有的协议与命令；入口、工作树身份及父子关系分别由 `hooks/task-workspace`、`hooks/worktree-owner` 和 `skills/taskflow/references/artifacts.md` 定义。模拟调度器调用与手动入口即可验证协议。
+- Depends on external facts: yes
+- Source: https://developers.openai.com/codex/app/automations
+- What it settled: 用户在实施中追问 Codex 的定时能力。官方文档确认定时提示可以回到原会话并调用技能，也支持独立任务。派发命令、去重及恢复在仓库内验证。
 
 ## In Scope
 
