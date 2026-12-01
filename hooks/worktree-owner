@@ -88,7 +88,7 @@ owner_cli() {
   gitdir="$(git -C "$root" rev-parse --absolute-git-dir)" || exit 1
   [ -f "$gitdir/commondir" ] || { owner_fail 'Choose a linked worktree.'; exit 1; }
   if [ "$action" = status ]; then
-    if [ -e "$gitdir/taskflow/.ledger-lock" ] || [ -e "$gitdir/taskflow/handoff.pending" ]; then echo busy; return; fi
+    if [ -e "$gitdir/taskflow/.ledger-lock.creating" ] || [ -e "$gitdir/taskflow/.ledger-lock" ] || [ -e "$gitdir/taskflow/handoff.pending" ]; then echo busy; return; fi
     owner_load || { echo invalid; return 1; }
     owner_report; return
   fi
