@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## [1.2.10] — 2026-12-01
+
+### Changed
+
+- Preserve planning drafts when undoing a promotion. Repository checks flag misplaced task documents and broken task references. [#152](https://github.com/hkwuks/TaskFlow/pull/152)
+- Recheck TaskFlow intake when advice turns into implementation or delegated repository work. Read-only advice leaves project records untouched. [#153](https://github.com/hkwuks/TaskFlow/pull/153)
+- Track worktree holders per session. Reuse an eligible released archive before creating a worktree, verify the selected development base against its remote, and stop before drafting when the base is stale. Existing tasks can continue offline. [#154](https://github.com/hkwuks/TaskFlow/pull/154) · [#155](https://github.com/hkwuks/TaskFlow/pull/155)
+- Resume confirmed follow-ups by Todo ID, Plan version and workspace. TaskFlow commands and observable file edits reclaim the writer's session. Concurrent claims preserve both holders. [#155](https://github.com/hkwuks/TaskFlow/pull/155)
+
+### Installation and known limitations
+
+- No new dependency or task migration is required. Refresh the marketplace installation to pick up the new hooks and Skill. Trae copy-in users should update their copied files.
+- A nested `tools.apply_patch` call changed the base checkout in the tested Codex session with TaskFlow 1.2.9 installed. Hard enforcement of that path with 1.2.10 has not been verified in a fresh Codex session. Use the workspace printed by TaskFlow.
+
+### Verification
+
+- Merged base `745c277e89c8c48746a22cec9a3ef332e77ffe4f`: [Hooks workflow](https://github.com/hkwuks/TaskFlow/actions/runs/46596165430) passed all eight jobs, including smoke on Ubuntu, macOS and Windows. The [PR code run](https://github.com/hkwuks/TaskFlow/actions/runs/46594355284) passed on Ubuntu, macOS and Windows. A separate Ubuntu stress check retained both worktree holders in all 150 paired claims.
+- The release metadata changes only this changelog, manifest versions and README version samples. Local release checks passed: `hooks/repository-check .`, `hooks/release-check .`, Skill quick validation and `git diff --check`. The implementation smoke matrix is covered by CI.
+
+### Release
+
+- Tag and [GitHub Release](https://github.com/hkwuks/TaskFlow/releases/tag/v1.2.10): `v1.2.10`. Both marketplace catalogs pin the full tagged commit.
+
 ## [1.2.9] — 2026-11-27
 
 ### Changed

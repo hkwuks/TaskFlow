@@ -258,7 +258,7 @@ Verify it loaded:
 
 ```bash
 claude plugin list
-#   taskflow@taskflow    Version: 1.2.9    Status: ✔ enabled
+#   taskflow@taskflow    Version: 1.2.10    Status: ✔ enabled
 ```
 
 To update an existing installation:
@@ -316,7 +316,7 @@ Verify it loaded:
 ```bash
 codebuddy plugin list
 #   > taskflow@taskflow
-#     Version: 1.2.9
+#     Version: 1.2.10
 #     Scope: user
 #     Status: enabled
 ```
