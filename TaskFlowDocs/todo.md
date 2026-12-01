@@ -35,6 +35,20 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 让研究型任务的 PRD、Spec 和 Plan 使用可核对的研究证据，并
+
+- ID: TF-20261201-d3ab22
+- Status: inbox
+- Priority: normal
+- Owner: Unknown
+- Source: 用户反馈 2026-12-01，规划长期研究后续时提出
+- Kind: capability
+- Added: 2026-12-01
+- Updated: 2026-12-01
+- Goal: 让研究型任务的 PRD、Spec 和 Plan 使用可核对的研究证据，并说明证据实际改变了哪些问题、方法、决策和验收
+- Task: Not promoted.
+- Next action: Clarify and promote when ready.
+
 ## 修复工作树写入口：重新领取已释放会话的占用，首次规划
 
 - ID: TF-20261201-d77eb7
@@ -658,10 +672,11 @@ has an issue number or URL.
 ## 长期研究的分阶段执行、父子任务协调与自动化派发
 
 - ID: TF-20261008-ca2fce
-- Status: done
+- Status: promoted
 - Goal: 让同一长期研究任务可由不同会话或外部调度反复驱动，保存部分进展并安全续跑，复用父子任务关系汇总结果，按阶段交付手动执行、父任务复核和自动化派发。
-- Task: `TaskFlowDocs/achieved/2026-12-01-recurring-tasks/`
-- Next action: None — completed and archived.
+- Task: `TaskFlowDocs/2026-12-01-recurring-tasks/`
+- Next action: Re-approve the new Task version before core changes.
+- Updated: 2026-12-01
 
 ## Add a brainstorming and idea-refinement concept class to the phase-to-capability
 

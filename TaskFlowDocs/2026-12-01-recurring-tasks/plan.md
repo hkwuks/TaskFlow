@@ -117,6 +117,7 @@
 Windows 全量冒烟测试以退出码 0 完成，打开标准输入的回归用例耗时 135 秒。新增用例也通过 `run-hook.cmd test-recurring-tasks` 在含中文与空格的临时路径独立验证。
 
 ## Change Log
+- 2026-12-01 reopen — retrieved achieved task `2026-12-01-recurring-tasks` for new work; re-approval required before core changes
 
 - 2026-12-01 PR #156 首轮 Ubuntu CI 的 hooks 清单一致性检查失败。已补齐 `hooks/README.md` 和 `skills/taskflow/references/runtime.md` 的实际文件名并复核目录清单。
 
