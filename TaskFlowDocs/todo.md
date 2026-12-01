@@ -35,6 +35,20 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 工作树占用与释放机制：记录占用会话和释放时的分支与 HEAD
+
+- ID: TF-20261201-643914
+- Status: inbox
+- Priority: normal
+- Owner: Unknown
+- Source: user request
+- Kind: capability
+- Added: 2026-12-01
+- Updated: 2026-12-01
+- Goal: 工作树占用与释放机制：记录占用会话和释放时的分支与 HEAD，交接时原子领取并检查有效性；已释放的工作树可直接复用，只有占用不明且必须复用时才询问用户。
+- Task: Not promoted.
+- Next action: Clarify and promote when ready.
+
 ## 保护撤销提升时的规划草稿，检查根目录任务文档与失效登
 
 - ID: TF-20261201-884bac
