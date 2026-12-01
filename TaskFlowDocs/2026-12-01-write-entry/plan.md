@@ -67,6 +67,16 @@
 - v2 验证通过：复用现有 Todo、版本过期停下、多个工作树存在同一记录时报告歧义、阻断阶段不领取，以及空仓在首次提交前停止。读取建议不改变占用。普通开始入口自动复用了已归档的工作树，保留原 gitdir、旧分支与交接记录。针对提示、交接恢复及并发占用的 Git Bash 回归通过。
 - Desktop 实测（安装版 1.2.9+codex.20261127）：在临时仓库主检出的 fix 分支调用 promote 得到 exit 3，随后在主检出和关联工作树分别通过 functions.exec 调用 tools.apply_patch。读取两处 probe.txt 均为新内容，均有 git diff。主检出硬拦截验收未通过，宿主向插件派发的内层事件未知，临时仓库已清理。
 
+## PR 验证
+
+- [PR #155](https://github.com/hkwuks/TaskFlow/pull/155) 采用仓库的 `.github/pull_request_template.md`。Summary 和 Scope 对应工作树登记、提议续做和基线检查；Task 对应 TF-20261201-d77eb7；Base 与 Target 对应已核实的 hkwuks/TaskFlow main（58f89b3）。
+- Verification 对应 Git 差异检查、Skill quick_validate、定向回归与 GitHub Hooks。Review boundaries 对应已核对的文件清单、敏感信息与上面的 Desktop 实测限制。
+- 首轮 Ubuntu smoke 发现提示增加一行，提交 f834403 保留原有四行输出。未更改测试断言。
+- 第二轮 Ubuntu smoke 报告两次领取成功后丢失一个会话。WSL Ubuntu 的 uutils mkdir 0.10.0 可重现两个进程同时成功创建同一路径。提交 423b7d5 先用 Bash noclobber 独占创建临时占位文件，再创建目录锁。修复后，同一环境 150 轮双会话竞争均保留两名持有者，原并发和非阻塞锁用例通过。
+
+- 代码提交 423b7d5 的 [Hooks 工作流](https://github.com/hkwuks/TaskFlow/actions/runs/46594355284) 通过。Ubuntu、macOS、Windows、evals 和三项前置检查全部成功，release 按条件跳过。Skill quick_validate 和 `git diff --check origin/main...HEAD` 通过。
+- PR 标题与正文使用英文；Desktop 安装候选版后的主检出硬拦截仍待实机验收。
+
 ## Follow-ups
 
 - 在安装候选版本的新 Desktop 会话重复同一对照，核实宿主事件派发，再判定能否由插件强制拦截嵌套补丁。
