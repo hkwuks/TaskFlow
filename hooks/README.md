@@ -33,6 +33,8 @@ taskflow/hooks/
 ├── reuse-worktree             # journaled reuse and evidence restoration
 ├── test-task-integrity       # planning draft and task layout regression fixture
 ├── task-run                  # claim, checkpoint and resume approved research windows
+├── task-run-context          # resolve Todo records and read window checkpoints
+├── run-intervals.awk         # merge verified dates and compute remaining gaps
 ├── task-children             # read child status and outstanding observations
 ├── task-dispatch             # deliver a scheduled observation to its designated checkout
 ├── test-recurring-tasks      # exercise manual, parent and scheduled entry points

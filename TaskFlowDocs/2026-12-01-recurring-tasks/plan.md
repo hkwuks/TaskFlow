@@ -116,6 +116,8 @@ Windows 全量冒烟测试以退出码 0 完成，打开标准输入的回归用
 
 ## Change Log
 
+- 2026-12-01 PR #156 首轮 Ubuntu CI 的 hooks 清单一致性检查失败。已补齐 `hooks/README.md` 和 `skills/taskflow/references/runtime.md` 的实际文件名并复核目录清单。
+
 - 2026-12-01 整合原长期任务 Todo，按用户确认的三项规则编制 v1。
 - 2026-12-01 按用户追问补充 Codex 原会话定时执行示例。调度和窗口领取沿用已批准的第三阶段范围。
 
