@@ -35,6 +35,20 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 创建开发分支前核实所选基线的远端提交
+
+- ID: TF-20261201-062ae8
+- Status: in_progress
+- Priority: normal
+- Owner: Unknown
+- Source: user
+- Kind: capability
+- Added: 2026-12-01
+- Updated: 2026-12-01
+- Goal: 按目标主仓及分支检查远端更新，落后先快进，核实并建好开发分支后才写 PRD、Spec 或 Plan。
+- Task: Not promoted.
+- Next action: 实现与本地集成验证已完成，等待用户验收。
+
 ## 修复从只读咨询转向仓库写入或委派实施时漏登记任务的问
 
 - ID: TF-20261201-e6d27a
@@ -46,7 +60,7 @@ has an issue number or URL.
 ## 工作树占用与释放机制：记录占用会话和释放时的分支与 HEAD
 
 - ID: TF-20261201-643914
-- Status: inbox
+- Status: in_progress
 - Priority: normal
 - Owner: Unknown
 - Source: user request
@@ -54,8 +68,9 @@ has an issue number or URL.
 - Added: 2026-12-01
 - Updated: 2026-12-01
 - Goal: 工作树占用与释放机制：记录占用会话和释放时的分支与 HEAD，交接时原子领取并检查有效性；已释放的工作树可直接复用，只有占用不明且必须复用时才询问用户。
-- Task: Not promoted.
-- Next action: Clarify and promote when ready.
+- Task: `TaskFlowDocs/2026-12-01-worktree-ownership/`
+- Initial files: plan.md=f4b56ce3bde7f6cbcdd3f3f5e53ea7fc2d808cb3bc1e87691123620ae8efea71 prd.md=573ebc5360f5a16bc26307aeba328b24c39526ec55b630788b625f4251a77cfd spec.md=47a94fc7c81b2d072beb5b46f8fa09efff07baed22f673b9531e356d8bbdbbc5
+- Next action: 本地实现及验证完成，等待验收后归档。
 
 ## 保护撤销提升时的规划草稿，检查根目录任务文档与失效登
 

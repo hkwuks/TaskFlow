@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+unset TASKFLOW_BASE_REMOTE
+export TASKFLOW_SESSION_ID=alice
+deny() { if "$@" > "$tmp/denial" 2>&1; then echo "Expected refusal: $*" >&2; exit 1; fi; }
+repo="$tmp/project"; upstream="$tmp/upstream"
+git init -q "$repo"
+git -C "$repo" config user.email fixture@example.invalid
+git -C "$repo" config user.name fixture
+git -C "$repo" checkout -qb integration
+echo '.worktrees/' > "$repo/.gitignore"
+git -C "$repo" add .
+git -C "$repo" commit -qm initial
+git clone -q --bare "$repo" "$upstream"
+git -C "$repo" remote add target "$upstream"
+git -C "$repo" config branch.integration.remote target
+git -C "$repo" config branch.integration.merge refs/heads/stable
+git -C "$repo" push -q target integration:stable
+start() { (cd "$repo" && bash "$HERE/start-worktree" "$@"); }
+wt="$repo/.worktrees/one"; owner() { bash "$HERE/worktree-owner" "$@" --root "$wt"; }
+status() { owner status; }
+start feature/one integration
+[[ "$(status)" = 'occupied '*session=alice ]]
+# A real SessionStart event for a second user joins, including from a subdirectory.
+mkdir -p "$wt/sub"
+event_root="$(git -C "$wt" rev-parse --show-toplevel)"
+printf '{"hook_event_name":"SessionStart","cwd":"%s/sub","session_id":"bob"}' "$event_root" | bash "$HERE/session-start" >/dev/null
+[[ "$(status)" = *'session=alice session=bob' ]]
+deny owner release --session bob
+owner release
+[[ "$(status)" = 'occupied '*session=bob ]]
+observed="$(status | cut -d' ' -f2)"; observed="${observed#observed=}"
+TASKFLOW_SESSION_ID=bob owner claim
+deny owner forget --session bob --observed "$observed" --confirmed-idle
+TASKFLOW_SESSION_ID=carol owner claim
+observed="$(status | cut -d' ' -f2)"; observed="${observed#observed=}"
+owner forget --session bob --observed "$observed" --confirmed-idle
+[[ "$(status)" = 'occupied '*session=carol ]]
+git -C "$wt" -c user.name=test -c user.email=test@example.invalid commit --allow-empty -qm work
+TASKFLOW_SESSION_ID=carol owner release
+[[ "$(status)" = 'released '* ]]
+git -C "$wt" commit --allow-empty -qm changed-after-release
+[[ "$(status)" = 'stale '* ]]
+owner claim
+owner release
+[[ "$(status)" = 'unknown '* ]]
+# Race actual membership updates. Busy writers retry; no acknowledged claim is lost.
+retry() { local i; for i in 1 2 3 4 5 6 7 8; do "$@" && return; sleep 0.1; done; return 1; }
+TASKFLOW_SESSION_ID=left retry owner claim & left=$!
+TASKFLOW_SESSION_ID=right retry owner claim & right=$!
+wait "$left"; wait "$right"
+both="$(status)"; [[ "$both" = *session=left* && "$both" = *session=right* ]]
+gitdir="$(git -C "$wt" rev-parse --absolute-git-dir)"
+mkdir "$gitdir/taskflow/.ledger-lock"
+deny owner release
+[ "$(status)" = busy ]
+rmdir "$gitdir/taskflow/.ledger-lock"
+mv "$gitdir/taskflow/ownership" "$tmp/saved"
+printf 'damaged\n' > "$gitdir/taskflow/ownership"
+deny owner claim
+mv "$tmp/saved" "$gitdir/taskflow/ownership"
+# Advance only the remote tracking counterpart of integration; local main is irrelevant.
+git clone -q "$upstream" "$tmp/peer"
+git -C "$tmp/peer" -c user.name=test -c user.email=test@example.invalid commit --allow-empty -qm advance
+git -C "$tmp/peer" push -q origin HEAD:stable
+deny start feature/behind integration
+grep -q 'fast-forward' "$tmp/denial"
+[ ! -e "$repo/.worktrees/behind" ] && ! git -C "$repo" show-ref --verify --quiet refs/heads/feature/behind || exit 1
+git -C "$repo" fetch -q target stable
+git -C "$repo" merge -q --ff-only FETCH_HEAD
+start feature/current integration
+[ "$(git -C "$repo" rev-parse feature/current)" = "$(git -C "$tmp/peer" rev-parse HEAD)" ]
+[ ! -e "$repo/.worktrees/current/TaskFlowDocs" ]
+git -C "$repo" remote add other "$upstream"
+git -C "$repo" branch independent integration
+deny start feature/ambiguous independent
+git -C "$repo" remote set-url target "$tmp/unavailable"
+deny start feature/offline integration
+[ ! -e "$repo/.worktrees/offline" ] && ! git -C "$repo" show-ref --verify --quiet refs/heads/feature/offline || exit 1
+git -C "$repo" remote remove target
+git -C "$repo" remote remove other
+start feature/local integration
+local_wt="$repo/.worktrees/local"
+mkdir -p "$local_wt/TaskFlowDocs/2026-01-01-unfinished"
+echo 'pending' > "$local_wt/TaskFlowDocs/2026-01-01-unfinished/plan.md"
+git -C "$local_wt" add TaskFlowDocs
+git -C "$local_wt" commit -qm plan
+bash "$HERE/worktree-owner" release --root "$local_wt"
+deny bash "$HERE/reuse-worktree" start 2026-01-01-unrelated feature/next integration auto --root "$local_wt"
+grep -q 'branch-specific work' "$tmp/denial"
+# Local and remote intake must both stop before plan files or Issue operations.
+detached="$repo/.worktrees/detached"
+git -C "$repo" worktree add -q --detach "$detached" integration
+mkdir -p "$detached/TaskFlowDocs"
+echo '# Todo' > "$detached/TaskFlowDocs/todo.md"
+deny bash "$HERE/task" promote TF-20260101-aaaaaa 2026-01-01-premature small --kind capability --root "$detached"
+grep -q 'detached HEAD' "$tmp/denial"
+deny bash "$HERE/remote-todo-promote" fixture 1 2026-01-01-premature small capability "$detached"
+grep -q 'verified base' "$tmp/denial"
+event_root="$(git -C "$detached" rev-parse --show-toplevel)"
+event="$(printf '{"hook_event_name":"PreToolUse","tool_name":"Write","cwd":"%s","tool_input":{"file_path":"TaskFlowDocs/2026-01-01-premature/plan.md"}}' "$event_root")"
+decision="$(printf '%s' "$event" | bash "$HERE/base-write-gate")"
+[[ "$decision" = *'detached worktree'* ]]
+[ ! -e "$detached/TaskFlowDocs/2026-01-01-premature" ]
+echo 'PASS worktree ownership, checked takeover and pre-planning development base'

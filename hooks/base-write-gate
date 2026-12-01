@@ -52,7 +52,16 @@ while IFS= read -r path; do
   root="${gitinfo%%$'\n'*}"
   gitdir="${gitinfo#*$'\n'}"
   [ -f "$root/TaskFlowDocs/todo.md" ] || continue
-  [ -f "$gitdir/commondir" ] && continue
+  if [ -f "$gitdir/commondir" ]; then
+    case "$path" in
+      */TaskFlowDocs/*/plan.md|*/TaskFlowDocs/*/prd.md|*/TaskFlowDocs/*/spec.md)
+        if ! git -C "$root" symbolic-ref --quiet HEAD >/dev/null; then
+          printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"TaskFlow: create the development branch from the verified base before writing planning documents in a detached worktree."}}'
+          exit 0
+        fi ;;
+    esac
+    continue
+  fi
   if [ "$deleting" = 0 ] && [ "${move:-0}" = 0 ] && [ "${path##*/}" = todo.md ] && [ "$(cd "$parent" && pwd -P)" = "$(cd "$root/TaskFlowDocs" && pwd -P)" ]; then continue; fi
   # The permit is issued explicitly for document paths and spent once.  Refuse
   # moves and deletions; a mixed or unreadable patch never spends a permit.

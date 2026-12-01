@@ -19,7 +19,7 @@ git -C "$fixture/archived" add .
 git -C "$fixture/archived" commit -qm archive
 out="$(bash "$HERE/repository-check" "$repo" 2>&1 || true)"
 printf '%s\n' "$out" | grep -q 'recent archive 2026-01-01-demo (clean; idle unknown)' || { echo 'FAIL unmerged archive missing'; exit 1; }
-printf '%s\n' "$out" | grep -q 'Confirm the current task, idle state and ignored files' || { echo 'FAIL missing idle warning'; exit 1; }
+printf '%s\n' "$out" | grep -q 'Prefer released worktrees' || { echo 'FAIL missing idle warning'; exit 1; }
 echo dirty > "$fixture/archived/untracked"
 out="$(bash "$HERE/repository-check" "$repo" 2>&1 || true)"
 printf '%s\n' "$out" | grep -q 'recent archive 2026-01-01-demo (changes present)' || { echo 'FAIL dirty candidate'; exit 1; }

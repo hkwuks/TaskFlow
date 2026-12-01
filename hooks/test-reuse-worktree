@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [ "$#" -eq 1 ] || exit 2
+export TASKFLOW_SESSION_ID=fixture-owner
 fixture="$1"; [ ! -e "$fixture" ] || exit 2
 mkdir -p "$fixture"
 fixture="$(cd "$fixture" && pwd -P)"
@@ -106,8 +107,26 @@ for boundary in save detach switch move-before move-after; do
   [ "$(cat "$gitdir/taskflow/evidence")" = 'old evidence' ] || { echo "FAIL $boundary recovery evidence"; exit 1; }
   [ "$(git -C "$repo" rev-parse main)" = "$base" ] && [ "$(git -C "$repo" rev-parse feature/old)" = "$old" ] || { echo "FAIL $boundary changed old refs"; exit 1; }
 done
-bash "$HERE/reuse-worktree" start "$task" feature/new main "$base" --confirmed-idle --root "$wt" > "$fixture/out"
+# Ownership and base failures must precede any new branch, archive journal or plan.
+owner() { bash "$HERE/worktree-owner" "$@" --root "$wt"; }
+owner claim --confirmed-idle
+TASKFLOW_SESSION_ID=peer owner claim
+owner release
+if bash "$HERE/reuse-worktree" start "$task" feature/new main auto --confirmed-idle --root "$wt"; then exit 1; fi
+TASKFLOW_SESSION_ID=peer owner release
+git -C "$repo" remote add unavailable "$fixture/no-such-remote"
+if bash "$HERE/reuse-worktree" start "$task" feature/new main auto --root "$wt"; then exit 1; fi
+[ ! -e "$gitdir/taskflow/handoff.pending" ] && [ ! -e "$repo/.worktrees/new" ] || exit 1
+git -C "$repo" remote remove unavailable
+# Race two real handoffs. Exactly one can consume this release.
+bash "$HERE/reuse-worktree" start "$task" feature/new main auto --root "$wt" > "$fixture/race1" 2>&1 & first=$!
+bash "$HERE/reuse-worktree" start "$task" feature/new main auto --root "$wt" > "$fixture/race2" 2>&1 & second=$!
+wins=0
+if wait "$first"; then wins=$((wins+1)); fi
+if wait "$second"; then wins=$((wins+1)); fi
+[ "$wins" -eq 1 ] || { cat "$fixture/race1" "$fixture/race2"; exit 1; }
 wt="$repo/.worktrees/new"
+[[ "$(owner status)" = 'occupied '*session=fixture-owner ]] || exit 1
 [ -d "$wt" ] && [ ! -e "$repo/.worktrees/old" ] || { echo 'FAIL worktree not renamed'; exit 1; }
 registered="$(git -C "$wt" rev-parse --show-toplevel)"
 git -C "$repo" worktree list --porcelain | grep -qFx "worktree $registered" || { echo 'FAIL Git worktree registration'; exit 1; }
@@ -138,6 +157,7 @@ git -C "$wt" add TaskFlowDocs
 printf 'new task edit\n' > "$wt/main.txt"
 git -C "$wt" add main.txt
 git -C "$wt" commit -qm 'archive next task'
+bash "$HERE/worktree-owner" release --root "$wt"
 # The base can advance after branch creation; ordinary Git conflicts remain visible.
 printf 'new main edit\n' > "$repo/main.txt"
 git -C "$repo" add main.txt

@@ -367,6 +367,6 @@ if [ -n "$git_dir" ] && [ -f "$git_dir/commondir" ]; then
   branch="$(git -C "$root" branch --show-current 2>/dev/null || true)"
   [ -n "$branch" ] || branch="<branch>"
   printf '%s\n' \
-    "After the archive is committed, retain this clean, idle worktree for an explicit reuse handoff." \
+    "After the archive is committed, release your session with worktree-owner release. After all sessions release, retain this clean, idle worktree for an explicit reuse handoff." \
     "Local branch cleanup is separate: after verifying '$branch' is included in the current remote base and switching away, use git branch -d '$branch' only with cleanup authorization. Retain it if Git refuses."
 fi
