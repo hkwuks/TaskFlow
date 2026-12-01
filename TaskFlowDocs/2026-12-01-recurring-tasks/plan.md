@@ -17,7 +17,7 @@
 
 ## Related Todos
 
-- Primary Todo accepted: no
+- Primary Todo accepted: yes
 - TF-20261008-ca2fce 为唯一主 Todo。以 PRD A1–A4 验收，三个阶段分别记录进度，再由用户验收总目标。
 - TF-20261008-73facd 已并入上面的归档任务，作为既有能力引用。自动派发纳入本任务第三阶段，在本地待办及仓库当前公开的未关闭 Issue 中未发现另一条对应记录。
 
@@ -102,6 +102,8 @@
 
 ### PR 提交
 
+2026-12-01，[PR #156](https://github.com/hkwuks/TaskFlow/pull/156) 的提交 `cc0bf89` 通过 [Hooks CI](https://github.com/hkwuks/TaskFlow/actions/runs/46610583868)。Ubuntu、macOS、Windows 冒烟测试、评测、CI 复用测试与 Todo 合并审计均成功，发布检查按路径规则跳过。用户确认在三平台检查通过后验收三个阶段，将主 Todo 归档并转为正式评审。
+
 按 `.github/pull_request_template.md` 填写英文 PR。Summary 描述按窗口续跑、父任务汇总及定时派发。TaskFlow traceability 给出本任务路径、hooks 与 skill 范围、源分支和目标。GitHub 确认 `hkwuks/TaskFlow` 为主仓，默认分支为 `main`，有写权限。提交前远端 main 与本地基线均为 `8ffe7ec`。Verification 列出下方的本机与 Skill 验证和差异检查，远端 Hooks 结果由 PR 触发后回填。Review boundaries 对应已核对的改动路径、合成测试数据、单一执行工作树约束及真实日程的启用条件。
 
 - 2026-12-01 Step 3: 手动与定时并发、崩溃接管、迟到写入、重复投递及失效目标均通过。含中文空格路径的 Windows 启动器独立复验通过。
@@ -112,7 +114,7 @@
 
 用 60 组可复现日期集合与 Python datetime 独立比对，含闰年、世纪年和跨年区间，结果全部一致。Skill 校验及 Bash 语法检查通过。Codex 定时提示的接法依据官方文档和当前宿主工具接口，集成测试实际调用派发命令。用户研究会话的真实日程由该任务的负责人启用。
 
-Windows 全量冒烟测试以退出码 0 完成，打开标准输入的回归用例耗时 135 秒。新增用例也通过 `run-hook.cmd test-recurring-tasks` 在含中文与空格的临时路径独立验证。Linux 和 macOS 等待远端 CI。
+Windows 全量冒烟测试以退出码 0 完成，打开标准输入的回归用例耗时 135 秒。新增用例也通过 `run-hook.cmd test-recurring-tasks` 在含中文与空格的临时路径独立验证。
 
 ## Change Log
 
