@@ -1,6 +1,6 @@
 # Plan — 长期研究的分阶段执行、父子任务协调与自动化派发
 > Task version: v1
-> Status: ready
+> Status: in_progress
 
 ## Spec Pointers
 
@@ -23,9 +23,11 @@
 
 ## Skills / Tools Used
 
-- [PRD] `agent-skills:spec-driven-development` — purpose: 明确用户验收边界；outcome: 确定检查点字段、补数和父任务验收责任；incorporated: PRD A1–A4。
-- [Spec] `agent-skills:spec-driven-development` — purpose: 定义执行边界；outcome: 确定单一写入位置与外部触发协议；incorporated: Spec 的数据流和不变量。
-- [Plan] `agent-skills:planning-and-task-breakdown` — purpose: 排定交付顺序；outcome: 先验证可共享记录，再验证读取与派发；incorporated: 三个步骤的依赖和验收。
+- [PRD] Declared `agent-skills:spec-driven-development` — purpose: 明确用户验收边界；outcome: 确定检查点字段、补数和父任务验收责任；incorporated: PRD A1–A4。
+- [Spec] Declared `agent-skills:spec-driven-development` — purpose: 定义执行边界；outcome: 确定单一写入位置与外部触发协议；incorporated: Spec 的数据流和不变量。
+- [Plan] Declared `agent-skills:planning-and-task-breakdown` — purpose: 排定交付顺序；outcome: 先验证可共享记录，再验证读取与派发；incorporated: 三个步骤的依赖和验收。
+
+- [Test] Unaided — considered: testing strategy；用临时 Git 仓库、并发会话和重复投递验证运行协议。
 
 ## Preconditions
 
@@ -41,11 +43,11 @@
 
 ## Approval
 
-- Status: requested
-- Approved by: pending
-- Approved at: pending
-- Approved version: pending
-- Approved scope: pending
+- Status: approved
+- Approved by: user
+- Approved at: 2026-12-01 15:46 +0800
+- Approved version: v1
+- Approved scope: PRD / Spec / Plan
 
 ## Steps
 
@@ -55,13 +57,13 @@
 - Dependencies: 当前批准的任务、版本及工作树身份；PRD A1、A2、A4 的本地写入约束。
 - Files: `hooks/` 中的按轮操作和针对性测试、`skills/taskflow/` 中的续跑说明。
 - Implementation checklist:
-  - [ ] 提供按轮领取、保存部分或完整结果、查询与恢复入口，记录已核实区间及仍待补区间。
-  - [ ] 复用现有归属验证，确保同一窗口的部分记录可以追加补齐、相同结果重试可辨认、冲突不会覆盖。
-  - [ ] 用合成样例验证换会话、同步到另一检出、连续无信号、先补旧数据且继续处理新数据。
+  - [x] 提供按轮领取、保存部分或完整结果、查询与恢复入口，记录已核实区间及仍待补区间。
+  - [x] 复用现有归属验证，确保同一窗口的部分记录可以追加补齐、相同结果重试可辨认、冲突不会覆盖。
+  - [x] 用合成样例验证换会话、同步到另一检出、连续无信号、先补旧数据且继续处理新数据。
 - Acceptance: PRD A1、A2；遗留本地领取和实际数据缺口可分别定位。
 - Verification: 用两个会话执行同一研究，先记录缺数的一周，再重复提交、补齐并从另一检出读取；比较窗口数量、内容及待补日期。
 - Rollback: 独立提交阶段一的产品改动，可回退该提交并保留研究记录。
-- Status: pending
+- Status: done
 
 ### Step 2 — 父任务按需汇总
 
@@ -95,6 +97,8 @@
 每阶段验证通过后记录测试命令、结果和提交。阶段一验证可接续，阶段二验证可汇总，阶段三验证可重复派发。
 
 ## Verification / Review
+
+- 2026-12-01 Step 1: Git Bash 手动夹具通过；缺口补齐、同结果重试和第二检出读回均符合预期。
 
 产品验收将在各实施阶段执行。计划阶段已核对当前工作树、远端基线和既有任务关系。
 

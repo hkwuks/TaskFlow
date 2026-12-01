@@ -658,7 +658,7 @@ has an issue number or URL.
 ## 长期研究的分阶段执行、父子任务协调与自动化派发
 
 - ID: TF-20261008-ca2fce
-- Status: promoted
+- Status: in_progress
 - Priority: normal
 - Owner: Codex
 - Source: user request 2026-10-08, 8-item doc/tooling batch

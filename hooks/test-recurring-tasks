@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+fixture="$1"; mode="${2:-all}"
+mkdir -p "$fixture"
+fixture="$(cd "$fixture" && pwd)"
+repo="$fixture/base"; tree="$fixture/execution"; task=2026-12-01-weekly
+id=TF-20261201-abcdef; window=2026-12-01..2026-12-07
+git init -q -b main "$repo"
+printf '* text=auto eol=lf\n' > "$repo/.gitattributes"
+git -C "$repo" config user.name Fixture
+git -C "$repo" config user.email fixture@example.invalid
+git -C "$repo" config commit.gpgsign false
+mkdir -p "$repo/TaskFlowDocs/$task"
+docs="$repo/TaskFlowDocs"
+printf '## Weekly\n- ID: %s\n- Status: in_progress\n- Task: `TaskFlowDocs/%s/`\n' "$id" "$task" > "$docs/todo.md"
+cat > "$docs/$task/plan.md" <<'PLAN'
+# Weekly
+> Task version: v1
+> Status: in_progress
+## Approval
+- Status: approved
+- Approved by: fixture
+- Approved version: v1
+PLAN
+cp "$docs/$task/plan.md" "$docs/$task/prd.md"
+git -C "$repo" add .
+git -C "$repo" commit -qm fixture
+git -C "$repo" worktree add -qb feature/weekly "$tree"
+cd "$tree"
+export TASKFLOW_SESSION_ID=first
+run() { bash "$HERE/task-run" "$@"; }
+claim() {
+  local reply
+  reply="$(run claim "$id" v1 "$window")" || return
+  [[ "$reply" = claimed$'\t'* ]] || return 1
+  cut -f2 <<< "$reply"
+}
+fails() {
+  local expected="$1" status=0; shift
+  "$@" > "$fixture/failure" 2>&1 || status=$?
+  if [ "$status" -ne "$expected" ]; then
+    printf 'Expected exit %s; received %s for %s\n' "$expected" "$status" "$1" >&2
+    cat "$fixture/failure" >&2; return 1
+  fi
+}
+file="TaskFlowDocs/$task/runs/v1/$window.tsv"
+receipt="$(claim)"
+fails 2 run save "$id" v1 "$window" "$receipt" complete 2026-12-01 premature reference
+run save "$id" v1 "$window" "$receipt" partial 2026-12-01,2026-12-04..2026-12-07 'no signal so far' weekly-report >/dev/null
+[ "$(cut -f5 "$file")" = 2026-12-02..2026-12-03 ]
+run save "$id" v1 "$window" "$receipt" partial 2026-12-01 'no signal so far' weekly-report >/dev/null
+[ "$(wc -l < "$file")" -eq 1 ]
+export TASKFLOW_SESSION_ID=second
+receipt="$(claim)"
+run save "$id" v1 "$window" "$receipt" complete 2026-12-02..2026-12-03 'no signal' weekly-report >/dev/null
+[ "$(tail -n 1 "$file" | cut -f4-5)" = "$window"$'\t-' ]
+[ "$(wc -l < "$file")" -eq 2 ]
+run claim "$id" v1 "$window" | grep '^complete' >/dev/null
+fails 3 run save "$id" v1 "$window" "$receipt" complete - changed weekly-report
+git add "$file"; git commit -qm checkpoints
+git clone -q -b feature/weekly "$repo" "$fixture/reader"
+(cd "$fixture/reader" && run show "$id" v1 "$window") > "$fixture/copied"
+cmp "$file" "$fixture/copied"
+fails 2 run claim "$id" v1 2025-02-29..2025-03-01
+printf '%s\n' 'PASS manual checkpoints, partial backfill, replay and synchronized clone'
+[ "$mode" != manual ] || exit 0
