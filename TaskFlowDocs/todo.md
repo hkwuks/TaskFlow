@@ -655,18 +655,20 @@ has an issue number or URL.
 - Task: `TaskFlowDocs/achieved/2026-10-24-hooks-doc-sync/`
 - Next action: None — completed and archived.
 
-## Define TaskFlow compatibility with loop and long-running tasks: repeated externa
+## 长期研究的分阶段执行、父子任务协调与自动化派发
 
 - ID: TF-20261008-ca2fce
-- Status: inbox
+- Status: promoted
 - Priority: normal
-- Owner: Claude
+- Owner: Codex
 - Source: user request 2026-10-08, 8-item doc/tooling batch
 - Added: 2026-10-08
-- Updated: 2026-10-08
-- Goal: Define TaskFlow compatibility with loop and long-running tasks: repeated external driving of one task, partial progress records, and resume boundaries when a task is entered many times
-- Task: Not promoted.
-- Next action: Clarify and promote when ready.
+- Updated: 2026-12-01
+- Goal: 让同一长期研究任务可由不同会话或外部调度反复驱动，保存部分进展并安全续跑，复用父子任务关系汇总结果，按阶段交付手动执行、父任务复核和自动化派发。
+- Task: `TaskFlowDocs/2026-12-01-recurring-tasks/`
+- Initial files: plan.md=766d9c7a2dfeb4acda8feb5511e261944ffe8e2adc719029fbca7e999d1a3cea prd.md=65e8dd6ac593700062b89417c231e7b98ed27e34731f60fcd0f03bcb61e463e5 spec.md=a84d029cd0baba764d747d465ab71cd012a159b1cef765b049320b4dfd9948cd
+- Next action: 用户审阅 v1 计划后，按手动续跑、父任务汇总、自动化派发依次实施并验证。
+- Notes: 2026-12-01 用户将三项工作归入本条。父子任务规则沿用已归档的 TF-20261008-73facd。自动化派发作为本条的后续阶段。
 
 ## Add a brainstorming and idea-refinement concept class to the phase-to-capability
 

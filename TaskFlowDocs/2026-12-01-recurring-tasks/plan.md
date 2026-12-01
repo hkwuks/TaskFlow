@@ -1,0 +1,111 @@
+# Plan — 长期研究的分阶段执行、父子任务协调与自动化派发
+> Task version: v1
+> Status: ready
+
+## Spec Pointers
+
+- `spec.md`
+
+## Reference Pointers
+
+- `CONTRIBUTING.md`、`CODE_STYLE.md`、`ROADMAP.md`。基线 main 与 origin/main 均为 8ffe7ec。工作树复用已释放的 2026-12-01-write-entry，当前分支为 feature/2026-12-01-recurring-tasks。
+- `skills/taskflow/SKILL.md` 的 Existing-task-first selection、`skills/taskflow/references/artifacts.md` 的 Related Tasks、`hooks/task-workspace`、`hooks/worktree-owner` 和 `hooks/ledger-lock`。
+
+## Related Tasks
+
+- Related: `TaskFlowDocs/achieved/2026-10-08-task-open-and-continuation/`（已交付父子任务关系），以及 `TaskFlowDocs/achieved/2026-11-19-multi-todo/`（多个 Todo 的独立验收）。
+
+## Related Todos
+
+- Primary Todo accepted: no
+- TF-20261008-ca2fce 为唯一主 Todo。以 PRD A1–A4 验收，三个阶段分别记录进度，再由用户验收总目标。
+- TF-20261008-73facd 已并入上面的归档任务，作为既有能力引用。自动派发纳入本任务第三阶段，在本地待办及仓库当前公开的未关闭 Issue 中未发现另一条对应记录。
+
+## Skills / Tools Used
+
+- [PRD] `agent-skills:spec-driven-development` — purpose: 明确用户验收边界；outcome: 确定检查点字段、补数和父任务验收责任；incorporated: PRD A1–A4。
+- [Spec] `agent-skills:spec-driven-development` — purpose: 定义执行边界；outcome: 确定单一写入位置与外部触发协议；incorporated: Spec 的数据流和不变量。
+- [Plan] `agent-skills:planning-and-task-breakdown` — purpose: 排定交付顺序；outcome: 先验证可共享记录，再验证读取与派发；incorporated: 三个步骤的依赖和验收。
+
+## Preconditions
+
+- 本轮已确认跨工作区共享的字段、父任务负责人按需判断和补数策略。研究样例只用合成数据，执行位置固定。
+- 所有产品改动留在本任务工作树。计划经用户批准后开始实施。
+
+## Plan Review
+
+- Verdict: sound
+- Coverage: Step 1 验证 A1、A2 的可恢复记录和补数语义；Step 2 验证 A3 的只读汇总；Step 1 和 Step 3 共同验证 A4 的并发与失效恢复。
+- Verifiability: 在第二个检出读回样例，按观察窗口检查记录条数和待补日期。并发与中断测试保留旧领取者并复写一次，以验证它已失去写入权。比较父子文档和占用前后差异能发现汇总产生的副作用。
+- Layer ownership: 研究脚本拥有原始数据，TaskFlow 拥有执行检查点和领取记录，外部工具拥有触发日程，父任务验收归负责人。
+
+## Approval
+
+- Status: requested
+- Approved by: pending
+- Approved at: pending
+- Approved version: pending
+- Approved scope: pending
+
+## Steps
+
+### Step 1 — 手动运行与跨会话检查点
+
+- Goal: 同一任务按窗口记录结果、补缺口或继续等待，换会话可接续。
+- Dependencies: 当前批准的任务、版本及工作树身份；PRD A1、A2、A4 的本地写入约束。
+- Files: `hooks/` 中的按轮操作和针对性测试、`skills/taskflow/` 中的续跑说明。
+- Implementation checklist:
+  - [ ] 提供按轮领取、保存部分或完整结果、查询与恢复入口，记录已核实区间及仍待补区间。
+  - [ ] 复用现有归属验证，确保同一窗口的部分记录可以追加补齐、相同结果重试可辨认、冲突不会覆盖。
+  - [ ] 用合成样例验证换会话、同步到另一检出、连续无信号、先补旧数据且继续处理新数据。
+- Acceptance: PRD A1、A2；遗留本地领取和实际数据缺口可分别定位。
+- Verification: 用两个会话执行同一研究，先记录缺数的一周，再重复提交、补齐并从另一检出读取；比较窗口数量、内容及待补日期。
+- Rollback: 独立提交阶段一的产品改动，可回退该提交并保留研究记录。
+- Status: pending
+
+### Step 2 — 父任务按需汇总
+
+- Goal: 父任务负责人读取各项研究的进展和缺口，决定是否达到总目标。
+- Dependencies: Step 1 的持久化记录及现有 Related Tasks 关系。
+- Files: `hooks/` 的只读查询及测试、`skills/taskflow/references/artifacts.md`。
+- Implementation checklist:
+  - [ ] 按已登记的关系和版本读取活跃、已归档的子任务；对缺失或有歧义的来源逐项报告。
+  - [ ] 展示每项最新观察、待补区间及证据，验证汇总前后父子任务文档和工作树占用一致。
+- Acceptance: PRD A3；周观察和月底核账独立显示，父任务验收仍由负责人决定。
+- Verification: 创建两项合成研究，分别处于检查点和期末；再移走一项来源，验证其余结果仍可读。
+- Rollback: 可单独撤回汇总命令，阶段一的记录仍可用。
+- Status: pending
+
+### Step 3 — 外部自动化派发
+
+- Goal: 调度器按已批准的精确任务和窗口触发，意外中断与重复投递均可恢复。
+- Dependencies: Step 1 的执行身份和恢复协议；用 Step 2 检查相同结果能否从父任务看到。
+- Files: `hooks/` 的非交互派发入口与集成测试、`skills/taskflow/` 的派发示例。
+- Implementation checklist:
+  - [ ] 接收 Todo、预期版本和观察窗口，沿用手动执行规则，返回已完成、被占用、待补或可执行状态。
+  - [ ] 验证并发投递、中断后恢复、旧执行者迟到、已归档、错误 Todo 及过时版本。
+  - [ ] 提供宿主无关的调用示例，并说明绑定到单一执行位置及由用户开启日程的条件。
+- Acceptance: PRD A4；两种触发竞争时只产生一份结果，部分失败可恢复，父任务看到同一份检查点。
+- Verification: 同时启动手动和模拟定时调用，中断其中一个并重投；检查结果条数、剩余缺口、父任务汇总和拒绝写入的退出状态。
+- Rollback: 可撤回派发入口，手动执行和父任务汇总仍可用。
+- Status: pending
+
+## Checkpoints
+
+每阶段验证通过后记录测试命令、结果和提交。阶段一验证可接续，阶段二验证可汇总，阶段三验证可重复派发。
+
+## Verification / Review
+
+产品验收将在各实施阶段执行。计划阶段已核对当前工作树、远端基线和既有任务关系。
+
+## Change Log
+
+- 2026-12-01 整合原长期任务 Todo，按用户确认的三项规则编制 v1。
+
+## Follow-ups
+
+如需多个独立执行节点同时写入，再单独设计协调机制。
+
+## Version History
+
+- v1 — planning.
