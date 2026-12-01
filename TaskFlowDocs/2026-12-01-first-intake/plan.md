@@ -62,6 +62,11 @@ No spec required — small, self-contained task.
 
 - 2026-12-01 用户明确按工作是否适用决定登记，包括跨目录选定目标项目；首次文件编辑采用提醒，写入委派前登记，只读委派继续。
 
+## PR 模板对应项
+
+- 目标和范围见 Step 1；目标仓库为 hkwuks/TaskFlow，基线 main 包括 PR #152。
+- 本地验证见 Verification / Review；真实宿主遵循情况作为后续验证。
+
 ## Follow-ups
 
 ## Version History
