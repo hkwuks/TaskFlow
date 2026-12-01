@@ -65,3 +65,37 @@ cmp "$file" "$fixture/copied"
 fails 2 run claim "$id" v1 2025-02-29..2025-03-01
 printf '%s\n' 'PASS manual checkpoints, partial backfill, replay and synchronized clone'
 [ "$mode" != manual ] || exit 0
+
+parent=2026-12-01-research
+parent_id=TF-20261201-000123
+monthly=2026-12-01-monthly
+parent_dir="TaskFlowDocs/$parent"
+archive="TaskFlowDocs/achieved/$monthly"
+mkdir -p "$parent_dir" "$archive/runs/v1"
+printf '\n## Parent\n- ID: %s\n- Status: in_progress\n- Task: `TaskFlowDocs/%s/`\n' "$parent_id" "$parent" >> TaskFlowDocs/todo.md
+cp "TaskFlowDocs/$task/plan.md" "$parent_dir/plan.md"
+cat >> "$parent_dir/plan.md" <<PLAN
+## Related Tasks
+- Children: TaskFlowDocs/$task/
+- Children: TaskFlowDocs/$monthly/
+PLAN
+printf '\n## Related Tasks\n- Parent: `TaskFlowDocs/%s/ (Task version: v1)`\n' "$parent" >> "TaskFlowDocs/$task/plan.md"
+sed 's/^> Status: in_progress$/> Status: completed/' "TaskFlowDocs/$task/plan.md" > "$archive/plan.md"
+printf 'v1\t2026-12-01..2026-12-31\tpartial\t-\t2026-12-01..2026-12-31\tawait monthly data\tmonth-report\n' > "$archive/runs/v1/2026-12-01..2026-12-31.tsv"
+children() { bash "$HERE/task-children" "$parent_id" "$@"; }
+fails 3 children
+grep -q 'ambiguous child copies' "$fixture/failure"
+before_docs="$(git diff; git status --porcelain=v1)"
+before_owner="$(bash "$HERE/worktree-owner" status --root .)"
+output="$(children --child-root "$task" "$tree")"
+grep -Fq 'weekly-report' <<< "$output"
+grep -Fq 'await monthly data' <<< "$output"
+grep -Fq "$monthly"$'\tv1\tcompleted' <<< "$output"
+[ "$before_docs" = "$(git diff; git status --porcelain=v1)" ]
+[ "$before_owner" = "$(bash "$HERE/worktree-owner" status --root .)" ]
+printf '%s\n' '- Children: TaskFlowDocs/2026-12-01-unavailable/' >> "$parent_dir/plan.md"
+fails 3 children --child-root "$task" "$tree"
+grep -q 'missing child checkout' "$fixture/failure"
+grep -q 'month-report' "$fixture/failure"
+printf '%s\n' 'PASS parent, archived child, ambiguous and unavailable siblings, read-only ownership'
+[ "$mode" != parent ] || exit 0

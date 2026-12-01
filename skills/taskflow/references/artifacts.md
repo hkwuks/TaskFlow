@@ -222,6 +222,8 @@ When a Skill or tool is used, add one concise entry to `plan.md` with its name, 
 
 ## Related tasks
 
+For a recurring research parent, record each child on a `- Children: TaskFlowDocs/<child-task>/` line. In the child's Plan record `- Parent: TaskFlowDocs/<parent-task>/ (Task version: vN)` under the same heading. Use `bash <hooks>/task-children <parent-todo>` for a read-only view of the children's current phase, version, checkpoints and gaps. If several worktrees contain the same child, select its actual checkout with `--child-root <child-task> <checkout>`. The parent owner decides when the combined evidence satisfies the parent goal.
+
 Put lightweight dependency links in `plan.md`:
 
 ```markdown
