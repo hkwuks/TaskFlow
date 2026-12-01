@@ -28,6 +28,7 @@ if [ -n "$status" ]; then
   exit 1
 fi
 if [ "$action" = init ]; then
+  bash "$HERE/worktree-entry" write "$root" || exit 1
   mkdir -p "$store"
   if [ -e "$file" ]; then
     existing="$(cat "$file")"

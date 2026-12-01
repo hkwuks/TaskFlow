@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Shared preflight for linked worktree writers. Automatic hooks stay offline.
+# A receipt belongs to one checkout and branch; the verified commit must
+# remain in its history. A handoff can therefore retain receipts for resume.
+entry_receipt() {
+  local key
+  key="$(printf '%s\n' "$gitdir" "$root" "$branch" | git -C "$root" hash-object --stdin)" || return 1
+  base_file="$gitdir/taskflow/planning-base-$key"
+  [ ! -L "$base_file" ] && { [ ! -e "$base_file" ] || [ -f "$base_file" ]; }
+}
+entry_record() {
+  local tmp
+  entry_receipt || return 1
+  tmp="$(mktemp "$gitdir/taskflow/base.XXXXXXXX")" || return 1
+  printf '%s\n' "$1" "$2" > "$tmp" && mv -f "$tmp" "$base_file" || { rm -f "$tmp"; return 1; }
+}
+entry_cached() {
+  local base sha
+  [ -f "$base_file" ] || return 1
+  { IFS= read -r base && IFS= read -r sha; } < "$base_file" || return 1
+  [ -z "${TASKFLOW_BASE_BRANCH:-}" ] || [ "$TASKFLOW_BASE_BRANCH" = "$base" ] || return 1
+  [[ "$sha" =~ ^[0-9a-f]{40,64}$ ]] && git -C "$root" merge-base --is-ancestor "$sha" "$head"
+}
+entry_existing_task() {
+  local task="$1" baseline="$gitdir/taskflow/version-baselines/$1/v1"
+  [ -f "$root/TaskFlowDocs/$task/plan.md" ] && [ -f "$root/TaskFlowDocs/$task/prd.md" ] || return 1
+  if git -C "$root" cat-file -e "HEAD:TaskFlowDocs/$task/plan.md" 2>/dev/null &&
+     git -C "$root" cat-file -e "HEAD:TaskFlowDocs/$task/prd.md" 2>/dev/null; then return 0; fi
+  [ -f "$baseline" ] && [ ! -L "$baseline" ] || return 1
+  local sha
+  IFS= read -r sha < "$baseline" && [[ "$sha" =~ ^[0-9a-f]{40,64}$ ]] &&
+    git -C "$root" merge-base --is-ancestor "$sha" "$head"
+}
+entry_verify() {
+  local base="${TASKFLOW_BASE_BRANCH:-}" sha candidates
+  if [ -z "$base" ]; then
+    base=main
+    if ! git -C "$root" show-ref --verify --quiet refs/heads/main && [ -z "$(git -C "$root" remote)" ]; then
+      candidates="$(git -C "$root" for-each-ref --format='%(refname)' refs/heads)" || return 1
+      base="$(printf '%s\n' "$candidates" | awk -v current="$branch" '$0 != current { n++; candidate=substr($0,12) } END { if (n == 1) print candidate }')"
+    fi
+  fi
+  [ -n "$base" ] && [ "refs/heads/$base" != "$branch" ] &&
+    git -C "$root" show-ref --verify --quiet "refs/heads/$base" || {
+    echo 'Select the intended base: TASKFLOW_BASE_BRANCH=<branch> bash <plugin>/hooks/worktree-entry verify <worktree>.' >&2; return 1; }
+  sha="$(bash "$HERE/branch-base" "$root" "$base")" || return 1
+  git -C "$root" merge-base --is-ancestor "$sha" "$head" || {
+    echo "Verified $base is not an ancestor of this development branch. Incorporate that base, then retry." >&2; return 1; }
+  [ "$(git -C "$root" symbolic-ref --quiet HEAD)" = "$branch" ] &&
+    git -C "$root" merge-base --is-ancestor "$sha" HEAD || return 1
+  entry_record "$base" "$sha"
+}
+entry_main() {
+  set -euo pipefail
+  HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  source "$HERE/worktree-owner"
+  source "$HERE/ledger-lock"
+  if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
+    echo 'Usage: worktree-entry verify <worktree> (set TASKFLOW_BASE_BRANCH to choose a base).' >&2; exit 2
+  fi
+  local mode="$1" target="$2" task="${3:-}" token="${TASKFLOW_WRITER_TOKEN:-}"
+  case "$mode" in write|plan|observe-plan|verify) ;; *) exit 2 ;; esac
+  [ -d "$target" ] || { echo 'Worktree path unavailable; inspect git worktree list before writing.' >&2; exit 1; }
+  if ! gitdir="$(git -C "$target" rev-parse --absolute-git-dir 2>/dev/null)"; then
+    [ ! -e "$target/.git" ] && [ "$mode" != verify ]; return
+  fi
+  if [ ! -f "$gitdir/commondir" ]; then [ "$mode" != verify ]; return; fi
+  root="$(git -C "$target" rev-parse --show-toplevel)"
+  # task already owns this exact lock while its child archive or remote
+  # operation runs. A unique file disappears with that transaction.
+  if [ "${token%/*}" != "$gitdir/taskflow/.ledger-lock" ] || [[ "${token##*/}" != writer.* ]] || [ ! -f "$token" ] || [ -L "$token" ]; then
+    taskflow_ledger_acquire "$gitdir" || { echo 'Worktree busy or handoff pending; retry before writing.' >&2; exit 1; }
+    trap taskflow_ledger_release EXIT
+  fi
+  [ "$(git -C "$root" rev-parse --absolute-git-dir)" = "$gitdir" ] || exit 1
+  owner_identity || exit 1
+  owner_load && owner_join no || { echo 'Could not register writer. Inspect worktree-owner status and retry claim before writing.' >&2; exit 1; }
+  [ "$mode" != write ] || return 0
+  [ "$branch" != @detached ] || { echo 'Create a development branch before planning in a detached worktree.' >&2; exit 1; }
+  entry_receipt || exit 1
+  if [ "$mode" != verify ] && entry_cached; then return 0; fi
+  if [ "$mode" = observe-plan ]; then
+    if entry_existing_task "$task"; then return 0; fi
+    echo 'Verify the planning base first: TASKFLOW_BASE_BRANCH=<base> bash <plugin>/hooks/worktree-entry verify <worktree>.' >&2; exit 1
+  fi
+  entry_verify
+}
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then entry_main "$@"; fi

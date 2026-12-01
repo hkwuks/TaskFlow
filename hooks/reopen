@@ -25,6 +25,7 @@ task="$1"; root="${2:-$(git rev-parse --show-toplevel 2>/dev/null || echo "$PWD"
 # here: the move below is a filesystem join, and `..` in the name would move a
 # directory this script never intended to touch.
 bash "$HERE/task-id" "$task" || exit 1
+bash "$HERE/worktree-entry" write "$root" || exit 1
 docs="$root/TaskFlowDocs"
 todo="$docs/todo.md"
 today="$(date +%Y-%m-%d)"

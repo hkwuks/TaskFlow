@@ -18,6 +18,7 @@ case "$mode" in
     version="$(sed -n 's/^> Task version: \(v[0-9][0-9]*\)$/\1/p' "$plan" | sed -n '1p')"
     [ -n "$version" ] || exit 1
     gitdir="$(git -C "$root" rev-parse --absolute-git-dir)"
+    TASKFLOW_SESSION_ID="$sid" bash "$HERE/worktree-entry" write "$root" || exit 1
     source "$HERE/ledger-lock"
     taskflow_ledger_acquire "$gitdir" || exit 1
     trap taskflow_ledger_release EXIT
@@ -41,6 +42,7 @@ case "$mode" in
     version="$(sed -n 's/^> Task version: \(v[0-9][0-9]*\)$/\1/p' "$plan" | sed -n '1p')"
     [ -n "$version" ] || exit 1
     gitdir="$(git -C "$root" rev-parse --absolute-git-dir)"
+    TASKFLOW_SESSION_ID="$sid" bash "$HERE/worktree-entry" write "$root" || exit 1
     source "$HERE/ledger-lock"
     taskflow_ledger_acquire "$gitdir" || exit 1
     trap taskflow_ledger_release EXIT

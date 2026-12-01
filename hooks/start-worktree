@@ -3,6 +3,8 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/worktree-owner"
+source "$HERE/worktree-entry"
+source "$HERE/ledger-lock"
 [ "$#" -ge 1 ] && [ "$#" -le 2 ] || { echo 'usage: start-worktree <type>/<slug> [base-branch]' >&2; exit 2; }
 new_branch="$1"; base="${2:-main}"
 slug="${new_branch#*/}"
@@ -17,7 +19,10 @@ target="$root/.worktrees/$slug"
 sha="$(bash "$HERE/branch-base" "$root" "$base")"
 [ "$(git -C "$root" rev-parse --verify "refs/heads/$base^{commit}")" = "$sha" ] || exit 1
 git -C "$root" worktree add -b "$new_branch" "$target" "$sha"
-if ! bash "$HERE/worktree-owner" claim --confirmed-idle --root "$target"; then
-  echo "Created $target; ownership registration failed. Inspect status and retry claim before editing." >&2; exit 1
-fi
+root="$(git -C "$target" rev-parse --show-toplevel)"
+gitdir="$(git -C "$root" rev-parse --absolute-git-dir)"
+taskflow_ledger_acquire "$gitdir" || { echo "Created $root; inspect ownership and verify the base before planning." >&2; exit 1; }
+trap taskflow_ledger_release EXIT
+owner_load && [ "$branch" = "refs/heads/$new_branch" ] && [ "$head" = "$sha" ] &&
+  owner_join yes && entry_record "$base" "$sha" || { echo 'Created worktree; could not register its verified start.' >&2; exit 1; }
 printf 'Task workspace: %s\nBranch: %s\nBase: %s %s\n' "$target" "$new_branch" "$base" "$sha"

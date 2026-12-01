@@ -56,7 +56,9 @@ function Invoke-SessionStart {
     }
 }
 
+$previousWriterThread = $env:CODEX_THREAD_ID
 try {
+    $env:CODEX_THREAD_ID = "taskflow-smoke-writer"
     # This file must stay 7-bit ASCII, and this assertion is what keeps it so.
     # Windows PowerShell 5.1 reads a .ps1 with no BOM using the system ANSI code
     # page, not UTF-8, so a literal non-ASCII character is decoded into bytes the
@@ -395,5 +397,6 @@ try {
     }
 }
 finally {
+    $env:CODEX_THREAD_ID = $previousWriterThread
     if ($createdRoot -and (Test-Path $Root)) { Remove-Item -LiteralPath $Root -Recurse -Force }
 }

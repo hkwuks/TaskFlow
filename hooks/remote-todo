@@ -67,6 +67,10 @@ if [ "$#" -gt 0 ]; then
   root="$2"
 fi
 case "$command" in mode|mode-set|connect|validate|list|list-remote|snapshot|create|migrate-to-remote|migrate-to-local|promote|edit|stage|stage-task|reattach-task|reattach-todo|label|link|resolve|resolve-absent|ack-update) ;; *) usage ;; esac
+case "$command" in
+  mode|validate|list|list-remote|promote) ;; # promote checks its base before reading the Issue
+  *) bash "$(dirname "$0")/worktree-entry" write "$root" || exit 1 ;;
+esac
 if [ "$command" = snapshot ]; then
   [ -n "$target" ] && [ ! -e "$target" ] && [ ! -L "$target" ] || { echo 'Snapshot target must be a new file.' >&2; exit 2; }
   if ! content="$(bash "$0" list-remote --root "$root")"; then echo 'Snapshot not created: remote listing incomplete.' >&2; exit 2; fi

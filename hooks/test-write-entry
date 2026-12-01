@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+export TASKFLOW_SESSION_ID=alice TASKFLOW_BASE_BRANCH=integration
+unset TASKFLOW_BASE_REMOTE
+repo="$tmp/base"; remote="$tmp/remote"; wt="$tmp/manual"
+git init -q "$repo"
+git -C "$repo" config user.name test
+git -C "$repo" config user.email test@example.invalid
+git -C "$repo" checkout -qb integration
+git -C "$repo" commit -qm initial --allow-empty
+git clone -q --bare "$repo" "$remote"
+git -C "$repo" remote add target "$remote"
+git -C "$repo" worktree add -qb feature/manual "$wt" integration
+git -C "$repo" commit -qm advance --allow-empty
+git -C "$repo" push -q target integration
+git -C "$wt" commit -qm development --allow-empty
+task=2026-01-01-fixture
+owner() { bash "$HERE/worktree-owner" "$@" --root "$wt"; }
+lifecycle() { bash "$HERE/task" "$@" --root "$wt"; }
+deny() { if "$@" > "$tmp/reason" 2>&1; then echo "Expected refusal: $*" >&2; exit 1; fi; }
+event() {
+  printf '{"hook_event_name":"PreToolUse","session_id":"bob","tool_name":"%s","cwd":"%s","tool_input":{"file_path":"%s"}}' "$1" "$(git -C "$wt" rev-parse --show-toplevel)" "$2" | bash "$HERE/base-write-gate"
+}
+owner claim --confirmed-idle; owner release
+old="$(owner status)"
+[ -z "$(event Read README.md)" ] && [ "$(owner status)" = "$old" ] || exit 1
+deny env -u TASKFLOW_SESSION_ID -u CODEX_THREAD_ID -u CLAUDE_CODE_SESSION_ID bash "$HERE/task" intake missing user --root "$wt"
+[ ! -e "$wt/TaskFlowDocs" ] && [ "$(owner status)" = "$old" ] || exit 1
+id="$(lifecycle intake 'exercise resumed writer' user --kind defect | sed -n 's/^intake OK: //p')"
+[[ "$(owner status)" = 'occupied '*session=alice ]]
+owner release; old="$(owner status)"
+lifecycle get "$id" >/dev/null
+[ "$(owner status)" = "$old" ]
+[[ "$(event Write "TaskFlowDocs/$task/prd.md")" = *'"permissionDecision":"deny"'* ]]
+[[ "$(owner status)" = 'occupied '*session=bob ]]
+deny lifecycle promote "$id" "$task" small --kind defect
+grep -q 'not an ancestor' "$tmp/reason"
+[[ "$(owner status)" = *session=bob*session=alice* ]]
+deny bash "$HERE/remote-todo-promote" test 1 "$task" small defect "$wt"
+grep -q 'not an ancestor' "$tmp/reason"
+[ ! -d "$wt/TaskFlowDocs/$task" ]
+git -C "$wt" merge -q --no-edit integration
+# Local base behind the remote even though it is now an ancestor.
+git clone -q "$remote" "$tmp/peer"
+git -C "$tmp/peer" -c user.name=test -c user.email=test@example.invalid commit --allow-empty -qm peer
+git -C "$tmp/peer" push -q origin HEAD:integration
+deny lifecycle promote "$id" "$task" small --kind defect
+grep -q 'fast-forward' "$tmp/reason"
+[ ! -d "$wt/TaskFlowDocs/$task" ]
+git -C "$repo" fetch -q target integration
+git -C "$repo" merge -q --ff-only FETCH_HEAD
+git -C "$wt" merge -q --no-edit integration
+lifecycle promote "$id" "$task" small --kind defect >/dev/null
+git -C "$repo" remote set-url target "$tmp/unavailable"
+# An active pre-upgrade task with a v1 checkpoint also continues offline.
+gitdir="$(git -C "$wt" rev-parse --absolute-git-dir)"
+receipt="$(find "$gitdir/taskflow" -maxdepth 1 -name 'planning-base-*')"
+mv "$receipt" "$tmp/previous-base"
+owner release
+[ -z "$(event Edit "TaskFlowDocs/$task/plan.md")" ]
+[[ "$(owner status)" = 'occupied '*session=bob ]]
+TASKFLOW_SESSION_ID=bob owner release
+event_root="$(git -C "$wt" rev-parse --show-toplevel)"
+patch="$(printf '{"hook_event_name":"PreToolUse","session_id":"patch-writer","tool_name":"apply_patch","cwd":"%s","tool_input":{"input":"*** Begin Patch\\n*** Add File: src/demo.txt\\n+x\\n*** End Patch"}}' "$event_root")"
+[ -z "$(printf '%s' "$patch" | bash "$HERE/base-write-gate")" ]
+[[ "$(owner status)" = 'occupied '*session=patch-writer ]]
+TASKFLOW_SESSION_ID=patch-writer owner release
+gitdir="$(git -C "$wt" rev-parse --absolute-git-dir)"
+mkdir "$gitdir/taskflow/.ledger-lock"
+deny lifecycle intake 'blocked' user
+[[ "$(event Edit source.txt)" = *'"permissionDecision":"deny"'* ]]
+rmdir "$gitdir/taskflow/.ledger-lock"
+[[ "$(owner status)" = 'released '* ]]
+[ -z "$(event Edit source.txt)" ]
+[[ "$(owner status)" = 'occupied '*session=bob ]]
+# A managed start already checked this non-main remote. Promotion uses that
+# receipt even if the selected remote goes offline immediately after creation.
+git -C "$repo" remote set-url target "$remote"
+(cd "$repo" && bash "$HERE/start-worktree" feature/managed integration >/dev/null)
+git -C "$repo" remote set-url target "$tmp/unavailable"
+wt="$repo/.worktrees/managed"
+id="$(lifecycle intake managed user --kind capability | sed -n 's/^intake OK: //p')"
+lifecycle promote "$id" "$task" small --kind capability >/dev/null
+# No default main and several possible local base branches: require the choice.
+git -C "$repo" remote remove target
+git -C "$repo" branch another-base integration
+git -C "$repo" worktree add -qb feature/ambiguous "$tmp/ambiguous" integration
+deny env -u TASKFLOW_BASE_BRANCH bash "$HERE/worktree-entry" verify "$tmp/ambiguous"
+grep -q TASKFLOW_BASE_BRANCH "$tmp/reason"
+bash "$HERE/worktree-entry" verify "$tmp/ambiguous"
+echo 'PASS reclaimed write entry and external planning base'

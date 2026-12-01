@@ -26,7 +26,9 @@ taskflow/hooks/
 ├── branch-base               # verify selected local base against live target
 ├── start-worktree            # create and claim a task worktree before planning
 ├── worktree-owner            # per-session membership, release and checked takeover
+├── worktree-entry            # reclaim before writing; verify external branch ancestry before planning
 ├── test-worktree-ownership   # session and remote-base integration fixtures
+├── test-write-entry           # resumed writers and external first planning
 ├── reuse-worktree             # journaled reuse and evidence restoration
 ├── test-task-integrity       # planning draft and task layout regression fixture
 ├── test-ledger-lock           # concurrent handoff guard fixture

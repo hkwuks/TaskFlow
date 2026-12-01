@@ -345,6 +345,7 @@ if [ "$exists" = 0 ] || ! cmp -s "$work/out" "$path"; then
   # `cat >` truncates in place, preserving the file's inode and mode; only the
   # successful completion of awk reaches this point, so a failed run leaves the
   # existing record intact.
+  bash "$(dirname "$0")/worktree-entry" write "$root" || exit 1
   cat "$work/out" > "$path"
   echo "TaskFlow session-record: $([ "$exists" = 0 ] && echo created || echo updated) $path" >&2
 fi

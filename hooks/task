@@ -823,7 +823,13 @@ case "$command" in
     if [ -n "$ledger_gitdir" ]; then
       source "$SCRIPT_DIR/ledger-lock"
       taskflow_ledger_acquire "$ledger_gitdir" || fail 'TaskFlow ledger handoff is active or needs recovery; command not started.'
-      trap 'taskflow_ledger_release; rm -rf "$work"' EXIT
+      writer_token=''
+      trap '[ -z "$writer_token" ] || rm -f "$writer_token"; taskflow_ledger_release; rm -rf "$work"' EXIT
+      if [ -f "$ledger_gitdir/commondir" ]; then
+        writer_token="$(mktemp "$TASKFLOW_LEDGER_LOCK/writer.XXXXXXXX")" || fail 'Cannot share task write lock.'
+        export TASKFLOW_WRITER_TOKEN="$writer_token"
+        bash "$SCRIPT_DIR/worktree-entry" write "$ledger_root" || fail 'Worktree writer registration failed.'
+      fi
     fi
     ;;
 esac
@@ -1032,6 +1038,7 @@ case "$command" in
         "STATUS: blocked"
       exit 3
     fi
+    if [ "$wt_kind" -eq 0 ]; then bash "$SCRIPT_DIR/worktree-entry" plan "$root" || fail 'Planning base was not verified.'; fi
     # Not task_paths: that helper exits when the task is missing, and this command
     # requires it to be absent. `A && B` also aborts under `set -e` when A fails,
     # so the guard is written as an explicit test.

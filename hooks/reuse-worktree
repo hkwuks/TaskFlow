@@ -6,6 +6,7 @@ export LC_ALL
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/ledger-lock"
 source "$HERE/worktree-owner"
+source "$HERE/worktree-entry"
 usage() { echo 'usage: reuse-worktree start <archived-task> <new-branch> <base-branch> <auto|verified-base-sha> [--confirmed-idle] [--root <worktree>] | resume <archived-current-task> <target-task> <target-branch> <snapshot-id> [--confirmed-idle] [--root <worktree>] | recover --confirmed-idle [--root <worktree>]' >&2; exit 2; }
 fail() { echo "$*" >&2; exit 1; }
 [ "$#" -ge 1 ] || usage
@@ -297,6 +298,7 @@ fi
 owner_load || fail 'Could not read ownership at the target; recover the handoff.'
 trusted=yes
 owner_save "$owner_id" || fail 'Could not claim the target; recover the handoff.'
+if [ "$command" = start ]; then entry_record "$base_branch" "$base_sha" || fail 'Cannot record planning base; recover the handoff.'; fi
 write_field phase verified
 mv "$journal" "$snapshot/journal" || fail 'Could not preserve completed handoff journal.'
 printf 'Handoff %s: %s on branch %s at %s. Previous ledger snapshot: %s\n' "$command" "$root" "$new_branch" "$base_sha" "$snapshot"

@@ -3,7 +3,7 @@
 owner_fail() { printf 'TaskFlow ownership: %s\n' "$*" >&2; return 1; }
 owner_identity() {
   owner_id="${TASKFLOW_SESSION_ID:-${CODEX_THREAD_ID:-${CLAUDE_CODE_SESSION_ID:-}}}"
-  [[ "$owner_id" =~ ^[a-zA-Z0-9._:-]+$ ]] || owner_fail 'Supply a stable TASKFLOW_SESSION_ID for this session.'
+  [[ "$owner_id" =~ ^[a-zA-Z0-9._:-]+$ ]] || owner_fail 'Supply a stable identity for this session: export TASKFLOW_SESSION_ID=<unique-session-id>; bash <plugin>/hooks/worktree-owner claim --root <worktree>, then retry.'
 }
 owner_load() {
   case "$root$gitdir" in *$'\n'*|*$'\r'*) return 1 ;; esac
@@ -45,6 +45,18 @@ owner_save() {
     printf '%s\n' taskflow-ownership-v1 "$gitdir" "$root" "$branch" "$head" "$trusted" "${tmp##*/}" &&
       { [ "$#" -eq 0 ] || printf '%s\n' "$@"; } && printf '=end\n'
   } > "$tmp" && mv -f "$tmp" "$receipt" || { rm -f "$tmp"; return 1; }
+}
+owner_join() {
+  local confirmed="$1" member
+  if [ "$state" = stale ] && [ -n "${members[*]-}" ]; then
+    owner_fail 'Stale identity with recorded sessions; inspect before use.'; return 1
+  fi
+  if [ "$confirmed" = yes ]; then trusted=yes; fi
+  # Refresh the observation on each write, including a returning holder.
+  for member in "${members[@]+"${members[@]}"}"; do
+    if [ "$member" = "$owner_id" ]; then owner_save "${members[@]}"; return; fi
+  done
+  owner_save "${members[@]+"${members[@]}"}" "$owner_id"
 }
 owner_report() {
   printf '%s observed=%s' "$state" "$observed"
@@ -92,22 +104,15 @@ owner_cli() {
   else
     owner_identity || exit 1
   fi
+  if [ "$action" = claim ]; then owner_join "$confirmed"; return; fi
   local others=()
   for member in "${members[@]+"${members[@]}"}"; do
     if [ "$member" = "$owner_id" ]; then held=yes; else others+=("$member"); fi
   done
-  case "$action" in
-    claim)
-      if [ "$state" = stale ] && [ -n "${members[*]-}" ]; then owner_fail 'Stale identity with recorded sessions; inspect before use.'; exit 1; fi
-      # Re-entry invalidates a previously observed manual takeover token.
-      if [ "$confirmed" = yes ]; then trusted=yes; fi
-      owner_save "${others[@]+"${others[@]}"}" "$owner_id" ;;
-    forget|release)
-      if [ "$held" = no ]; then
-        [ "$action" = release ] || { owner_fail 'Named session is absent.'; exit 1; }
-        return 0
-      fi
-      owner_save "${others[@]+"${others[@]}"}" ;;
-  esac
+  if [ "$held" = no ]; then
+    [ "$action" = release ] || { owner_fail 'Named session is absent.'; exit 1; }
+    return 0
+  fi
+  owner_save "${others[@]+"${others[@]}"}"
 }
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then owner_cli "$@"; fi

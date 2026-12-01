@@ -4,16 +4,18 @@ set -euo pipefail
 LC_ALL=C
 export LC_ALL
 HERE="$(cd "$(dirname "$0")" && pwd)"
-fields="$(bash "$HERE/json-field" hook_event_name tool_name cwd tool_input.file_path tool_input.command tool_input.input)" || exit 0
+fields="$(bash "$HERE/json-field" hook_event_name tool_name cwd session_id tool_input.file_path tool_input.command tool_input.input)" || exit 0
 {
   IFS= read -r event || true
   IFS= read -r tool || true
   IFS= read -r cwd || true
+  IFS= read -r sid || true
   IFS= read -r file || true
   patch="$(cat)"
 } <<< "$fields"
 cwd="$(printf '%s' "$cwd" | tr '\134' '/')"
 [ "$event" = PreToolUse ] || exit 0
+if [ -n "$sid" ]; then export TASKFLOW_SESSION_ID="$sid"; fi
 case "$tool" in
   apply_patch)
     move=0
@@ -51,17 +53,24 @@ while IFS= read -r path; do
   gitinfo="$(git -C "$parent" rev-parse --show-toplevel --absolute-git-dir 2>/dev/null)" || continue
   root="${gitinfo%%$'\n'*}"
   gitdir="${gitinfo#*$'\n'}"
-  [ -f "$root/TaskFlowDocs/todo.md" ] || continue
   if [ -f "$gitdir/commondir" ]; then
+    entry=write; task=""
     case "$path" in
       */TaskFlowDocs/*/plan.md|*/TaskFlowDocs/*/prd.md|*/TaskFlowDocs/*/spec.md)
         if ! git -C "$root" symbolic-ref --quiet HEAD >/dev/null; then
           printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"TaskFlow: create the development branch from the verified base before writing planning documents in a detached worktree."}}'
           exit 0
-        fi ;;
+        fi
+        task_dir="${path%/*}"; task="${task_dir##*/}"
+        if bash "$HERE/task-id" "$task" >/dev/null 2>&1; then entry=observe-plan; fi ;;
     esac
+    if ! bash "$HERE/worktree-entry" "$entry" "$root" "$task"; then
+      printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"TaskFlow: writer or planning base unverified. Supply TASKFLOW_SESSION_ID, inspect worktree-owner status, and retry. For a new external task run TASKFLOW_BASE_BRANCH=<base> bash <plugin>/hooks/worktree-entry verify <worktree> first."}}'
+      exit 0
+    fi
     continue
   fi
+  [ -f "$root/TaskFlowDocs/todo.md" ] || continue
   if [ "$deleting" = 0 ] && [ "${move:-0}" = 0 ] && [ "${path##*/}" = todo.md ] && [ "$(cd "$parent" && pwd -P)" = "$(cd "$root/TaskFlowDocs" && pwd -P)" ]; then continue; fi
   # The permit is issued explicitly for document paths and spent once.  Refuse
   # moves and deletions; a mixed or unreadable patch never spends a permit.

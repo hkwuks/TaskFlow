@@ -76,6 +76,7 @@ case "$cmd" in
     ;;
 
   create)
+    bash "$HERE/worktree-entry" write "$root" || exit 1
     [ -n "$name" ] || usage
     file="$(template_for "$name")"
     [ -n "$file" ] || { echo "repo-rules: unknown rule document: $name" >&2; exit 2; }
