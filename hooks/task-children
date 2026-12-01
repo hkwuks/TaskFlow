@@ -11,8 +11,7 @@ usage() {
 root="$(git rev-parse --show-toplevel)"
 resolve_todo "$1"; shift
 parent="$task"; parent_version="$(bash "$HERE/markdown-field" 'Task version' "$base/plan.md")"
-roots=()
-while IFS= read -r -d '' path; do roots+=("$path"); done < <(linked_roots "$root")
+linked_roots "$root" || blocked 'Cannot enumerate linked worktrees.'
 selected_ids=(); selected_roots=(); at=''; zone=''; target=''
 while [ "$#" -gt 0 ]; do
   case "$1" in

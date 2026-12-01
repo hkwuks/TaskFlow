@@ -29,10 +29,20 @@ resolve_todo() {
   [ -f "$base/plan.md" ] || blocked 'Linked Plan is unavailable in this checkout.'
 }
 linked_roots() {
-  local field
+  local field snapshot
+  roots=()
+  # Finish the Git listing before reading it. Process substitution can leave an
+  # incomplete list indistinguishable from a missing checkout.
+  snapshot="$(mktemp)" || return 1
+  if ! git -C "$1" worktree list --porcelain -z > "$snapshot"; then
+    rm -f -- "$snapshot"
+    return 1
+  fi
   while IFS= read -r -d '' field; do
-    case "$field" in 'worktree '*) printf '%s\0' "${field#worktree }";; esac
-  done < <(git -C "$1" worktree list --porcelain -z)
+    case "$field" in 'worktree '*) roots+=("${field#worktree }");; esac
+  done < "$snapshot"
+  rm -f -- "$snapshot"
+  [ "${#roots[@]}" -gt 0 ]
 }
 related_links() {
   awk -v role="$1" '
@@ -50,7 +60,7 @@ related_links() {
       line=substr($0,length(role)+5); gsub(sprintf("%c",96),"",line)
       sub(/^[[:space:]]+/,"",line); sub(/[[:space:]]+$/,"",line)
       if (line=="" || line=="None") next
-      if (role=="Parent") {print line; next}
+      if (role!="Children") {print line; next}
       count=split(line,paths,/[[:space:],]+/)
       for(i=1;i<=count;i++) if(paths[i]!="") print paths[i]
     }
@@ -63,23 +73,74 @@ parent_reference() {
   parent_name="${BASH_REMATCH[2]}"; parent_basis="${BASH_REMATCH[3]}"
   bash "$HERE/task-id" "$parent_name" >/dev/null
 }
+same_parent_docs() {
+  local left="$1" right="$2" doc
+  for doc in plan.md prd.md spec.md; do
+    direct_path "$left" "$doc" && direct_path "$right" "$doc" || return 1
+    if [ -e "$left/$doc" ] || [ -e "$right/$doc" ]; then
+      [ -f "$left/$doc" ] && [ -f "$right/$doc" ] &&
+        cmp -s -- "$left/$doc" "$right/$doc" || return 1
+    fi
+  done
+}
 parent_current() {
-  local dir="$1" root="$2" reference candidate prefix plan resolved='' checkout='' current
+  local dir="$1" root="$2" reference binding prefix plan current root_candidate peer named='' named_count=0
+  local roots=() live=() archived=() peers=() live_count=0 archive_count=0
   reference="$(related_links Parent "$dir/plan.md")" || blocked 'Invalid parent relationship.'
   parent_basis=-; parent_gitdir=''
   [ -n "$reference" ] || return 0
   parent_reference "$reference" || blocked 'Record a unique versioned parent relationship.'
-  while IFS= read -r -d '' candidate; do
+  binding="$(related_links 'Parent checkout' "$dir/plan.md")" || blocked 'Invalid parent checkout binding.'
+  if [ -n "$binding" ]; then
+    case "$binding" in *$'\n'*) blocked 'Record only one Parent checkout.' ;; /*|[A-Za-z]:/*) ;; *) blocked 'Parent checkout must be absolute.' ;; esac
+    prefix="$(git -C "$binding" rev-parse --show-prefix 2>/dev/null)" &&
+      [ -z "$prefix" ] || blocked 'Parent checkout must be the root of an available linked worktree.'
+    binding="$(git -C "$binding" rev-parse --show-toplevel)"
+  fi
+  linked_roots "$root" || blocked 'Cannot enumerate linked worktrees.'
+  for root_candidate in "${roots[@]}"; do
     for prefix in TaskFlowDocs TaskFlowDocs/achieved; do
-      plan="$candidate/$prefix/$parent_name/plan.md"
+      plan="$root_candidate/$prefix/$parent_name/plan.md"
       [ -f "$plan" ] || continue
-      direct_path "$candidate" TaskFlowDocs achieved &&
-        direct_path "$candidate/$prefix" "$parent_name" plan.md || blocked 'Indirect parent path.'
-      [ -z "$resolved" ] || blocked 'Multiple parent checkouts found. Resolve the recorded parent before execution.'
-      resolved="$plan"; checkout="$candidate"
+      direct_path "$root_candidate" TaskFlowDocs achieved &&
+        direct_path "$root_candidate/$prefix" "$parent_name" plan.md || blocked 'Indirect parent path.'
+      if [ "$prefix" = TaskFlowDocs ]; then
+        live+=("$root_candidate"); live_count=$((live_count+1))
+      else
+        archived+=("$root_candidate"); archive_count=$((archive_count+1))
+      fi
     done
-  done < <(linked_roots "$root")
-  [ -n "$resolved" ] || blocked 'The parent Plan is unavailable in the linked worktrees.'
+  done
+  if [ "$live_count" -gt 0 ]; then
+    prefix=TaskFlowDocs; peers=("${live[@]}")
+  elif [ "$archive_count" -gt 0 ]; then
+    prefix=TaskFlowDocs/achieved; peers=("${archived[@]}")
+  else
+    blocked 'The parent Plan is unavailable in the linked worktrees.'
+  fi
+
+  # Git lists the primary checkout first. Identical archives can share that
+  # snapshot. Live documents use a named owner or the explicit checkout.
+  local checkout="${peers[0]}" resolved matched=no ref
+  for peer in "${peers[@]}"; do
+    if [ "$peer" = "$binding" ]; then checkout="$peer"; matched=yes; fi
+    if [ "$live_count" -gt 1 ] && [ -z "$binding" ]; then
+      ref="$(git -C "$peer" symbolic-ref --quiet HEAD)" || continue
+      if [ "${ref##*/}" = "$parent_name" ]; then named="$peer"; named_count=$((named_count+1)); fi
+    fi
+  done
+  [ -z "$binding" ] || [ "$matched" = yes ] ||
+    blocked 'The bound Parent checkout does not contain the current parent. Review its active location.'
+  if [ "$live_count" -gt 1 ] && [ "$named_count" -eq 1 ]; then checkout="$named"; fi
+  resolved="$checkout/$prefix/$parent_name/plan.md"
+  for peer in "${peers[@]}"; do
+    [ "$peer" != "$checkout" ] || continue
+    same_parent_docs "${resolved%/*}" "$peer/$prefix/$parent_name" ||
+      blocked "Conflicting parent documents in $checkout and $peer. Review the parent before execution."
+  done
+  if [ "$live_count" -gt 1 ] && [ -z "$binding" ] && [ "$named_count" -ne 1 ]; then
+    blocked 'Multiple live parent checkouts have no unique owner. Record the verified Parent checkout in Related Tasks.'
+  fi
   current="$(bash "$HERE/markdown-field" 'Task version' "$resolved")" || blocked 'Cannot verify parent version.'
   [ "$current" = "$parent_basis" ] || blocked "Review child against current parent $current."
   direct_path "${resolved%/*}" prd.md &&

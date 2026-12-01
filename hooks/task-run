@@ -151,6 +151,8 @@ case "$action" in
     [ -n "$claim_id" ] && [ "$supplied" = "$claim_id" ] && [ "$holder" = "$owner_id" ] || blocked 'Stale or missing claim; inspect and claim the window again.'
     if [ "$scheduled" = yes ]; then
       parent_current "$base" "$root"
+      [ -z "$parent_gitdir" ] || [ "$parent_gitdir" = "${guarded_parent:-$gitdir}" ] ||
+        blocked 'Parent checkout changed. Retry after reviewing the relationship.'
       [ "$claimed_parent" = "$parent_basis" ] || blocked 'Parent basis changed during execution. Recover and review this window before saving.'
     fi
     owner_join no || blocked 'Could not register worktree writer.'
