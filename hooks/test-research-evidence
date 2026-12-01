@@ -183,6 +183,14 @@ expect_error 1 'no lookup backs' task_command approve "$TASKFLOW_TASK_ID" fixtur
 task_command external "$public" --why 'Synthetic lookup provenance for this approval fixture.' >/dev/null
 task_command approve "$TASKFLOW_TASK_ID" fixture >/dev/null
 grep -qF -- '- Status: approved' "$task_dir/plan.md"
+before="$(git hash-object "$task_dir/prd.md" "$task_dir/spec.md" "$task_dir/plan.md" TaskFlowDocs/todo.md)"
+mv "$task_dir/reference/evidence.md" "$fixture/saved-evidence"
+expect_error 1 'reference/evidence.md is missing' task_command complete "$TASKFLOW_TASK_ID" --user-accepted
+[ "$before" = "$(git hash-object "$task_dir/prd.md" "$task_dir/spec.md" "$task_dir/plan.md" TaskFlowDocs/todo.md)" ]
+[ ! -e "TaskFlowDocs/achieved/$TASKFLOW_TASK_ID" ]
+bash "$HERE/completion-gate" --approval-only "$task_dir"
+mv "$fixture/saved-evidence" "$task_dir/reference/evidence.md"
+bash "$HERE/completion-gate" "$task_dir"
 commit_fixture 'Record sourced research approval'
 
 prepare 2026-12-01-open-research small 'Investigate unresolved local timestamp behavior'

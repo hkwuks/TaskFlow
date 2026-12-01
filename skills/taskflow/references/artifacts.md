@@ -268,7 +268,7 @@ If an answer depends on evidence that has not arrived, use a group of three line
 - Verify: how and when to close it
 ```
 
-At least one supported decision or complete Unknown group belongs in each applicable document. An index is required when a document cites an evidence ID. In a marked task, `bash <hooks>/research-evidence <task-directory>` checks the same structure as `task approve`. Review each underlying source, its limitations, and the decision it informs before approval. Keep the existing `External Facts` and `Skills / Tools Used` records for external lookups and stage activity.
+At least one supported decision or complete Unknown group belongs in each applicable document. An index is required when a document cites an evidence ID. In a marked task, `bash <hooks>/research-evidence <task-directory>` checks the evidence structure used by approval and final completion. Keep the cited material available through archive. Review each underlying source, its limitations, and the decision it informs before approval. Keep the existing `External Facts` and `Skills / Tools Used` records for external lookups and stage activity.
 
 ## Reference index when needed
 

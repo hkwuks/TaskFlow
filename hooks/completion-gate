@@ -189,4 +189,11 @@ result="$(awk -v approval_only="$approval_only" '
     exit bad
   }
 ' "$plan")" || { printf '%s\n' "$result" >&2; exit 1; }
+
+# Evidence referenced by an approved research task must still be available
+# when either completion entry point archives it. Mid-task callers exit above.
+prd="$1/prd.md"
+if [ -f "$prd" ] && grep -Eq '^## Research Evidence[[:space:]]*$' "$prd"; then
+  bash "$HERE/research-evidence" "$1" || exit 1
+fi
 exit 0
