@@ -7540,27 +7540,24 @@ for verbose in 0 1; do
   printf '%s\n' "$rem_multi" | grep -q 'Do not select an existing task by guess' || { echo 'FAIL ambiguous task selection guidance missing'; exit 1; }
 done
 rm -rf "$rem_repo/TaskFlowDocs/2026-10-22-second"
-rem_empty="$(mktemp -d "$rem/empty.XXXXXX")"
-mkdir -p "$rem_empty/TaskFlowDocs"
-rem_silent "a repository with no active task" "$(rem_event "$rem_empty")"
 # Built outside `$tmp` on purpose: a caller-provided root may itself sit inside a
 # repository (the suite is documented as runnable from a checkout), and then this
 # fixture would not be "outside any repository" at all.
 rem_norepo="$(mktemp -d)"
-rem_silent "a cwd outside any repository" "$(rem_event "$rem_norepo")"
+rem_cross="$(rem_event "$rem_norepo" | bash "$HERE/prompt-reminder" | bash "$HERE/json-field" hookSpecificOutput.additionalContext)"
+[[ "$rem_cross" == *'target project'* && "$rem_cross" == *'Read-only'* ]] || { echo 'FAIL outside-Git target-project guidance'; exit 1; }
 rem_silent "a nonexistent cwd" "$(rem_event "$rem/does-not-exist")"
 rem_silent "a SessionStart event" '{"hook_event_name":"SessionStart","cwd":"'"$rem_repo"'"}'
 rem_silent "empty input" ''
 rem_silent "truncated JSON" '{"hook_event_name":"UserPrompt'
 # A missing or null `cwd` falls back to the process working directory, the same
 # fallback `capability-evidence` takes, so a host that omits the field still gets
-# the reminder for the tree it is actually in -- and gets nothing when that tree
-# is not a task worktree.
+# the context appropriate to the directory it is actually in.
 rem_nocwd() {  # rem_nocwd <dir> -- run the hook from <dir> with a cwd-less event
   ( cd "$1" && printf '{"hook_event_name":"UserPromptSubmit"}\n' | bash "$HERE/prompt-reminder" )
 }
-[ -z "$(rem_nocwd "$rem_norepo" 2>&1)" ] \
-  || { echo "FAIL a cwd-less event spoke from outside a repository"; exit 1; }
+rem_nocwd "$rem_norepo" | grep -qF 'target project' \
+  || { echo "FAIL cwd-less outside-Git event lost target-project guidance"; exit 1; }
 rem_nocwd "$rem_repo" | grep -q -F 'additionalContext' \
   || { echo "FAIL a cwd-less event did not fall back to the working directory"; exit 1; }
 echo ok
@@ -7580,9 +7577,7 @@ ent_repo="$ent/repo"
 mkdir -p "$ent_repo/TaskFlowDocs"
 ( cd "$ent_repo" && git init -q . && git config user.email smoke@example.invalid \
     && git config user.name smoke )
-# `todo.md` is what makes the repository "recorded rather than not started", and
-# that distinction is the whole admission rule: a repository that has never used
-# TaskFlow must not be nagged about using it.
+# The recorded checkout gets the detailed backend and worktree guidance.
 printf '# Todo inbox\n' > "$ent_repo/TaskFlowDocs/todo.md"
 ent_event() {  # ent_event <cwd>
   printf '{"hook_event_name":"UserPromptSubmit","cwd":"%s","prompt":"fix D1"}\n' "$1"
@@ -7615,17 +7610,23 @@ printf '%s\n' "$ent_planning" | grep -q -F 'available capability descriptions' \
 printf '# Plan - demo\n> Task version: v1\n> Status: ready\n' > "$ent_repo/TaskFlowDocs/2026-11-04-demo/plan.md"
 rem_silent "a ready task" "$(ent_event "$ent_repo")"
 rm -rf "$ent_repo/TaskFlowDocs/2026-11-04-demo"
-# Not started in this repository: `summarize-state` says so, and this hook must
-# not add a second opinion about a repository that has no TaskFlow record.
+# The first question is read-only. The next prompt confirms a plan to write a
+# script or delegate that implementation. Neither prompt should create records.
 ent_bare="$ent/bare"
-mkdir -p "$ent_bare/TaskFlowDocs"
-( cd "$ent_bare" && git init -q . && git config user.email smoke@example.invalid \
-    && git config user.name smoke )
-rem_silent "a repository with no TaskFlow record" "$(ent_event "$ent_bare")"
+git init -q "$ent_bare"
+for prompt in '看看这个项目可以怎么做' '同意'; do
+  ent_out="$(printf '{"hook_event_name":"UserPromptSubmit","cwd":"%s","prompt":"%s"}\n' "$ent_bare" "$prompt" | bash "$HERE/prompt-reminder")"
+  [ "$(printf '%s' "$ent_out" | bash "$HERE/json-field" hookSpecificOutput.hookEventName)" = UserPromptSubmit ]
+  ent_ctx="$(printf '%s' "$ent_out" | bash "$HERE/json-field" hookSpecificOutput.additionalContext)"
+  for signal in 'Read-only' 'preceding plan' 'first repository write' 'delegating implementation' 'hooks/task intake' 'RELEASE.md'; do
+    [[ "$ent_ctx" == *"$signal"* ]] || { echo "FAIL fresh checkout missing intake guidance: $signal"; exit 1; }
+  done
+  [ ! -e "$ent_bare/TaskFlowDocs" ] || { echo 'FAIL prompt initialized a read-only checkout'; exit 1; }
+done
 # The base checkout of a repository whose task lives in a worktree looks exactly
-# like this, which is why the reminder says "this work tree" rather than "this
-# repository": both readings are then true.
-rem_silent "a cwd outside any repository, entrance" "$(ent_event "$rem_norepo")"
+# like this, so lack of local records says nothing about the target project.
+[ ! -e "$rem_norepo/TaskFlowDocs" ] || { echo 'FAIL initialized unrelated cwd'; exit 1; }
+rmdir "$rem_norepo"
 echo ok
 
 echo "== prompt-reminder carries the material the Plan asks to be reminded of =="

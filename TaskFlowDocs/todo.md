@@ -35,6 +35,14 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 修复从只读咨询转向仓库写入或委派实施时漏登记任务的问
+
+- ID: TF-20261201-e6d27a
+- Status: done
+- Goal: 修复从只读咨询转向仓库写入或委派实施时漏登记任务的问题，覆盖尚无 TaskFlowDocs 的 Git 检出。
+- Task: `TaskFlowDocs/achieved/2026-12-01-first-intake/`
+- Next action: None — completed and archived.
+
 ## 工作树占用与释放机制：记录占用会话和释放时的分支与 HEAD
 
 - ID: TF-20261201-643914
