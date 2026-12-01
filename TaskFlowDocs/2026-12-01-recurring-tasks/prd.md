@@ -1,6 +1,6 @@
 # 长期研究、父子任务与自动化派发
 > Task version: v2
-> Status: ready
+> Status: in_progress
 
 ## Goal
 

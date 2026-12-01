@@ -673,10 +673,10 @@ has an issue number or URL.
 ## 长期研究的分阶段执行、父子任务协调与自动化派发
 
 - ID: TF-20261008-ca2fce
-- Status: promoted
+- Status: in_progress
 - Goal: 让同一长期研究任务可由不同会话或外部调度反复驱动，保存部分进展并安全续跑，复用父子任务关系汇总结果，按阶段交付手动执行、父任务复核和自动化派发。
 - Task: `TaskFlowDocs/2026-12-01-recurring-tasks/`
-- Next action: 审查 v2 的实现步骤、建议默认值和验收条件。批准后先做研究规则、到期查询和手动续跑。
+- Next action: v2 Steps 1–7 已实现并通过定向验证。获得授权后用独立 Codex 合成日程完成 Step 8。
 - Updated: 2026-12-01
 
 ## Add a brainstorming and idea-refinement concept class to the phase-to-capability
