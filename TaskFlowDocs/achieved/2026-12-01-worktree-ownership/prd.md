@@ -1,6 +1,6 @@
 # 开发工作树的占用、交接与分支基线
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Goal
 

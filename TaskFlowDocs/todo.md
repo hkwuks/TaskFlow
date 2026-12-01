@@ -60,17 +60,10 @@ has an issue number or URL.
 ## 工作树占用与释放机制：记录占用会话和释放时的分支与 HEAD
 
 - ID: TF-20261201-643914
-- Status: in_progress
-- Priority: normal
-- Owner: Unknown
-- Source: user request
-- Kind: capability
-- Added: 2026-12-01
-- Updated: 2026-12-01
+- Status: done
 - Goal: 工作树占用与释放机制：记录占用会话和释放时的分支与 HEAD，交接时原子领取并检查有效性；已释放的工作树可直接复用，只有占用不明且必须复用时才询问用户。
-- Task: `TaskFlowDocs/2026-12-01-worktree-ownership/`
-- Initial files: plan.md=f4b56ce3bde7f6cbcdd3f3f5e53ea7fc2d808cb3bc1e87691123620ae8efea71 prd.md=573ebc5360f5a16bc26307aeba328b24c39526ec55b630788b625f4251a77cfd spec.md=47a94fc7c81b2d072beb5b46f8fa09efff07baed22f673b9531e356d8bbdbbc5
-- Next action: 本地实现及验证完成，等待验收后归档。
+- Task: `TaskFlowDocs/achieved/2026-12-01-worktree-ownership/`
+- Next action: None — completed and archived.
 
 ## 保护撤销提升时的规划草稿，检查根目录任务文档与失效登
 

@@ -1,6 +1,6 @@
 # 开发工作树管理
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Spec Pointers
 
