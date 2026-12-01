@@ -12,6 +12,11 @@ json_cwd="$(printf '%s' "$fixture" | sed 's/\\/\\\\/g; s/"/\\"/g')"
 bash "$HERE/capability-context" stage "$fixture" 2026-01-01-one PRD smoke
 printf '{"hook_event_name":"PreToolUse","cwd":"%s","session_id":"smoke","tool_use_id":"call-1"}' "$json_cwd" | bash "$HERE/capability-context" start
 source "$HERE/ledger-lock"
+# A creator holding the exclusive reservation has not yet published the directory.
+: > "$gitdir/taskflow/.ledger-lock.creating"
+if taskflow_ledger_acquire "$gitdir"; then echo 'FAIL competing lock creator admitted'; exit 1; fi
+[ -f "$gitdir/taskflow/.ledger-lock.creating" ] && [ ! -e "$gitdir/taskflow/.ledger-lock" ] || exit 1
+rm "$gitdir/taskflow/.ledger-lock.creating"
 taskflow_ledger_acquire "$gitdir" || { echo 'FAIL lock acquire'; exit 1; }
 printf '{"hook_event_name":"PostToolUse","tool_name":"Skill","cwd":"%s","session_id":"smoke","tool_use_id":"call-1","tool_input":{"skill":"test"}}' "$json_cwd" | bash "$HERE/capability-evidence"
 [ ! -e "$gitdir/taskflow/evidence" ] || { echo 'FAIL evidence written during lock'; exit 1; }

@@ -34,11 +34,11 @@ Non-trivial changes require a Todo item, `prd.md`, `spec.md` when large, and `pl
 Never implement in the base working tree. One task, one short-lived branch, created before the first edit — and before the first task document, which is written in the planning phase. A release is the one exception: it takes no branch, because it tags the base commit it already verified:
 
 ```bash
-bash hooks/start-worktree <type>/<slug> <base>
-cd .worktrees/<slug>
+bash hooks/task-workspace start <type>/<slug> <base>
+cd "<printed-task-workspace-path>"
 ```
 
-- Verify the selected base against its live target remote before the branch or planning documents exist. Fast-forward a behind local base before retrying. Use a released tree or the command above; every writer claims and releases its own session.
+- Verify the selected base against its live target remote before the branch or planning documents exist. Fast-forward a behind local base before retrying. The start command tries eligible released archives first. Each writer claims and releases its own session.
 - Name the branch for its TaskFlow task, using the prefixes below.
 - One active task, one working tree — not only when several tasks run at once. An archived, committed, idle worktree can later be reused through the TaskFlow handoff. What needs isolating is not just the code: a task's PRD, Plan, and its `todo.md` entry are written before implementation starts, and a task that writes them in the base checkout leaves them on whatever branch happened to be checked out.
 - `.worktrees/` is ignored, so the working trees themselves never show up as changes.

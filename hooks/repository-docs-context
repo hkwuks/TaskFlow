@@ -269,13 +269,13 @@ done < "$work/entries"
 } > "$work/index.new"
 
 # --- write -----------------------------------------------------------------
-mkdir -p "$docs"
 lock="$docs/index.md.lock"
-if ! mkdir "$lock" 2>/dev/null; then
-  fail "repository-docs index is busy: $lock"
-fi
-trap 'rmdir "$lock" 2>/dev/null || true; rm -rf "$work"' EXIT
+[ ! -e "$lock" ] || fail "repository-docs index is busy: $lock"
 if [ ! -f "$index" ] || ! cmp -s "$work/index.new" "$index"; then
+  bash "$(dirname "$0")/worktree-entry" write "$repo_root" || exit 1
+  mkdir -p "$docs"
+  mkdir "$lock" 2>/dev/null || fail "repository-docs index is busy: $lock"
+  trap 'rmdir "$lock" 2>/dev/null || true; rm -rf "$work"' EXIT
   temporary="$(mktemp "$docs/index.md.XXXXXX")"
   cat "$work/index.new" > "$temporary"
   mv "$temporary" "$index"

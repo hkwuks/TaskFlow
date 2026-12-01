@@ -15,6 +15,7 @@ plan="$docs/$task/plan.md"
 [ -f "$plan" ] || { echo "missing plan.md"; exit 1; }
 [ -f "$docs/$task/prd.md" ] || { echo "missing prd.md"; exit 1; }
 HERE="$(cd "$(dirname "$0")" && pwd)"
+bash "$HERE/worktree-entry" write "$root" || exit 1
 oldv="$(bash "$HERE/markdown-field" 'Task version' "$plan")"
 [ -n "$oldv" ] || { echo "missing current Task version"; exit 1; }
 [[ "$oldv" =~ ^v([1-9][0-9]*)$ ]] || { echo "invalid current Task version: $oldv"; exit 1; }

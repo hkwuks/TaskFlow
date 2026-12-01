@@ -11,6 +11,11 @@ bash "$HERE/task-id" "$task" || exit 2
 git_dir="$(git -C "$root" rev-parse --absolute-git-dir 2>/dev/null)" || { echo 'A task worktree is required.' >&2; exit 2; }
 [ -f "$git_dir/commondir" ] || { echo 'A task worktree is required.' >&2; exit 2; }
 git -C "$root" symbolic-ref --quiet HEAD >/dev/null || { echo 'Create the development branch from the verified base before promoting a remote Issue.' >&2; exit 2; }
+if [ -f "$root/TaskFlowDocs/$task/remote-issue" ]; then
+  bash "$HERE/worktree-entry" write "$root" || exit 1
+else
+  bash "$HERE/worktree-entry" plan "$root" || exit 1
+fi
 config="$root/TaskFlowDocs/remote-todos.conf"
 connection="$(awk -F '\t' -v name="$selected" 'NR > 1 && $1 == name { print; found = 1 } END { if (!found) exit 2 }' "$config")" || { echo 'Unknown source alias.' >&2; exit 2; }
 tab="$(printf '\t')"

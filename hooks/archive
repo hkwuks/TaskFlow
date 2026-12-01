@@ -16,6 +16,7 @@ task="$1"; root="${2:-$(git rev-parse --show-toplevel 2>/dev/null || echo "$PWD"
 # by this script. The `mv` at the end is the one that can carry a directory from
 # outside this repository into `achieved/`.
 bash "$HERE/task-id" "$task" || exit 1
+bash "$HERE/worktree-entry" write "$root" || exit 1
 docs="$root/TaskFlowDocs"
 [ -d "$docs/$task" ] || { echo "no active task $docs/$task"; exit 1; }
 [ ! -e "$docs/achieved/$task" ] || { echo "achieved/$task already exists"; exit 1; }

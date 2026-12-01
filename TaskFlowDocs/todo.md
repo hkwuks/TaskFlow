@@ -35,6 +35,14 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 修复工作树写入口：重新领取已释放会话的占用，首次规划
+
+- ID: TF-20261201-d77eb7
+- Status: done
+- Goal: 修复工作树写入口：重新领取已释放会话的占用，首次规划前核实外部开发分支的基线。
+- Task: `TaskFlowDocs/achieved/2026-12-01-write-entry/`
+- Next action: None — completed and archived.
+
 ## 创建开发分支前核实所选基线的远端提交
 
 - ID: TF-20261201-062ae8

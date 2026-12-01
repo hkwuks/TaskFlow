@@ -87,8 +87,10 @@ escape_for_json() {
 
 # The host's current directory is not necessarily the user's target project.
 # Leave intent and target selection to the agent. A prompt hook only supplies context.
+proposal_guidance='For a confirmed next step, recover the latest single proposal from this conversation: project, Todo or task, action and its prerequisites. Resolve unselected alternatives before writing. Recheck current Plan and results. Use hooks/task-workspace continue <todo-id> [known-worktree] for an existing task, or hooks/task-workspace start for new work. If context is missing, reconcile project records before selecting. Advice alone neither claims a worktree nor changes a Todo.'
 first_intake_reminder() {
-  local ctx='Use the preceding plan to interpret confirmations. If the agreed action changes a repository or delivers a development artifact, use an existing matching task or register in the target project before the first repository write or delegating implementation. Use its selected Todo backend (local: installed hooks/task intake). Read-only advice and read-only delegation need no intake unless TaskFlow was explicitly requested. For new development branches, verify the selected remote base through start-worktree or reuse-worktree start before drafting task documents. Non-development documents retain their usual workflow. For a release, follow RELEASE.md.'
+  local ctx='Use the preceding plan to interpret confirmations. If the agreed action changes a repository or delivers a development artifact, use an existing matching task or register in the target project before the first repository write or delegating implementation. Use its selected Todo backend (local: installed hooks/task intake). Read-only advice and read-only delegation need no intake unless TaskFlow was explicitly requested. For new development branches, use hooks/task-workspace start to select a workspace and verify the selected remote base before drafting task documents. Non-development documents retain their usual workflow. For a release, follow RELEASE.md.'
+  ctx="$ctx $proposal_guidance"
   printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"%s"}}\n' "$(escape_for_json "$ctx")"
 }
 
@@ -111,30 +113,31 @@ summary="$(TASKFLOW_REPO_ROOT="$worktree" bash "$HERE/summarize-state" 2>/dev/nu
 # Advice can become implementation after a short confirmation, including in a
 # checkout with no TaskFlow history. The agent knows what it is about to do.
 # Give it the intake rule on each prompt without classifying the prompt text.
-capability_guidance='Before substantive work, match the current work against available capability descriptions (skills, tools, MCP, agents). Consider task-specific expertise as well as lifecycle guidance: for example, research, specification, work breakdown, implementation, testing, review or decision records, as relevant to this work. If a capability fits, read or invoke it through the host and review its result against the confirmed scope; surface unconfirmed assumptions instead of treating them as requirements. Otherwise work unaided. Before creating a worktree for a new development task, inspect reuse candidates with bash hooks/repository-check and prefer released candidates. Both branch creation paths verify the selected remote base before planning documents.'
+capability_guidance='Before substantive work, match the current work against available capability descriptions (skills, tools, MCP, agents). Consider task-specific expertise as well as lifecycle guidance: for example, research, specification, work breakdown, implementation, testing, review or decision records, as relevant to this work. If a capability fits, read or invoke it through the host and review its result against the confirmed scope; surface unconfirmed assumptions instead of treating them as requirements. Otherwise work unaided. For a new development task, hooks/task-workspace start checks released candidates and verifies the selected remote base before planning documents.'
 
 entrance_reminder() {
   local ctx
   case "$(printf '%s\n' "$summary" | sed -n '1p')" in
     '# TaskFlow (not started in this repository)') first_intake_reminder; return ;;
     '# TaskFlow (no active task)') ;;
-    *) exit 0 ;;
+    *) printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"%s"}}\n' "$(escape_for_json "$proposal_guidance")"; return ;;
   esac
   ctx='This work tree has no TaskFlow task in flight, but this repository records work in TaskFlow.
 If this instruction asks you to change this repository or deliver a development artifact, use the following order before drafting PRD, Spec or Plan:
-  Run bash hooks/repository-check to find a released archive. Use hooks/reuse-worktree start or create a new branch and worktree with:
-  bash hooks/start-worktree <type>/<slug> <selected-base>
+  Select the workspace (reuse or create) with:
+  bash hooks/task-workspace start <type>/<slug> <selected-base>
   In that worktree use the existing Todo or run bash hooks/task intake "<the goal in one sentence>", then promote.
 Read-only work — explanation, translation, status, research, review, diagnosis — needs neither. If the work is already recorded elsewhere, say where and continue.'
   case "$summary" in
     *'- Todo backend: remote'*)
-      ctx='This repository uses remote Issues as its Todo backend. For development work, select a configured remote repository and record the request there before task selection; retain existing local records and inspect candidates with bash hooks/repository-check, then reuse an eligible released worktree before creating one. Remote access is explicit, not automatic.' ;;
+      ctx='This repository uses remote Issues as its Todo backend. For development work, select a configured remote repository and record the request there before task selection; retain existing local records and use hooks/task-workspace start to select an eligible released archive or create a worktree. Remote access is explicit, not automatic.' ;;
     *'- Todo backend: invalid'*)
       ctx='This repository has an invalid remote Todo configuration. Repair it before selecting an intake location; do not silently switch to a different backend.' ;;
   esac
   ctx="$ctx
 Read a short confirmation together with the preceding plan. Before the first repository write or delegating implementation, apply the intake rule to the agreed action. For a release, follow RELEASE.md.
-For development tasks: $capability_guidance"
+For development tasks: $capability_guidance
+$proposal_guidance"
   printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "UserPromptSubmit",\n    "additionalContext": "%s"\n  }\n}\n' "$(escape_for_json "$ctx")"
   exit 0
 }
@@ -171,7 +174,8 @@ if [ -z "$line" ]; then
   for plan in "$worktree"/TaskFlowDocs/*/plan.md; do [ -f "$plan" ] && active_count=$((active_count + 1)); done
   gitdir="$(git -C "$worktree" rev-parse --absolute-git-dir 2>/dev/null || true)"
   if [ "$active_count" -gt 1 ] && [ -n "$gitdir" ] && [ ! -f "$gitdir/commondir" ]; then
-    ctx='Multiple tasks exist. For a new development task, inspect archived worktree candidates with bash hooks/repository-check and prefer released worktrees before reuse or creating a worktree. Do not select an existing task by guess.'
+    ctx='Multiple tasks exist. For a new development task, select with hooks/task-workspace start. Inspect candidate details with hooks/repository-check. Do not select an existing task by guess.'
+    ctx="$ctx $proposal_guidance"
     printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"%s"}}\n' "$(escape_for_json "$ctx")"
     exit 0
   fi
@@ -184,6 +188,7 @@ phase="${phase#* | }"
 phase="${phase%% *}"
 if [ "$phase" = planning ]; then
   ctx="$line
+$proposal_guidance
 $capability_guidance"
   printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "UserPromptSubmit",\n    "additionalContext": "%s"\n  }\n}\n' "$(escape_for_json "$ctx")"
   exit 0
@@ -341,8 +346,8 @@ fi
 context="$line${reinforce_line:+
 $reinforce_line}${rules_line:+
 $rules_line}
-$capability_guidance Searching is allowed: if this step needs a fact from outside this repository — a version, a spec, another project's behaviour — go and look, with any tool. The lookup is recorded for you.
-This instruction is a TaskFlow change event and must be classified before you act on it: does it change what this task promised to deliver, or only how it is delivered?
+$proposal_guidance $capability_guidance Searching is allowed: if this step needs a fact from outside this repository — a version, a spec, another project's behaviour — go and look, with any tool. The lookup is recorded for you.
+When the instruction is a change event, classify it before acting: does it change what this task promised to deliver, or only how it is delivered?
 If it changes the promise, archive this Task version, bump every core document to vN+1, and return the task to ready for re-approval. Otherwise it is a work revision: update the affected documents and add one line to the Plan change log. When it is not obvious, take the work revision."
 
 escaped="$(escape_for_json "$context")"

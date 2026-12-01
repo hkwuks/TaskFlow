@@ -1,13 +1,23 @@
 #!/usr/bin/env bash
 # Nonblocking, worktree-local exclusion for ledger access and handoff.
 taskflow_ledger_acquire() {
-  local gitdir="$1" store
+  local gitdir="$1" store guard
   TASKFLOW_LEDGER_LOCK=''
   store="$gitdir/taskflow"
   [ ! -L "$store" ] || return 1
   mkdir -p "$store" 2>/dev/null || return 1
   [ -d "$store" ] && [ ! -L "$store" ] || return 1
-  mkdir "$store/.ledger-lock" 2>/dev/null || return 1
+  # Some mkdir implementations can report success to two racing callers.
+  # Bash noclobber creates a regular file exclusively. Hold it only while
+  # creating the directory so a second caller observes an existing lock.
+  guard="$store/.ledger-lock.creating"
+  [ ! -e "$guard" ] && [ ! -L "$guard" ] || return 1
+  (set -C; : > "$guard") 2>/dev/null || return 1
+  if ! mkdir "$store/.ledger-lock" 2>/dev/null; then
+    rm -f "$guard"
+    return 1
+  fi
+  rm -f "$guard" || return 1
   TASKFLOW_LEDGER_LOCK="$store/.ledger-lock"
   if [ "${2:-}" != allow-pending ] && { [ -e "$store/handoff.pending" ] || [ -L "$store/handoff.pending" ]; }; then
     taskflow_ledger_release

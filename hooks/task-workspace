@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# An explicit transition after the user confirms a particular action.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+usage() { echo 'Usage: task-workspace start <type>/<slug> [base] | continue <todo-id> [known-worktree] [--version vN]' >&2; exit 2; }
+blocked() { echo "$*" >&2; exit 3; }
+case "${1:-}" in
+  start) shift; exec bash "$HERE/start-worktree" "$@" ;;
+  continue) shift; [ "$#" -ge 1 ] || usage ;;
+  *) usage ;;
+esac
+id="$1"; shift
+known=''; expected=''
+if [ "$#" -gt 0 ] && [ "$1" != --version ]; then known="$1"; shift; fi
+if [ "$#" -gt 0 ]; then
+  [ "$#" -eq 2 ] && [ "$1" = --version ] && [[ "$2" =~ ^v[1-9][0-9]*$ ]] || usage
+  expected="$2"
+fi
+[ -n "$id" ] || usage
+trees="$(git worktree list --porcelain)" || exit 3
+main="$(sed -n '1s/^worktree //p' <<< "$trees")"
+[ -n "$(git -C "$main" rev-list -1 --all)" ] || blocked 'No initial Git commit. Confirm which files belong in the baseline before making the first commit.'
+if [ -n "$known" ]; then
+  known="$(git -C "$known" rev-parse --show-toplevel)" || blocked 'Recorded worktree is unavailable; reconcile the proposal with the current project.'
+fi
+# Only an active Todo pointing to a real task qualifies. Remote promotions
+# carry this same local reference. Inherited copies can make a lookup ambiguous.
+read_task() {
+  local entry status path
+  entry="$(bash "$HERE/task" get "$id" --root "$1")" || return 1
+  status="$(sed -n 's/^- Status: //p' <<< "$entry")"
+  case "$status" in promoted|in_progress|checking|clarified) ;; *) return 1 ;; esac
+  path="$(sed -n 's|^- Task: `TaskFlowDocs/\([^/`]*\)/`$|\1|p' <<< "$entry")"
+  bash "$HERE/task-id" "$path" >/dev/null 2>&1 && [ -f "$1/TaskFlowDocs/$path/prd.md" ] &&
+    [ -f "$1/TaskFlowDocs/$path/plan.md" ] && printf '%s\n' "$path"
+}
+matches=()
+while IFS= read -r line; do
+  case "$line" in 'worktree '*) path="${line#worktree }" ;; *) continue ;; esac
+  [ "$path" != "$main" ] && [ -d "$path" ] || continue
+  [ -z "$known" ] || [ "$path" = "$known" ] || continue
+  read_task "$path" >/dev/null 2>&1 && matches+=("$path")
+done <<< "$trees"
+case "${#matches[@]}" in
+  0) blocked "No active linked worktree matches $id. Check the Todo, project, archive and known worktree before writing." ;;
+  1) root="${matches[0]}" ;;
+  *) printf 'Candidate worktree: %s\n' "${matches[@]}" >&2; blocked 'Multiple copies match. Use the worktree verified from the proposal and project records.' ;;
+esac
+source "$HERE/ledger-lock"
+source "$HERE/worktree-owner"
+gitdir="$(git -C "$root" rev-parse --absolute-git-dir)"
+[ -f "$gitdir/commondir" ] || blocked 'Worktree identity changed; retry.'
+taskflow_ledger_acquire "$gitdir" || blocked 'Worktree busy or a handoff is pending; retry.'
+trap taskflow_ledger_release EXIT
+[ "$(git -C "$root" rev-parse --absolute-git-dir)" = "$gitdir" ] || blocked 'Worktree changed during selection; retry.'
+task="$(read_task "$root")" || blocked 'Task association changed; inspect its current record.'
+plan="$root/TaskFlowDocs/$task/plan.md"
+version="$(bash "$HERE/markdown-field" 'Task version' "$plan")"
+[[ "$version" =~ ^v[1-9][0-9]*$ ]] || blocked 'Cannot verify current Plan version.'
+[ -z "$expected" ] || [ "$version" = "$expected" ] || blocked "Plan changed from $expected to $version; reconcile the proposal before claiming."
+phase="$(bash "$HERE/markdown-field" Status "$plan")"
+case "$phase" in planning|ready|in_progress|checking) ;; *) blocked "Inspect task status ($phase) before continuing." ;; esac
+owner_identity && owner_load && [ "$branch" != @detached ] || blocked 'Select a named development branch before continuing.'
+if [ -z "$known" ] && [ "${branch##*/}" != "$task" ] && [ "${root##*/}" != "$task" ]; then
+  blocked "Confirm the original workspace from task records and pass it explicitly ($root contains a possibly inherited task)."
+fi
+owner_join no || blocked 'Cannot register the session in this development worktree.'
+printf 'Task workspace: %s\nBranch: %s\nTodo: %s\nPlan: %s\nPhase: %s\n' "$root" "${branch#refs/heads/}" "$id" "$plan" "$phase"
+echo 'Re-read the current Plan and results. Continue the confirmed action only while its prerequisites and phase allow it.'
