@@ -1,6 +1,6 @@
 # 按标签安装同版本 TaskFlow
 > Task version: v1
-> Status: ready
+> Status: completed
 
 ## Goal
 

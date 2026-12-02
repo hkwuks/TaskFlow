@@ -1,6 +1,6 @@
 # Plan — 按标签安装同版本 TaskFlow
 > Task version: v1
-> Status: ready
+> Status: completed
 
 ## Spec Pointers
 
@@ -88,11 +88,13 @@
 - Acceptance: 文档命令可复现，正式发布等待独立授权。
 - Verification: 本地演练、双语对照、官方命令说明。
 - Rollback: 回退发行和安装文档。
-- Status: in_progress
+- Status: done
 
 ## Checkpoints
 
 ## Verification / Review
+
+- 2026-12-02 Step 2: PR #163 的候选通过 Ubuntu、macOS 和 Windows。安装验证覆盖 Claude Code、Codex、CodeBuddy 和标签目录的五宿主材料。用户已确认归档。[CI](https://github.com/hkwuks/TaskFlow/actions/runs/46849049721)
 
 - 2026-12-02：#163 的 macOS smoke 暴露 BSD sed 将文件位的短横线视为文件名。统一让无文件参数的读入走标准输入。模拟拒绝短横线文件参数后，完整发布回归通过。补记已注册市场切换时的前置步骤。
 

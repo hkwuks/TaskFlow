@@ -38,17 +38,10 @@ has an issue number or URL.
 ## 用单一公开标签 vX.Y.Z 安装同版 TaskFlow
 
 - ID: TF-20261201-0314e6
-- Status: promoted
-- Priority: normal
-- Owner: Unknown
-- Source: 2026-12-01 TaskFlow 审查和用户确认
-- Kind: capability
-- Added: 2026-12-01
-- Updated: 2026-12-01
+- Status: done
 - Goal: 让公开版本标签 vX.Y.Z 同时固定市场目录及同版插件，目录只使用该版本引用
-- Task: `TaskFlowDocs/2026-12-01-versioned-plugin-catalog/`
-- Initial files: plan.md=66f432a7def91d79bd6588e74982d35ed3ef0e37b42d8041fadd640c9311c24a prd.md=e5b4227a90a7c867f7ff45ab2d4f4d253e93a475af30c616187208ee4a98ccc4 spec.md=18bea4ab4bf836b1d9b431c495a4e75156ef5929e9b971da33dbe3dd84e6a90b
-- Next action: 批准单标签 v1 后实现发布工具和安装验证。
+- Task: `TaskFlowDocs/achieved/2026-12-01-versioned-plugin-catalog/`
+- Next action: None — completed and archived.
 
 ## 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准
 
