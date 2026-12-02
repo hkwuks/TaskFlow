@@ -120,3 +120,11 @@
 ## Version History
 
 - v1 — planning.
+
+
+## Pull request
+
+- Summary: 让发布标签和市场安装指向同版，用单一 ref 固定。
+- TaskFlow traceability: TF-20261201-0314e6，当前任务代码、文档和回归，目标 hkwuks/TaskFlow 的 main。
+- Verification: 记录定向回归、差异检查、宿主覆盖及 GitHub CI。
+- Review boundaries: 单独交付当前已批准范围，明确实际宿主覆盖边界。
