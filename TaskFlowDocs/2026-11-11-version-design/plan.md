@@ -98,6 +98,8 @@
 
 ## Verification / Review
 
+- PR #160 第一轮 Ubuntu、Windows 通过。macOS 自带 awk 拒绝 printf 参数中的无括号条件表达式。在原表达式外加括号，保留回归并重新跑三平台。
+
 - 2026-12-02 Step 3: GoGo 合成案例及五宿主启动器复核通过。运行 hooks/smoke-test-windows.ps1，完整套件退出 0，末项记录 WINDOWS OPEN STDIN PASSED in 122s。Ubuntu 和 macOS 待 CI。
 
 - 2026-12-02 Step 2: 真实批准拒绝未对照、缺项、错误目标和无理由废止。逐项映射后获批，换方向的结构也通过检查。

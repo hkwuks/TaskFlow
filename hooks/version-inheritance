@@ -36,7 +36,7 @@ markdown_scan='
 if [ "$mode" = snapshot ]; then
   awk '
     function flush_step() {
-      if (step_line) printf "- plan.md:%d | %s%s\n", step_line, step, status == "" ? "" : " [" status "]"
+      if (step_line) printf "- plan.md:%d | %s%s\n", step_line, step, (status == "" ? "" : " [" status "]")
       if (step_items != "") printf "%s", step_items
       step_line = 0; status = ""; step_items = ""
     }
