@@ -36,6 +36,9 @@ function add(list,   n,i,pair,count,r,a,b,j) {
     }
 }
 BEGIN {
+    if (operation!="schedule" && operation!="validate-schedule") merge_coverage()
+}
+function merge_coverage() {
     if (split(window,w,/\.\./) != 2 || !valid(w[1]) || !valid(w[2]) || w[1]>w[2]) exit 2
     first=w[1]; last=w[2]; add(previous); add(verified)
     cursor=first

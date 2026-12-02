@@ -673,10 +673,11 @@ has an issue number or URL.
 ## 长期研究的分阶段执行、父子任务协调与自动化派发
 
 - ID: TF-20261008-ca2fce
-- Status: done
+- Status: in_progress
 - Goal: 让同一长期研究任务可由不同会话或外部调度反复驱动，保存部分进展并安全续跑，复用父子任务关系汇总结果，按阶段交付手动执行、父任务复核和自动化派发。
-- Task: `TaskFlowDocs/achieved/2026-12-01-recurring-tasks/`
-- Next action: None — completed and archived.
+- Task: `TaskFlowDocs/2026-12-01-recurring-tasks/`
+- Next action: v2 已通过本机检查和真实 Codex 合成日程验收。提交 PR 后核对 Linux、macOS 和 Windows CI，再完成第 8 步的验收记录。
+- Updated: 2026-12-01
 
 ## Add a brainstorming and idea-refinement concept class to the phase-to-capability
 
@@ -1460,4 +1461,19 @@ has an issue number or URL.
 - Goal: Replace the untranslated Chinese Trae UI switch name in the English docs with its documented English label (Import Hook configuration in CLAUDE), verified against docs.trae.ai
 - Task: None — direct docs change in `docs/trae-lang`; the English text now cites the English doc set and its labels, `README.zh-CN.md` keeps the Chinese pair.
 - Next action: None — completed.
+
+## 让研究证据支撑研究型任务的 PRD、Spec 和 Plan
+
+- ID: TF-20261201-d3ab22
+- Status: inbox
+- Priority: normal
+- Owner: Unknown
+- Source: 用户反馈 2026-12-01，规划长期研究后续时提出
+- Kind: capability
+- Added: 2026-12-01
+- Updated: 2026-12-01
+- Goal: 让研究型任务的 PRD、Spec 和 Plan 使用可核对的研究证据，并说明证据实际改变了哪些问题、方法、决策和验收
+- Task: Not promoted.
+- Next action: 对照真实研究任务的提问、工具结果与三份文档，定位能力发现、调用归因、证据进入文档和成果复用在哪一步断开。用公开资料调研和仓库内数据分析各做一个对照样例。
+- Notes: PRD 说明研究问题、已知事实、证据限制和判断标准。Spec 说明数据来源、样本和比较方法、无法验证的范围。Plan 写出可执行的采集、分析、复核和中止条件。评估如何复用实际来源、仓库文件、计算结果、图表或外部研究产物，例如 Web、MCP、Python 和研究 Skill 的输出。验收要能指明哪些证据影响了哪个决定、如何复核，允许无专用 Skill 的研究用本地或既有证据完成。
 
