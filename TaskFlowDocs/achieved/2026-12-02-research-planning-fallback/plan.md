@@ -1,6 +1,6 @@
 # Plan — 让研究和决策计划在无专用工具时也可执行
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Spec Pointers
 
@@ -93,15 +93,17 @@
 - Acceptance: 两种案例均有阶段产物与最终判定。凭合成仓库可复现批准和拒绝，区分宿主接线和真实运行。
 - Verification: 定向回归、三系统冒烟与适用的宿主观察。
 - Rollback: 回退示例与适用的能力指引，保留原 Todo。
-- Status: in_progress
+- Status: done
 
 ## Checkpoints
 
 ## Verification / Review
 
+- 2026-12-02 Step 3: PR #161 的提交 07c936e 已通过三平台 Hooks CI。用户要求通过验证后分别归档合并。[CI](https://github.com/hkwuks/TaskFlow/actions/runs/46842685288)
+
 - 2026-12-02：用户确认保留当前 main 的有效检查与本任务研究行为，测试保留双方用例。
 
-- 2026-12-02 Step 3: GoGo 合成案例及五宿主启动器复核通过。运行 hooks/smoke-test-windows.ps1，完整套件退出 0，末项记录 WINDOWS OPEN STDIN PASSED in 120s。Ubuntu 和 macOS 待 CI。
+- 2026-12-02 Step 3: GoGo 合成案例及五宿主启动器复核通过。运行 hooks/smoke-test-windows.ps1，完整套件退出 0，末项记录 WINDOWS OPEN STDIN PASSED in 120s。三平台结果见本节 CI 记录。
 
 - 2026-12-02 Step 2: 真实批准验证工具声明、Unaided 和带证据索引的决策三条通过路径，同时拦截缺失方法、证据、数据冻结或放行条件的计划。
 
@@ -127,7 +129,7 @@
 
 ## Follow-ups
 
-- 候选改动待 Ubuntu 和 macOS CI。五宿主的实际会话覆盖限制见 reference/host-checks.md。
+- 五宿主的实际会话覆盖限制见 reference/host-checks.md。
 - 阶段能力归属 Todo TF-20261121-1cee4b 的相邻边界：现有声明只能证明 Agent 登记了阶段和工具名。已在因子挖掘案例确认，纯代码检索的声明仍可占据 PRD 阶段；计划评审需核对实际作用，机制补强应携带该误标用例。
 
 ## Version History
@@ -141,3 +143,11 @@
 - TaskFlow traceability: TF-20261024-b48e56，当前任务代码、文档和回归，目标 hkwuks/TaskFlow 的 main。
 - Verification: 记录定向回归、差异检查、宿主覆盖及 GitHub CI。
 - Review boundaries: 单独交付当前已批准范围，明确实际宿主覆盖边界。
+
+## Todo Record
+
+Moved verbatim from the TODO entry by `hooks/archive`, grouped by the field each block followed.
+
+### `- Notes:`
+
+- Reported by the user 2026-10-24 while defining TF-20261024-310937. The user's wording: 这类引入工具的策略，当没有工具可以引入的时候，就用模型自己的能力。Related to TF-20261024-310937 (the Test stage's carrier): that task adds a fourth stage to the same set, so its line shape has to say what the model supplied for a stage no tool covers. Not the same gap as TF-20261009-8abbd6 (give a phase a way to record a selection that is not a tool-call artifact) -- this one is about what the fallback IS, not about how to record it.

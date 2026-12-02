@@ -480,17 +480,10 @@ has an issue number or URL.
 ## When a phase has no capability worth invoking, the fallback is the model's own a
 
 - ID: TF-20261024-b48e56
-- Status: in_progress
-- Priority: normal
-- Owner: Claude
-- Source: user request 2026-10-24
-- Added: 2026-10-24
-- Updated: 2026-12-02
+- Status: done
 - Goal: When a phase has no capability worth invoking, the fallback is the model's own ability, and the docs should say so in those words instead of only describing it as nothing having been invoked
-- Task: `TaskFlowDocs/2026-12-02-research-planning-fallback/`
-- Initial files: plan.md=365853a405d7b862da6b76d6bbf1606ae6edcc765c19fcb04c6431960be81909 prd.md=4d4272c218632c0df8cf1b3a1cc942c207339f2695e4e8ce2182132a9b7a02f3 spec.md=6d02e970120e9e7da48c20b7e56fcfa3592cd80453bc240192a350d4da748fcc
-- Next action: Complete candidate CI, then collect acceptance.
-- Notes: Reported by the user 2026-10-24 while defining TF-20261024-310937. The user's wording: 这类引入工具的策略，当没有工具可以引入的时候，就用模型自己的能力。Related to TF-20261024-310937 (the Test stage's carrier): that task adds a fourth stage to the same set, so its line shape has to say what the model supplied for a stage no tool covers. Not the same gap as TF-20261009-8abbd6 (give a phase a way to record a selection that is not a tool-call artifact) -- this one is about what the fallback IS, not about how to record it.
+- Task: `TaskFlowDocs/achieved/2026-12-02-research-planning-fallback/`
+- Next action: None — completed and archived.
 
 ## Test generation and test writing should draw in tools through the same mechanism
 
