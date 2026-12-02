@@ -1,6 +1,6 @@
 # Plan — 能力调用证据归属
 > Task version: v3
-> Status: checking
+> Status: completed
 
 ## Spec Pointers
 
@@ -15,8 +15,8 @@
 
 ## Related Todos
 
-- Primary Todo accepted: no
-- Primary: `TF-20261121-1cee4b` — 能力证据归属；in progress。
+- Primary Todo accepted: yes
+- Primary: `TF-20261121-1cee4b` — 能力证据归属；用户确认合并 PR #159。
 - Related: `TF-20261121-8a3c54` — WSL / Windows worktree 诊断；用户要求同一工作区一并处理；已验证，待用户验收。
 
 ## Related Tasks
@@ -163,6 +163,8 @@
 
 ## Verification / Review
 
+- 2026-12-02：用户在收到 PR #159 的三平台验证结果和宿主验证范围后，确认合并。
+
 - 2026-12-02 Step 7: GitHub Hooks 验证提交 257a330：Ubuntu、macOS、Windows 冒烟、评估、发布检查和 Todo 合并审计均通过。五宿主为配置与合成事件覆盖。[CI](https://github.com/hkwuks/TaskFlow/actions/runs/46825407330)
 
 - 2026-12-02 Step 7 本地验证：Windows 完整冒烟退出 0，末项 WINDOWS OPEN STDIN PASSED in 151s。五宿主配置的首个匹配调用、同名重复忽略和研究兜底集成回归均通过。
@@ -192,7 +194,7 @@
 - 协议：`capability-context stage` 显式绑定任务、版本、阶段、会话；调用开始时按 session ID 和 tool-use ID 保存快照，成功结束时写带身份证据；Test 使用 `release-test`。无法匹配时拒绝归属。
 - 已通过：跨任务/阶段与乱序、会话隔离、失败调用、中断重试、Test 释放、账本锁、宿主合成对齐、交接/恢复，以及审批和 Test 阶段的独立 smoke 片段。
 - 已通过：归属/异步快照/失败回调/幂等聚焦测试，非阻塞锁、工作区交接和宿主合成对齐测试，审批、Test 阶段、能力记录及宿主接线 smoke 片段；Shell 语法、hook JSON、技能结构与 `git diff --check`。
-- 待完成：完整 smoke 和三平台 CI 尚未运行；该 CI 仅由面向 main 的 PR 或 main 推送触发。真实 Claude Code 会话及其他宿主字段未验证；v1 已本地提交为 64d2a71；v2 改动未提交，整体未发布、未安装。
+- 早期检查记录：v1 本地提交为 64d2a71，该轮仅跑了定向验证。v3 的完整验证结果见本节 Step 7。
 - 限制：非阻塞锁竞争时可能漏记；子代理内部事件不自动归属，真实但不可观察的调用使用 declared。
 - 回归：`hooks/test-capability-attribution` 在现有代码上输出 `FAIL unbound old invocation released a new task`，证实旧的无归属证据会释放新任务。同时复现 `FAIL PRD invocation released Plan`；临时夹具已删除。
 - 设计约束：宿主事件的会话 ID 必须与阶段上下文绑定，避免同一工作区并发会话调用错归属；无会话身份时不推断。Claude Code 官方 hook 文档确认事件包含 session_id；其他宿主字段和可靠上下文建立方式尚需验证。异步调用还需要在启动时捕获阶段而不是仅在返回时读取当前阶段。
