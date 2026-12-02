@@ -106,7 +106,10 @@ printf '{"hook_event_name":"PostToolUse","cwd":"%s","session_id":"%s","tool_name
   bash "$HERE/capability-evidence"
 if grep -q mcp__fixture__lookup "$store/evidence"; then echo 'FAIL stale callback reactivated a corrected stage' >&2; exit 1; fi
 bash "$HERE/task" unaided PRD --considered 'requirements elicitation' >/dev/null
-write_plan '- [PRD] Unaided — considered: requirements elicitation.' > "$plan"
+unaided_prd='- [PRD] Unaided — considered: requirements elicitation.'
+write_plan "$unaided_prd" '- [PRD] `CodeGraph` | prd.md#Requirements | Left over from the prior classification.' > "$plan"
+refuse 'is Unaided and cannot carry a tool contribution' bash "$HERE/task" approve "$task" fixture
+write_plan "$unaided_prd" > "$plan"
 bash "$HERE/task" approve "$task" fixture | grep -F 'approve OK'
 refuse 'already approved' bash "$HERE/task" correct-stage PRD --reason 'Approved history must not be changed.'
 cmp "$store/declarations" "$fixture/original-declarations"

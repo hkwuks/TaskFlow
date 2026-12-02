@@ -2172,6 +2172,9 @@ STAGE_LINES
         fail "approve blocked: stage [$stage] does not name the capability released for this stage ($capability)"
       fi
       if [ "$kind" = "unaided" ]; then
+        [ "$(printf '%s\n' "$stage_lines" | awk 'NF { n++ } END {print n+0}')" -eq 1 ] ||
+          fail "approve blocked: stage [$stage] is Unaided and cannot also report a phase capability."
+        bash "$SCRIPT_DIR/capability-contribution" "$base" "$stage" '' || exit 1
         cap_unaided=$((cap_unaided + 1))
       else
         bash "$SCRIPT_DIR/capability-contribution" "$base" "$stage" "$capability" || exit 1

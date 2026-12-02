@@ -34,8 +34,16 @@ anchor="$(CAPABILITY="$capability" awk -v stage="$stage" "$scan"'
         description !~ /^(todo|tbd|pending|unknown|none|n\/a|待定|待补|未知)[.]?$/)
       chosen=fields[2]
   }
-  END { if (headings != 1 || count != 1 || chosen == "" || fence != "") exit 1; print chosen }
-' "$plan")" || fail 'needs one matching capability contribution and current artifact location in ## Capability Contributions.'
+  END {
+    if (ENVIRON["CAPABILITY"] == "") exit (count != 0 || fence != "")
+    if (headings != 1 || count != 1 || chosen == "" || fence != "") exit 1
+    print chosen
+  }
+' "$plan")" || {
+  [ -n "$capability" ] || fail 'is Unaided and cannot carry a tool contribution.'
+  fail 'needs one matching capability contribution and current artifact location in ## Capability Contributions.'
+}
+[ -n "$capability" ] || exit 0
 file="${anchor%%#*}"; heading="${anchor#*#}"
 case "$stage:$file" in
   PRD:prd.md|Spec:spec.md|Plan:plan.md|Test:plan.md|Test:spec.md) ;;

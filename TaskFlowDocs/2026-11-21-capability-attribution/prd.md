@@ -1,6 +1,6 @@
 # 能力调用证据的任务和阶段归属
 > Task version: v3
-> Status: in_progress
+> Status: checking
 
 ## Goal
 

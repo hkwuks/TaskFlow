@@ -311,7 +311,7 @@ above is the one this repository documents.
   Plan — the state line still comes from `summarize-state` — and a Plan that marks
   nothing produces the same three lines it always did.
   `skills/taskflow/references/artifacts.md` states who marks an entry and what earns it.
-- `capability-context`, `capability-evidence`, and `capability-gate` bind observed calls to the selected task, version, stage and session. PreToolUse snapshots the identity and PostToolUse records a successful call; the gate consumes only matching evidence. See `skills/taskflow/references/runtime.md` for the commands and host limitations.
+- `capability-context`, `capability-evidence`, and `capability-gate` bind the selected capability to the task, version, stage and session. PreToolUse snapshots the selection and PostToolUse records its matching successful call. Approval also checks the capability's contribution and current artifact. `task correct-stage` retires an incorrect draft choice and retains its ledger history. See `skills/taskflow/references/runtime.md` for commands and host limitations.
 - The gate needs a supported input shape from a host, not merely a
   deny-capable event: the written file's path under `tool_input.file_path` with a
   tool name the scripts already match, or patch text under

@@ -1,6 +1,6 @@
 # Plan — 能力调用证据归属
 > Task version: v3
-> Status: in_progress
+> Status: checking
 
 ## Spec Pointers
 
@@ -122,12 +122,12 @@
 - Dependencies: v3 获得批准。
 - Files: 阶段上下文、事件记录、释放和相应文档。
 - Implementation checklist:
-  - [ ] 在实际选择时携带调用身份并验证跨会话及乱序。
-  - [ ] 保留现有无工具方式和各宿主可观察的调用方式。
+- [x] 在实际选择时携带调用身份并验证跨会话及乱序。
+- [x] 保留现有无工具方式和各宿主可观察的调用方式。
 - Acceptance: 同阶段多次资料调用不会占用选定调用的阶段位置，正向匹配保留。
 - Verification: 合成不同身份、同阶段、失败事件和交错配对，再回归 v2。
 - Rollback: 回退 v3 的选择扩展，保留已合入的 v2。
-- Status: pending
+- Status: done
 
 ### Step 6 — 核对实际贡献并可更正登记
 
@@ -135,13 +135,13 @@
 - Dependencies: Step 5 和现有批准入口。
 - Files: `task approve`、阶段更正流程、工件和运行时参考。
 - Implementation checklist:
-  - [ ] 对观察及声明校验当前版本的有效记录、贡献和产物定位。
-  - [ ] 在原有锁范围内更正待批准阶段，保留旧记录和原因。
-  - [ ] 验证普通辅助操作加 Unaided 可用，且不影响原有批准。
+- [x] 对观察及声明校验当前版本的有效记录、贡献和产物定位。
+- [x] 在原有锁范围内更正待批准阶段，保留旧记录和原因。
+- [x] 验证普通辅助操作加 Unaided 可用，且不影响原有批准。
 - Acceptance: 实际批准拒绝代码检索的裸 PRD 声明及错误或不存在的产物。可更正并按真实路径批准。
 - Verification: 对比原始复现及成功批准输出。读回被拒、已更正、旧版本、其他阶段及并发状态。
 - Rollback: 回退 v3 审批约束及新更正入口，保留历史。
-- Status: pending
+- Status: done
 
 ### Step 7 — 回归五宿主与研究兜底
 
@@ -149,19 +149,33 @@
 - Dependencies: Step 6。
 - Files: 定向用例、共用测试、候选 Skill 和宿主验证记录。
 - Implementation checklist:
-  - [ ] 以因子挖掘误标的合成案例验证拒绝、改正及成功路径，原文档只作为调查证据。
-  - [ ] 跑资料辅助加 Unaided 与实际阶段贡献两种研究计划。
-  - [ ] 按声明逐一验收五宿主，区分入口、合成事件和真实会话。
+- [x] 以因子挖掘误标的合成案例验证拒绝、改正及成功路径，原文档只作为调查证据。
+- [x] 跑资料辅助加 Unaided 与实际阶段贡献两种研究计划。
+- [x] 按声明逐一验收五宿主，区分入口、合成事件和真实会话。
 - Acceptance: 工具只有实际贡献并定位产物才计阶段，兜底仍能通过审批。
 - Verification: 定向与平台冒烟，按宿主逐项记录结果及限制。
 - Rollback: 回退 v3 新增行为和相应夹具。
-- Status: pending
+- Status: in_progress
 
 ## Checkpoints
 
 - 仅在用户批准当前 Plan 后实施。
 
 ## Verification / Review
+
+- 2026-12-02 Step 6: 真实批准拒绝裸声明、错锚点和在 Unaided 里遗留工具贡献。更正保留原始记录，拒绝共享占用及改动已批准版本。
+
+- 2026-12-02 Step 5: 同一阶段的辅助检索未进入能力账本，预选调用在五个宿主合成输入中做了正向核对。
+
+- `test-capability-context`、`test-host-parity`、`test-capability-contribution` 和 `test-ledger-lock` 定向通过。覆盖同阶段辅助检索、原误标声明、后台回执过期、错误产物锚点、Unaided 残留工具标记、并发占用和纠正后批准。
+- 五宿主的合成事件均验证只记录预选能力。详见 `reference/stage-host-wiring.md`。
+- 将 v3 的 `task` 与研究兜底的批准入口合并到临时夹具，`test-research-planning` 的 Unaided、显式工具贡献及引用证据的决策三条路径均得到 `approve OK`，缺失方法和证据仍拒绝。
+
+- host-coverage/claude-code: verified | reference/stage-host-wiring.md
+- host-coverage/codex: verified | reference/stage-host-wiring.md
+- host-coverage/codebuddy: verified | reference/stage-host-wiring.md
+- host-coverage/dsh: verified | reference/stage-host-wiring.md
+- host-coverage/trae: verified | reference/stage-host-wiring.md
 
 - 2026-11-21 Step 4: 回归先失败后通过；真实 WSL 输出错配提示，Windows Git Bash 正常列出候选并保留 idle unknown；普通不可访问路径和非 WSL 环境不误报。
 - 2026-11-21 Step 1: 回归已复现；阶段、会话和调用快照协议已确定

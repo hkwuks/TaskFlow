@@ -130,7 +130,7 @@ has an issue number or URL.
 - Updated: 2026-12-02
 - Goal: Prevent capability evidence crossing task and stage boundaries while preserving legacy ledgers and unaided declarations
 - Task: `TaskFlowDocs/2026-11-21-capability-attribution/`
-- Next action: Complete PRD / Spec / Plan and request approval.
+- Next action: Finish candidate platform CI and submit evidence for acceptance.
 
 ## 修复新任务未发现并优先复用符合条件的已归档工作树
 
