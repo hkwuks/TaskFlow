@@ -213,6 +213,8 @@ List a capability only after an actual invocation attempt. Discovery or selectio
 
 `task approve` requires `[PRD]`, `[Plan]`, and `[Test]`, plus `[Spec]` when present. It reconciles each line against that stage’s release or explicit declaration. An unaided line must carry the declared concept class. A mismatched or missing record blocks approval; a store whose releases outrun its evidence is also refused. Fold reviewed capability output into the appropriate task artifact.
 
+As part of `## Plan Review`, check what a reported capability contributed to its phase. `[PRD]` describes help framing a requirement or acceptance criterion. `[Spec]` describes help making a design decision. `[Plan]` describes help decomposing or sequencing work. `[Test]` describes help with a testing strategy or test design. A repository lookup, workspace setup, or routine test execution belongs with evidence, setup, or verification when that is its contribution. The release ledger verifies the recorded identity and stage. The Agent reviews the actual use and resulting decision before requesting approval.
+
 `## Reference Pointers` lists what this task's work is read against. A plain bullet there is material already consulted; the line below is a declaration that it must come back while the task runs:
 
 ```markdown

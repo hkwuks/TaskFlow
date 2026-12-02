@@ -455,7 +455,7 @@ if [ -f "$released" ]; then
     old_note=" Note: $old_rows row(s) in $(printf '%s' "$released" | tr '\134' '/') predate the task name on a release and belong to no task, so they no longer count as anybody's release; they still hold their sequences, so nothing was double-spent. The historical rows are preserved."
   fi
 fi
-deny "TaskFlow pre-write gate blocked stage [$stage]: $detail. TaskFlow is entered before the work. Before the invocation, select this task and stage with bash <installed-taskflow>/hooks/capability-context stage <worktree> <task-id> <stage> <session-id>, then invoke a capability. If the host cannot supply a session and call identity, record an actual invocation using bash hooks/task declared. If no capability fits this phase, declare it:  bash hooks/task unaided $stage --considered '$class'.$classes_note$old_note"
+deny "TaskFlow pre-write gate blocked stage [$stage]: $detail. TaskFlow is entered before the work. Select a capability that contributes to this phase. Before the invocation, select this task and stage with bash <installed-taskflow>/hooks/capability-context stage <worktree> <task-id> <stage> <session-id>. If the host cannot supply a session and call identity, declare the invocation with bash hooks/task declared and describe its contribution in the Plan. Keep supporting lookups and execution results with the evidence. If no capability fits this phase, declare it:  bash hooks/task unaided $stage --considered '$class'.$classes_note$old_note"
 }
 
 # Judge every target the event named. `deny` exits inside `judge_path`, so a

@@ -114,7 +114,7 @@ write_case() {
   local path="$1"
   write_plan_header
   if [ "$path" = declared ]; then
-    printf '%s\n' '- [Plan] Declared `fixture:idea-refine` — simulated option review split team choice from dispatch.'
+    printf '%s\n' '- [Plan] Declared `fixture:option-review` — simulated option review split team choice from dispatch.'
   else
     printf '%s\n' '- [Plan] Unaided — considered: experiment breakdown and divergent exploration.'
   fi
@@ -173,7 +173,7 @@ grep -Fq -- '- Approved version: v1' "$plan"
 
 setup_task declared small
 write_profile experiment > "$dir/prd.md"
-bash "$HERE/task" declared Plan --capability fixture:idea-refine >/dev/null
+bash "$HERE/task" declared Plan --capability fixture:option-review >/dev/null
 write_case declared > "$fixture/with-tool"
 sed 's/^- Method: .*/- Method: TBD/' "$fixture/with-tool" > "$plan"
 expect_refusal 'Fill in Method' approve
