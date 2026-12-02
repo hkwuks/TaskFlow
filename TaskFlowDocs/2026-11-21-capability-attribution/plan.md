@@ -88,7 +88,7 @@
 - Acceptance: spec 的归属和保留约束均满足。
 - Verification: 运行聚焦测试及适用 CI 检查。
 - Rollback: 撤销本次代码与文档变更，保留用户账本。
-- Status: in_progress
+- Status: done
 
 ### Step 3 — 文档和审核
 
@@ -97,11 +97,11 @@
 - Files: Skill、runtime、README、测试和本任务计划。
 - Implementation checklist:
   - [x] 更新文档并审核真实宿主与合成证据的区别。
-  - [ ] 审查变更、运行适用检查并记录结果及风险。
+  - [x] 审查变更、运行适用检查并记录结果及风险。
 - Acceptance: 文档与实现一致，结果可复核。
 - Verification: 记录测试和未覆盖宿主。
 - Rollback: 随产品变更一起撤销。
-- Status: pending
+- Status: done
 
 ### Step 4 — 诊断 WSL 与 Windows worktree 路径错配
 
@@ -163,6 +163,12 @@
 
 ## Verification / Review
 
+- 2026-12-02 Step 7: Windows 完整冒烟退出 0，末项 WINDOWS OPEN STDIN PASSED in 151s。五宿主配置的首个匹配调用、同名重复忽略和研究兜底集成回归均通过。Ubuntu 和 macOS 待 CI。
+
+- 2026-12-02 Step 3: 中英文 README、Skill 和运行时说明已对齐。五宿主事件入口和真实会话的覆盖限制记录在 reference/stage-host-wiring.md。
+
+- 2026-12-02 Step 2: v2 已合入 PR #150。用本版能力上下文、账本竞态及工作树交接夹具复核继承的身份约束。
+
 - 2026-12-02 Step 6: 真实批准拒绝裸声明、错锚点和在 Unaided 里遗留工具贡献。更正保留原始记录，拒绝共享占用及改动已批准版本。
 
 - 2026-12-02 Step 5: 同一阶段的辅助检索未进入能力账本，预选调用在五个宿主合成输入中做了正向核对。
@@ -170,6 +176,7 @@
 - `test-capability-context`、`test-host-parity`、`test-capability-contribution` 和 `test-ledger-lock` 定向通过。覆盖同阶段辅助检索、原误标声明、后台回执过期、错误产物锚点、Unaided 残留工具标记、并发占用和纠正后批准。
 - 五宿主的合成事件均验证只记录预选能力。详见 `reference/stage-host-wiring.md`。
 - 将 v3 的 `task` 与研究兜底的批准入口合并到临时夹具，`test-research-planning` 的 Unaided、显式工具贡献及引用证据的决策三条路径均得到 `approve OK`，缺失方法和证据仍拒绝。
+- 复核五宿主的单次选择，未重新选择的同名调用未记作阶段贡献。Windows 生命周期及门禁定向通过，引用旧 Task version 的产物会被批准检查拒绝。旧审批、测试阶段与缺陷计划的烟测段通过。
 
 - host-coverage/claude-code: verified | reference/stage-host-wiring.md
 - host-coverage/codex: verified | reference/stage-host-wiring.md
@@ -196,6 +203,8 @@
 - v3：PR #150 中的 v2 实现和 WSL 诊断见 `old/v2`。用户确认按实际贡献和产物定位校验，并可审计更正草稿的登记。
 
 ## Follow-ups
+
+- v3 等待 Ubuntu 和 macOS CI。各宿主真实会话的端到端证据独立于合成验证。
 
 - 真实 Claude Code 宿主首写事件需要在目标机器验证。
 
