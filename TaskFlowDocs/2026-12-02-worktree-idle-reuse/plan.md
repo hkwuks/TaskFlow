@@ -1,6 +1,6 @@
 # Plan — 已归档工作树的空闲识别与复用
 > Task version: v1
-> Status: in_progress
+> Status: checking
 
 ## Spec Pointers
 
@@ -94,7 +94,7 @@
 - Dependencies: Step 1、2 完成。
 - Files: `reference/host-checks.md`、本 Plan。发布按仓库 `RELEASE.md` 在修复合入后执行。
 - Implementation checklist:
-  - [ ] 执行定向、Windows 和仓库三平台验证，检查格式。
+  - [x] 执行定向、Windows 和仓库三平台验证，检查格式。
   - [x] 分别记录五个宿主的入口结果、测试方式和可观测限制。
   - [ ] PR 验收后按 TaskFlow 归档及合并，合入后再准备发布提交。
 - Acceptance: A4。修复已合入且达到发布校验前置条件。
@@ -109,6 +109,8 @@
 - 会话对照：TaskFlow 写入口在暂停后重新登记原会话，其他会话留下时继续显示占用。
 
 ## Verification / Review
+
+- 2026-12-02 Step 3: 候选 fb4eb2f 的 Ubuntu、macOS、Windows 冒烟全部通过。仓库检查和五宿主入口验证已完成，等待用户验收。[Hooks CI](https://github.com/hkwuks/TaskFlow/actions/runs/46863921067)
 
 - 2026-12-02 Step 3: 五 Agent 配置入口夹具通过，提交候选进行三平台 Hooks 验证。
 
@@ -126,6 +128,8 @@
 - host-coverage/codebuddy: verified | reference/host-checks.md
 - host-coverage/dsh: verified | reference/host-checks.md
 - host-coverage/trae: verified | reference/host-checks.md
+
+- 2026-12-02：再次只读核对 Digdig 原工作树，Git reflog 记录了从任务分支切换到同一提交的 detached HEAD。候选返回 `stale` 和 `reason=worktree-identity-changed`，与身份变更一致。
 
 ## Change Log
 

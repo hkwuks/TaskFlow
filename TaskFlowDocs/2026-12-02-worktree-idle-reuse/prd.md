@@ -1,6 +1,6 @@
 # 已归档工作树的空闲识别与复用
 > Task version: v1
-> Status: in_progress
+> Status: checking
 
 ## Goal
 
