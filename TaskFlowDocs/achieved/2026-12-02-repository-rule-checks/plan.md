@@ -1,6 +1,6 @@
 # Plan — 修复仓库规则提醒和验收漏检
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Spec Pointers
 
@@ -131,6 +131,8 @@
 - 首轮 GitHub Hooks 中 Ubuntu 和 macOS 的新增规则回归均通过。旧回滚夹具漏复制 repository-rule-checks，未能进入预期的归档失败路径。补齐夹具依赖后，用独立 Bash 运行确认归档错误及状态回滚断言通过。
 
 - 第二轮 Ubuntu 和 macOS 通过回滚用例，发现 hooks/README.md 和 runtime.md 的清单尚未收录两个新脚本。两处清单已补齐。
+
+- 2026-12-02：用户确认合并 PR #158，按 TaskFlow 验收并归档。main 合入 #157 后（f671110），合并冲突仅在 Windows 夹具列表，已保留定时研究和仓库规则两组回归。Todo 保留了新 main 的原有条目及位置。本分支规则实现沿用已通过三平台测试的代码，合并提交将重新触发 CI。
 
 ## Change Log
 

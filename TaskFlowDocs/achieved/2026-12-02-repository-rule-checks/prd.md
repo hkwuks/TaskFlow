@@ -1,6 +1,6 @@
 # 修复仓库规则提醒和验收漏检
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Goal
 
