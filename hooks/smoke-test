@@ -37,6 +37,7 @@ bash "$HERE/test-recurring-schedule" "$tmp/recurring-schedule"
 bash "$HERE/test-ledger-lock" "$tmp/ledger-lock-fixture"
 bash "$HERE/test-reuse-worktree" "$tmp/reuse-worktree-fixture"
 bash "$HERE/test-capability-context" "$tmp/capability-context-fixture"
+bash "$HERE/test-capability-contribution" "$tmp/capability-contribution-fixture"
 bash "$HERE/test-capability-attribution" "$tmp/capability-attribution-fixture"
 bash "$HERE/test-base-document-permit"
 bash "$HERE/test-worktree-candidates"
@@ -606,8 +607,8 @@ grep -q '"hookSpecificOutput"' "$tmp/nointerp.json" ||
 # interpreter. That means this fixture has to be a Git repository, which the two
 # commands above did not require.
 git -C "$interp_root" init -q
-PATH="$toolbin" bash "$HERE/capability-context" stage "$interp_root" 2026-09-08-nointerp PRD nointerp
-printf '{"hook_event_name":"PreToolUse","cwd":"%s","session_id":"nointerp","tool_use_id":"call-1"}\n' "$interp_root" |
+PATH="$toolbin" bash "$HERE/capability-context" stage "$interp_root" 2026-09-08-nointerp PRD nointerp nointerp:cap
+printf '{"hook_event_name":"PreToolUse","tool_name":"Skill","tool_input":{"skill":"nointerp:cap"},"cwd":"%s","session_id":"nointerp","tool_use_id":"call-1"}\n' "$interp_root" |
   PATH="$toolbin" bash "$HERE/capability-context" start
 printf '{"hook_event_name":"PostToolUse","tool_name":"Skill","cwd":"%s","session_id":"nointerp","tool_use_id":"call-1","tool_input":{"skill":"nointerp:cap"}}\n' "$interp_root" |
   PATH="$toolbin" bash "$HERE/capability-evidence" 2>"$tmp/nointerp4.err" ||
@@ -2419,6 +2420,11 @@ grep -q 'missing stage \[PRD\]' "$ap/untagged.err" \
 # point of the change: text could not previously be told from a real call.
 ap_line_prd='- [PRD] `some:requirements-skill` — purpose: frame requirements; outcome: succeeded; incorporated: PRD outline.'
 ap_line_plan='- [Plan] `other:breakdown-tool` — purpose: split steps; outcome: succeeded; incorporated: plan steps.'
+awk '{ print } /^## Requirements$/ { print ""; print "Preserve the approved output when changing the work plan." }' \
+  "$ap_task/prd.md" > "$ap_task/prd.tmp"
+mv "$ap_task/prd.tmp" "$ap_task/prd.md"
+printf '\n%s\n\n%s\n' '## Capability Contributions' \
+  '- [PRD] `some:requirements-skill` | prd.md#Requirements | Identified which existing output must remain stable.' >> "$ap_task/plan.md"
 # `Test` is required of every task, so every fixture below carries it. It is
 # declared rather than invoked on purpose: a test phase has no document for the
 # gate to spend a record on, which is why `unaided Test` may do the spending
@@ -3712,21 +3718,23 @@ mkdir -p "$ce_root/active/TaskFlowDocs/2026-09-27-demo" \
          "$ce_root/achieved/TaskFlowDocs/achieved/2026-01-01-old"
 for ce_repo in active plain achieved; do git -C "$ce_root/$ce_repo" init -q; done
 printf '> Task version: v1\n> Status: planning\n' > "$ce_root/active/TaskFlowDocs/2026-09-27-demo/plan.md"
-bash "$HERE/capability-context" stage "$ce_root/active" 2026-09-27-demo PRD smoke
 printf 'x\n' > "$ce_root/achieved/TaskFlowDocs/achieved/2026-01-01-old/plan.md"
 ce_store="$(git -C "$ce_root/active" rev-parse --absolute-git-dir)/taskflow/evidence"
 ce_count=0
-ce_fire() {  # ce_fire <repo-name> <event-json>
+ce_fire() {  # ce_fire <repo-name> <event-json> [selected capability]
+  local payload
+  if [ "$#" -eq 3 ]; then bash "$HERE/capability-context" stage "$ce_root/$1" 2026-09-27-demo PRD smoke "$3"; fi
   ce_count=$((ce_count + 1))
-  printf '{"hook_event_name":"PreToolUse","cwd":"%s","session_id":"smoke","tool_use_id":"call-%s"}' "$ce_root/$1" "$ce_count" | bash "$HERE/capability-context" start
-  printf '%s' "$2" | sed "s/^{/{\"session_id\":\"smoke\",\"tool_use_id\":\"call-$ce_count\",/" | bash "$ce" || { echo "FAIL capability-evidence exited nonzero"; exit 1; }
+  payload="$(printf '%s' "$2" | sed "s/^{/{\"session_id\":\"smoke\",\"tool_use_id\":\"call-$ce_count\",/")"
+  printf '%s' "$payload" | sed 's/"hook_event_name":"[^"]*"/"hook_event_name":"PreToolUse"/' | bash "$HERE/capability-context" start
+  printf '%s' "$payload" | bash "$ce" || { echo "FAIL capability-evidence exited nonzero"; exit 1; }
 }
 ce_lines() {  # ce_lines <evidence-file>
   [ -f "$1" ] && wc -l < "$1" | tr -d ' ' || printf '0'
 }
-ce_fire active "{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Skill\",\"cwd\":\"$ce_root/active\",\"tool_input\":{\"skill\":\"agent-skills:spec\",\"args\":\"x\"}}"
-ce_fire active "{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Agent\",\"cwd\":\"$ce_root/active\",\"tool_input\":{\"subagent_type\":\"Explore\"}}"
-ce_fire active "{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"mcp__exa__web_search_exa\",\"cwd\":\"$ce_root/active\",\"tool_input\":{}}"
+ce_fire active "{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Skill\",\"cwd\":\"$ce_root/active\",\"tool_input\":{\"skill\":\"agent-skills:spec\",\"args\":\"x\"}}" agent-skills:spec
+ce_fire active "{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Agent\",\"cwd\":\"$ce_root/active\",\"tool_input\":{\"subagent_type\":\"Explore\"}}" Explore
+ce_fire active "{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"mcp__exa__web_search_exa\",\"cwd\":\"$ce_root/active\",\"tool_input\":{}}" mcp__exa__web_search_exa
 [ "$(ce_lines "$ce_store")" -eq 3 ] || { echo "FAIL expected 3 records, got $(ce_lines "$ce_store")"; exit 1; }
 [ "$(sed -n '1p' "$ce_store")" = "invoke|agent-skills:spec|2026-09-27-demo|v1|PRD|smoke|call-1" ] || { echo "FAIL Skill record shape"; exit 1; }
 [ "$(sed -n '2p' "$ce_store")" = "invoke|Explore|2026-09-27-demo|v1|PRD|smoke|call-2" ] || { echo "FAIL Agent record shape"; exit 1; }
@@ -3864,15 +3872,15 @@ cg_patch_verdict() {  # cg_patch_verdict <label> <cwd> <patch-text> <allow|deny>
   [ "$cg_got" = "$4" ] || { echo "FAIL gate gave $cg_got for patch $1, expected $4"; printf '%s\n' "$cg_got"; exit 1; }
 }
 cg_count=0
-cg_call() {  # cg_call <stage> <tool-name> <tool-input-json>
+cg_call() {  # cg_call <stage> <tool-name> <tool-input-json> <selected capability>
   cg_count=$((cg_count + 1))
-  bash "$HERE/capability-context" stage "$cg_root/repo" 2026-09-27-gate "$1" smoke
-  printf '{"hook_event_name":"PreToolUse","cwd":"%s","session_id":"smoke","tool_use_id":"call-%s"}' "$cg_root/repo" "$cg_count" | bash "$HERE/capability-context" start
+  bash "$HERE/capability-context" stage "$cg_root/repo" 2026-09-27-gate "$1" smoke "$4"
+  printf '{"hook_event_name":"PreToolUse","tool_name":"%s","cwd":"%s","session_id":"smoke","tool_use_id":"call-%s","tool_input":%s}' "$2" "$cg_root/repo" "$cg_count" "$3" | bash "$HERE/capability-context" start
   printf '{"hook_event_name":"PostToolUse","tool_name":"%s","cwd":"%s","session_id":"smoke","tool_use_id":"call-%s","tool_input":%s}' "$2" "$cg_root/repo" "$cg_count" "$3" | bash "$HERE/capability-evidence"
 }
-cg_skill() { cg_call PRD Skill "{\"skill\":\"$1\"}"; }
-cg_agent() { cg_call Spec Agent "{\"subagent_type\":\"$1\"}"; }
-cg_mcp() { cg_call Plan mcp__m__t '{}'; }
+cg_skill() { cg_call PRD Skill "{\"skill\":\"$1\"}" "$1"; }
+cg_agent() { cg_call Spec Agent "{\"subagent_type\":\"$1\"}" "$1"; }
+cg_mcp() { cg_call Plan mcp__m__t '{}' mcp__m__t; }
 
 cg_verdict "$cg_task/prd.md" deny
 # The block message is the only place the rule reaches the agent, at the moment
@@ -4172,7 +4180,8 @@ mkdir -p "$xt_first" "$xt_second"
 xt_store="$(git -C "$xt_repo" rev-parse --absolute-git-dir)/taskflow"
 mkdir -p "$xt_store"
 xt_plan() {  # xt_plan <task-dir> <stage-lines...>
-  local xt_dir="$1"; shift
+  local xt_dir="$1" prefix=b; shift
+  [ "$xt_dir" != "$xt_first" ] || prefix=a
   {
     printf '%s\n' '# Plan' '> Task version: v1' '> Status: planning' ''
     printf '%s\n' '## Skills / Tools Used' ''
@@ -4183,7 +4192,11 @@ xt_plan() {  # xt_plan <task-dir> <stage-lines...>
     printf '\n%s\n' '## Plan Review' '' '- Verdict: sound' '- Coverage: c' '- Verifiability: v' '- Layer ownership: l' ''
     printf '%s\n' '## Approval' '' '- Status: requested' '- Approved by: pending' \
       '- Approved at: pending' '- Approved version: pending' '- Approved scope: pending' ''
-    printf '%s\n' '## Steps' '' '### Step 1 — work' '' '- Status: pending'
+    printf '%s\n' '## Steps' '' '### Step 1 — work' '' '- Goal: Run the independent fixture.' '- Status: pending'
+    printf '\n%s\n\n' '## Capability Contributions'
+    printf -- '- [PRD] `%s:prd` | prd.md#Requirements | Keep both synthetic tasks isolated.\n' "$prefix"
+    printf -- '- [Plan] `%s:plan` | plan.md#Step 1 — work | Place the identity check before the comparison.\n' "$prefix"
+    printf -- '- [Test] `%s:test` | plan.md#Step 1 — work | Test each task against a separate input.\n' "$prefix"
   } > "$xt_dir/plan.md"
 }
 xt_approve() {  # xt_approve <task-name> -> "<exit>|<stderr>"
@@ -4196,6 +4209,7 @@ printf '# Plan\n> Task version: v1\n> Status: planning\n' > "$xt_second/plan.md"
 # measures is which task's release row `approve` reads, not the PRD's content.
 for xt_prd in "$xt_first/prd.md" "$xt_second/prd.md"; do
   printf '# PRD\n> Task version: v1\n> Status: planning\n## External Facts\n- Depends on external facts: no\n- Why not: everything is settled in `hooks/task`.\n' > "$xt_prd"
+  printf '\n## Requirements\n\nRun each synthetic task only against its own records.\n' >> "$xt_prd"
 done
 printf 'invoke|a:prd|%s|v1|PRD|smoke|call-prd\ninvoke|b:prd|%s|v1|PRD|smoke|call-prd\n' "$xt_first_name" "$xt_second_name" > "$xt_store/evidence"
 cg_verdict "$xt_first/prd.md" allow
@@ -4430,6 +4444,7 @@ echo "== approve refuses a store it cannot reconcile stages against =="
 # Whether a task could be approved therefore depended on an unsupported release.
 rc_plan="$gds/repo/$rc_task/plan.md"
 printf '# PRD\n> Task version: v1\n> Status: planning\n## External Facts\n- Depends on external facts: no\n- Why not: everything is settled in `hooks/task`.\n' > "$gds/repo/$rc_task/prd.md"
+printf '\n## Requirements\n\nReject the damaged release before requesting repair.\n' >> "$gds/repo/$rc_task/prd.md"
 cat > "$rc_plan" <<'RC_PLAN'
 # Plan
 > Task version: v1
@@ -4440,6 +4455,17 @@ cat > "$rc_plan" <<'RC_PLAN'
 - [PRD] `a:one` — purpose: x; outcome: `succeeded`
 - [Plan] `a:two` — purpose: x; outcome: `succeeded`
 - [Test] `a:three` — purpose: x; outcome: `succeeded`
+
+## Steps
+
+### Step 1 — Recover
+
+- Goal: Repair the unsupported sequence and rerun approval.
+
+## Capability Contributions
+
+- [PRD] `a:one` | prd.md#Requirements | Identify the refusal requirement for a damaged release.
+- [Plan] `a:two` | plan.md#Step 1 — Recover | Separate ledger repair from the approval retry.
 
 ## Plan Review
 
@@ -4543,8 +4569,8 @@ wk_tell() {  # wk_tell <cwd> <file-path>
 }
 wb_skill() {  # wb_skill <cwd> <capability>
   case "$1" in */wt) wb_task=2026-09-27-wt ;; *) wb_task=2026-09-27-base ;; esac
-  bash "$HERE/capability-context" stage "$1" "$wb_task" PRD smoke
-  printf '{"hook_event_name":"PreToolUse","cwd":"%s","session_id":"smoke","tool_use_id":"wb-1"}' "$1" | bash "$HERE/capability-context" start
+  bash "$HERE/capability-context" stage "$1" "$wb_task" PRD smoke "$2"
+  printf '{"hook_event_name":"PreToolUse","tool_name":"Skill","tool_input":{"skill":"%s"},"cwd":"%s","session_id":"smoke","tool_use_id":"wb-1"}' "$2" "$1" | bash "$HERE/capability-context" start
   printf '{"hook_event_name":"PostToolUse","tool_name":"Skill","cwd":"%s","session_id":"smoke","tool_use_id":"wb-1","tool_input":{"skill":"%s"}}' "$1" "$2" | bash "$HERE/capability-evidence"
 }
 
@@ -5024,22 +5050,22 @@ printf 'T|v1|PRD|1|unaided|alpha\nT|v4|PRD|9|invoke|delta\nT|v1|Plan|2|unaided|b
 ri_src="$(sed -n '/^rel_inherit()/,/^}/p' "$HERE/task")"
 [ -n "$ri_src" ] || { echo "FAIL could not read rel_inherit from hooks/task"; exit 1; }
 ri_got="$(bash -c "$ri_src
-rel_inherit \"\$1\" T v3 PRD" _ "$ri_rows")"
+rel_inherit T v3 PRD" < "$ri_rows")"
 [ "$ri_got" = "T|v1|PRD|1|unaided|alpha" ] \
   || { echo "FAIL rel_inherit did not pick the highest version below this one: $ri_got"; exit 1; }
 ri_got="$(bash -c "$ri_src
-rel_inherit \"\$1\" T v2 PRD" _ "$ri_rows")"
+rel_inherit T v2 PRD" < "$ri_rows")"
 [ "$ri_got" = "T|v1|PRD|1|unaided|alpha" ] \
   || { echo "FAIL rel_inherit from v2: $ri_got"; exit 1; }
 ri_got="$(bash -c "$ri_src
-rel_inherit \"\$1\" T v1 PRD" _ "$ri_rows")"
+rel_inherit T v1 PRD" < "$ri_rows")"
 [ -z "$ri_got" ] || { echo "FAIL rel_inherit produced a row at the same version: $ri_got"; exit 1; }
 ri_got="$(bash -c "$ri_src
-rel_inherit \"\$1\" T v9 Plan" _ "$ri_rows")"
+rel_inherit T v9 Plan" < "$ri_rows")"
 [ "$ri_got" = "T|v1|Plan|2|unaided|beta" ] \
   || { echo "FAIL rel_inherit is not per stage: $ri_got"; exit 1; }
 ri_got="$(bash -c "$ri_src
-rel_inherit \"\$1\" Other v9 PRD" _ "$ri_rows")"
+rel_inherit Other v9 PRD" < "$ri_rows")"
 [ -z "$ri_got" ] || { echo "FAIL rel_inherit produced another task's row: $ri_got"; exit 1; }
 
 # A stage no version ever released is still refused, and the message says that
@@ -5075,8 +5101,8 @@ printf '# PRD\n\n> Task version: v1\n> Status: planning\n\n## External Facts\n\n
 printf '# Todo\n\n## Items\n\n## Conflict\n\n- ID: TF-20260927-bbbbbb\n- Status: promoted\n- Priority: normal\n- Owner: Claude\n- Source: smoke fixture\n- Added: 2026-09-27\n- Updated: 2026-09-27\n- Goal: conflict fixture\n- Task: `TaskFlowDocs/2026-09-27-conflict/`\n- Next action: Approve.\n' > "$uc/TaskFlowDocs/todo.md"
 uc_store="$(git -C "$uc" rev-parse --absolute-git-dir)/taskflow"
 uc_name=2026-09-27-conflict
-bash "$HERE/capability-context" stage "$uc" "$uc_name" PRD smoke
-printf '{"hook_event_name":"PreToolUse","cwd":"%s","session_id":"smoke","tool_use_id":"uc-1"}' "$uc" | bash "$HERE/capability-context" start
+bash "$HERE/capability-context" stage "$uc" "$uc_name" PRD smoke some:cap
+printf '{"hook_event_name":"PreToolUse","tool_name":"Skill","tool_input":{"skill":"some:cap"},"cwd":"%s","session_id":"smoke","tool_use_id":"uc-1"}' "$uc" | bash "$HERE/capability-context" start
 printf '{"hook_event_name":"PostToolUse","tool_name":"Skill","cwd":"%s","session_id":"smoke","tool_use_id":"uc-1","tool_input":{"skill":"some:cap"}}' "$uc" | bash "$HERE/capability-evidence"
 printf '{"hook_event_name":"PreToolUse","tool_name":"Write","cwd":"%s","session_id":"smoke","tool_input":{"file_path":"%s/TaskFlowDocs/2026-09-27-conflict/prd.md"}}' "$uc" "$uc" | bash "$HERE/capability-gate" >/dev/null
 grep -qxF "$uc_name|v1|PRD|1|invoke|some:cap" "$uc_store/released" \
@@ -7242,8 +7268,8 @@ printf '%s' "$cb_deny" | grep -q '"permissionDecision":"deny"' || {
   echo "FAIL the CodeBuddy wiring's gate did not deny an ungated stage document:"
   printf '%s\n' "$cb_deny"; exit 1
 }
-bash "$HERE/capability-context" stage "$cb_repo" 2026-01-01-demo PRD smoke
-printf '{"hook_event_name":"PreToolUse","cwd":"%s","session_id":"smoke","tool_use_id":"cb-1"}' "$cb_repo" | bash "$HERE/capability-context" start
+bash "$HERE/capability-context" stage "$cb_repo" 2026-01-01-demo PRD smoke codebuddy:smoke
+printf '{"hook_event_name":"PreToolUse","tool_name":"Skill","tool_input":{"skill":"codebuddy:smoke"},"cwd":"%s","session_id":"smoke","tool_use_id":"cb-1"}' "$cb_repo" | bash "$HERE/capability-context" start
 cb_run capability-evidence \
   "{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Skill\",\"session_id\":\"smoke\",\"tool_use_id\":\"cb-1\",\"cwd\":\"$cb_repo\",\"tool_input\":{\"skill\":\"codebuddy:smoke\"}}" >/dev/null \
   || { echo "FAIL the CodeBuddy PostToolUse command did not run"; exit 1; }
@@ -7402,8 +7428,8 @@ printf '%s' "$trae_deny" | grep -q '"permissionDecision":"deny"' || {
 
 # And a Skill call records evidence, which is what releases that deny.
 trae_ev="$(git -C "$trae_repo" rev-parse --absolute-git-dir)/taskflow/evidence"
-bash "$HERE/capability-context" stage "$trae_repo" 2026-01-01-demo PRD smoke
-printf '{"hook_event_name":"PreToolUse","cwd":"%s","session_id":"smoke","tool_use_id":"trae-1"}' "$trae_repo" | bash "$HERE/capability-context" start
+bash "$HERE/capability-context" stage "$trae_repo" 2026-01-01-demo PRD smoke trae:smoke
+printf '{"hook_event_name":"PreToolUse","tool_name":"Skill","tool_input":{"skill":"trae:smoke"},"cwd":"%s","session_id":"smoke","tool_use_id":"trae-1"}' "$trae_repo" | bash "$HERE/capability-context" start
 trae_run capability-evidence \
   "{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Skill\",\"session_id\":\"smoke\",\"tool_use_id\":\"trae-1\",\"cwd\":\"$trae_repo\",\"tool_input\":{\"skill\":\"trae:smoke\"}}" \
   "$trae_repo" >/dev/null || { echo "FAIL the Trae PostToolUse command did not run"; exit 1; }
@@ -7815,6 +7841,7 @@ mkdir -p "$tp/TaskFlowDocs/2026-01-01-tp"
 git -C "$tp" init -q
 tp_plan="$tp/TaskFlowDocs/2026-01-01-tp/plan.md"
 printf '# PRD — Test phase fixture\n> Task version: v1\n> Status: planning\n\n## External Facts\n\n- Depends on external facts: no\n- Why not: everything is settled in `hooks/task`.\n' > "$tp/TaskFlowDocs/2026-01-01-tp/prd.md"
+printf '\n## Requirements\n\nRecord a test stage independently of implementation.\n' >> "$tp/TaskFlowDocs/2026-01-01-tp/prd.md"
 tp_store="$(git -C "$tp" rev-parse --absolute-git-dir)/taskflow"
 tp_name=2026-01-01-tp
 tp_version() {  # tp_version <vN> -- rewrite the Plan's Task version
@@ -7836,7 +7863,11 @@ tp_plan_body() {  # tp_plan_body <test-stage-line>
     printf '\n%s\n' '## Plan Review' '' '- Verdict: sound' '- Coverage: c' '- Verifiability: v' '- Layer ownership: l'
     printf '\n%s\n' '## Approval' '' '- Status: requested' '- Approved by: pending' \
       '- Approved at: pending' '- Approved version: pending' '- Approved scope: pending' ''
-    printf '%s\n' '## Steps' '' '### Step 1 — work' '' '- Status: pending'
+    printf '%s\n' '## Steps' '' '### Step 1 — work' '' '- Goal: Check the stage identity.' '- Status: pending'
+    printf '\n%s\n\n%s\n' '## Capability Contributions' '- [PRD] `a:prd` | prd.md#Requirements | Require a test stage in every plan.'
+    if [[ "$1" == *'`some:test-engineer`'* ]]; then
+      printf '%s\n' '- [Test] `some:test-engineer` | plan.md#Step 1 — work | Compare a recorded test against a missing one.'
+    fi
   } > "$tp_plan"
 }
 tp_unaided() {  # tp_unaided <class> -> "<exit>|<output>"
@@ -8546,6 +8577,7 @@ rm -rf "$kd_gd/taskflow"; mkdir -p "$kd_gd/taskflow"
 printf 'invoke|some:debugger|2026-01-01-kd-defect|v1|PRD|smoke|kd-1\nunaided|work breakdown\nunaided|testing strategy\n' > "$kd_gd/taskflow/evidence"
 printf '2026-01-01-kd-defect|v1|PRD|1|invoke|some:debugger\n2026-01-01-kd-defect|v1|Plan|2|unaided|work breakdown\n2026-01-01-kd-defect|v1|Test|3|unaided|testing strategy\n' > "$kd_gd/taskflow/released"
 kd_set_plan "$kd_task" '- [PRD] `some:debugger` — purpose: probe; outcome: probe; incorporated: probe'
+printf '\n%s\n\n%s\n' '## Capability Contributions' '- [PRD] `some:debugger` | prd.md#Requirements | Isolate the condition that triggers the defect.' >> "$kd_task/plan.md"
 out="$(bash "$HERE/task" approve 2026-01-01-kd-defect --root "$kdw" 2>&1)" && rc=0 || rc=$?
 [ "$rc" -eq 0 ] || { echo "FAIL a defect task naming an invoked investigation capability was refused: $out"; exit 1; }
 echo ok
@@ -8558,6 +8590,7 @@ if bash "$HERE/task" approve 2026-01-01-kd-defect --root "$kdw" >/dev/null 2>&1;
   echo 'FAIL a declaration was accepted as observed' >&2; exit 1
 fi
 kd_set_plan "$kd_task" '- [PRD] Declared `some:debugger` — purpose: probe; outcome: probe; incorporated: probe'
+printf '\n%s\n\n%s\n' '## Capability Contributions' '- [PRD] `some:debugger` | prd.md#Requirements | Isolate the condition that triggers the defect.' >> "$kd_task/plan.md"
 out="$(bash "$HERE/task" approve 2026-01-01-kd-defect --root "$kdw" 2>&1)" || { echo "FAIL declared approval: $out" >&2; exit 1; }
 case "$out" in *'1 declared (not host-observed)'*) ;; *) echo "FAIL declaration source omitted: $out" >&2; exit 1 ;; esac
 printf '2026-01-01-kd-defect|v1|PRD|another:debugger\n' >> "$kd_gd/taskflow/declarations"
@@ -8568,6 +8601,7 @@ fi
 printf 'invoke|some:DeclaredDebugger|2026-01-01-kd-defect|v1|PRD|smoke|kd-2\nunaided|work breakdown\nunaided|testing strategy\n' > "$kd_gd/taskflow/evidence"
 printf '2026-01-01-kd-defect|v1|PRD|1|invoke|some:DeclaredDebugger\n2026-01-01-kd-defect|v1|Plan|2|unaided|work breakdown\n2026-01-01-kd-defect|v1|Test|3|unaided|testing strategy\n' > "$kd_gd/taskflow/released"
 kd_set_plan "$kd_task" '- [PRD] `some:DeclaredDebugger` — purpose: probe; outcome: probe; incorporated: probe'
+printf '\n%s\n\n%s\n' '## Capability Contributions' '- [PRD] `some:DeclaredDebugger` | prd.md#Requirements | Isolate the condition that triggers the defect.' >> "$kd_task/plan.md"
 bash "$HERE/task" approve 2026-01-01-kd-defect --root "$kdw" >/dev/null 2>&1 || { echo 'FAIL an observed capability containing Declared was misclassified' >&2; exit 1; }
 
 bash "$HERE/test-host-parity" "$tmp/host-parity"
