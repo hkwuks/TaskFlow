@@ -192,11 +192,24 @@ cmp "$snapshot/capability-revisions" "$gitdir/taskflow/capability-revisions"
 [ "$(cat "$gitdir/taskflow/version-baselines/$task/v1")" = "$base" ] || { echo 'FAIL original baseline lost'; exit 1; }
 next_snapshot="$(find "$gitdir/taskflow/handoff-history/$next_task" -mindepth 1 -maxdepth 1 -type d | head -1)"
 [ "$(cat "$next_snapshot/evidence")" = 'next evidence' ] || { echo 'FAIL next ledger not preserved'; exit 1; }
-# The ordinary start entry must choose this eligible released archive itself.
+# A Git-only move must retain the release and remain eligible for ordinary start.
 owner release
+receipt_before="$(git -C "$wt" hash-object --no-filters "$gitdir/taskflow/ownership")"
+previous="$wt"
+mkdir -p "$repo/.worktree"
+wt="$repo/.worktree/relocated tree"
+git -C "$repo" worktree move "$previous" "$wt"
+mkdir "$previous"
+[[ "$(owner status)" = 'stale '* ]] || { echo 'FAIL old worktree location still exists'; exit 1; }
+rmdir "$previous"
+[[ "$(owner status)" = 'released '* ]] || { echo 'FAIL same-worktree move lost trusted release'; exit 1; }
+[ "$(git -C "$wt" hash-object --no-filters "$gitdir/taskflow/ownership")" = "$receipt_before" ]
 (cd "$repo" && bash "$HERE/task-workspace" start feature/automatic main) > "$fixture/auto"
 grep -q 'Handoff start:' "$fixture/auto"
-grep -Fq "Task workspace: $(git -C "$repo" rev-parse --show-toplevel)/.worktrees/automatic" "$fixture/auto"
-[ ! -e "$wt" ] && [ -d "$repo/.worktrees/automatic" ]
-[ "$(git -C "$repo/.worktrees/automatic" rev-parse --absolute-git-dir)" = "$gitdir" ]
+automatic="$repo/.worktree/automatic"
+grep -Fq "Task workspace: $(git -C "$repo" rev-parse --show-toplevel)/.worktree/automatic" "$fixture/auto"
+[ ! -e "$wt" ] && [ -d "$automatic" ]
+[ "$(git -C "$automatic" rev-parse --absolute-git-dir)" = "$gitdir" ]
+wt="$automatic"
+[[ "$(owner status)" = 'occupied '*session=fixture-owner ]]
 echo 'PASS archived worktree reuse preserves Git and evidence'

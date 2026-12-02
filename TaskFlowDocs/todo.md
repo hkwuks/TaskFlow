@@ -35,6 +35,14 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 修复已归档工作树的空闲识别和复用，保留多会话占用与安
+
+- ID: TF-20261202-a2ffc4
+- Status: done
+- Goal: 修复已归档工作树的空闲识别和复用，保留多会话占用与安全交接
+- Task: `TaskFlowDocs/achieved/2026-12-02-worktree-idle-reuse/`
+- Next action: None — completed and archived.
+
 ## 用单一公开标签 vX.Y.Z 安装同版 TaskFlow
 
 - ID: TF-20261201-0314e6

@@ -43,10 +43,10 @@ git -C "$wt" -c user.name=test -c user.email=test@example.invalid commit --allow
 TASKFLOW_SESSION_ID=carol owner release
 [[ "$(status)" = 'released '* ]]
 git -C "$wt" commit --allow-empty -qm changed-after-release
-[[ "$(status)" = 'stale '* ]]
+[[ "$(status)" = 'stale '*reason=head-changed ]]
 owner claim
 owner release
-[[ "$(status)" = 'unknown '* ]]
+[[ "$(status)" = 'unknown '*reason=untrusted-release ]]
 # Race actual membership updates. Busy writers retry; no acknowledged claim is lost.
 retry() { local i; for i in 1 2 3 4 5 6 7 8; do "$@" && return; sleep 0.1; done; return 1; }
 TASKFLOW_SESSION_ID=left retry owner claim & left=$!
@@ -91,6 +91,8 @@ git -C "$local_wt" commit -qm plan
 bash "$HERE/worktree-owner" release --root "$local_wt"
 deny bash "$HERE/reuse-worktree" start 2026-01-01-unrelated feature/next integration auto --root "$local_wt"
 grep -q 'branch-specific work' "$tmp/denial"
+git -C "$repo" worktree add -qb unknown "$repo/.worktrees/unknown" integration
+[[ "$(bash "$HERE/worktree-owner" status --root "$repo/.worktrees/unknown")" = 'unknown observed=absent reason=missing-record' ]]
 # Local and remote intake must both stop before plan files or Issue operations.
 detached="$repo/.worktrees/detached"
 git -C "$repo" worktree add -q --detach "$detached" integration

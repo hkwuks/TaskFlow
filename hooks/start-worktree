@@ -37,11 +37,14 @@ while IFS= read -r line; do
   if [ ! -d "$candidate" ] || [ -L "$candidate_dir" ] || [ -L "$candidate" ]; then
     printf 'Skipping %s: missing or indirect worktree path.\n' "$candidate" >&2; continue
   fi
-  ownership="$(bash "$HERE/worktree-owner" status --root "$candidate" 2>/dev/null)" || ownership=unknown
-  case "$ownership" in
-    'released '*) ;;
-    *) printf 'Skipping %s: ownership %s.\n' "$candidate" "${ownership%% *}" >&2; continue ;;
-  esac
+  ownership="$(bash "$HERE/worktree-owner" status --root "$candidate" 2>/dev/null)" || ownership=invalid
+  read -r ownership_state _ ownership_detail _ <<< "$ownership"
+  if [ "$ownership_state" != released ]; then
+    reason=''
+    if [[ "$ownership_detail" = reason=* ]]; then reason=" (${ownership_detail#reason=})"; fi
+    printf 'Skipping %s: ownership %s%s.\n' "$candidate" "$ownership_state" "$reason" >&2
+    continue
+  fi
   old_task="$(git -C "$candidate" log -1 --format= --name-only -- TaskFlowDocs/achieved |
     awk -F/ '$1 == "TaskFlowDocs" && $2 == "achieved" && NF > 3 && !seen { print $3; seen=1 }')"
   [ -n "$old_task" ] || { printf 'Skipping %s: no committed task archive.\n' "$candidate" >&2; continue; }
