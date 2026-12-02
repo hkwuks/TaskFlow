@@ -119,3 +119,11 @@
 
 - 2026-12-01 — 工作修订，审批后索引缺失仍可通过完成检查。将已标记任务的同一证据校验接到共享完成入口，并加入原状态保留的回归。
 - 2026-12-01 v1 — 用户确认三项需求边界，编写研究证据落地方案。
+
+
+## Pull request
+
+- Summary: 让已标记的研究任务用一份索引支持 PRD、Spec 和 Plan，批准和完成时校验。
+- TaskFlow traceability: TF-20261201-d3ab22，当前任务代码、文档和回归，目标 hkwuks/TaskFlow 的 main。
+- Verification: 记录定向回归、差异检查、宿主覆盖及 GitHub CI。
+- Review boundaries: 单独交付当前已批准范围，明确实际宿主覆盖边界。
