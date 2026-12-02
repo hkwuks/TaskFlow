@@ -1,6 +1,6 @@
 # Plan — 升版时逐项核对有效设计
 > Task version: v2
-> Status: in_progress
+> Status: checking
 
 ## Spec Pointers
 
@@ -87,16 +87,18 @@
 - Dependencies: Step 2 的通过和拒绝入口。
 - Files: 合成 GoGo 夹具、各宿主共享说明和验证证据。
 - Implementation checklist:
-  - [ ] 在用例中把组队提升为阶段一，同时保留独立首派、权限和失败修订，保留旧实验回执。
-  - [ ] 逐宿主确认能调用同一个版本及批准检查入口，分开记录真实宿主和合成验证。
+  - [x] 在用例中把组队提升为阶段一，同时保留独立首派、权限和失败修订，保留旧实验回执。
+  - [x] 逐宿主确认能调用同一个版本及批准检查入口，分开记录真实宿主和合成验证。
 - Acceptance: 优先级可以改变，未交代的旧项会被发现。五宿主结果均有证据或限制说明。
 - Verification: 定向回归、三系统冒烟和跨宿主记录。
 - Rollback: 回退夹具和新规则说明，保留任务历史。
-- Status: pending
+- Status: in_progress
 
 ## Checkpoints
 
 ## Verification / Review
+
+- 2026-12-02 Step 3: GoGo 合成案例及五宿主启动器复核通过。运行 hooks/smoke-test-windows.ps1，完整套件退出 0，末项记录 WINDOWS OPEN STDIN PASSED in 122s。Ubuntu 和 macOS 待 CI。
 
 - 2026-12-02 Step 2: 真实批准拒绝未对照、缺项、错误目标和无理由废止。逐项映射后获批，换方向的结构也通过检查。
 
@@ -117,7 +119,9 @@
 
 ## Follow-ups
 
+- 候选改动待 Ubuntu 和 macOS CI。五宿主的实际会话覆盖限制见 reference/host-checks.md。
+
 ## Version History
 
-- v2 — planning.
+- v2 — implemented, verification in progress.
 - v1 — archived under old/v1.
