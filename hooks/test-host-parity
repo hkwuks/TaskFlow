@@ -18,7 +18,7 @@ for ledger in evidence released declarations; do
     case "$verdict" in *'"permissionDecision":"deny"'*) ;; *) echo "FAIL write allowed: $ledger$suffix" >&2; exit 1 ;; esac
   done
 done
-for ledger in capability-contexts capability-pending; do
+for ledger in capability-contexts capability-pending capability-revisions; do
   write="{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"write\",\"cwd\":\"$repo\",\"tool_input\":{\"file_path\":\"$store/$ledger\"}}"
   verdict="$(printf '%s' "$write" | bash "$HERE/capability-gate")"
   case "$verdict" in *'"permissionDecision":"deny"'*) ;; *) echo "FAIL context ledger edit allowed: $ledger" >&2; exit 1 ;; esac
@@ -29,7 +29,7 @@ grep -qx '2026-11-10-parity-test|v1|PRD|example:skill' "$store/declarations"
 if bash "$HERE/task" declared PRD --capability 'example:other' --root "$repo" >/dev/null 2>&1; then
   echo 'FAIL duplicate declaration accepted' >&2; exit 1
 fi
-bash "$HERE/capability-context" stage "$repo" 2026-11-10-parity-test Plan smoke
+bash "$HERE/capability-context" stage "$repo" 2026-11-10-parity-test Plan smoke dsh:skill
 printf '{"hook_event_name":"PreToolUse","cwd":"%s","session_id":"smoke","tool_use_id":"dsh-1"}' "$repo" | bash "$HERE/capability-context" start
 printf '{"hook_event_name":"PostToolUse","tool_name":"skill","cwd":"%s","session_id":"smoke","tool_use_id":"dsh-1","tool_input":{"name":"dsh:skill"}}' "$repo" | bash "$HERE/capability-evidence"
 grep -qx 'invoke|dsh:skill|2026-11-10-parity-test|v1|Plan|smoke|dsh-1' "$store/evidence"
@@ -43,7 +43,7 @@ grep -qx '2026-11-10-parity-test|v1|Plan|1|invoke|dsh:skill' "$store/released"
 patch="{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"apply_patch\",\"session_id\":\"smoke\",\"cwd\":\"$repo\",\"tool_input\":{\"input\":\"*** Update File: $repo/TaskFlowDocs/2026-11-10-parity-test/spec.md\\n@@\\n-old\\n+new\\n*** End Patch\"}}"
 verdict="$(printf '%s' "$patch" | bash "$HERE/capability-gate")"
 case "$verdict" in *'"permissionDecision":"deny"'*) ;; *) echo "FAIL dsh patch bypassed stage gate: $verdict" >&2; exit 1 ;; esac
-bash "$HERE/capability-context" stage "$repo" 2026-11-10-parity-test Spec smoke
+bash "$HERE/capability-context" stage "$repo" 2026-11-10-parity-test Spec smoke mcp__example__search
 printf '{"hook_event_name":"PreToolUse","cwd":"%s","session_id":"smoke","tool_use_id":"dsh-2"}' "$repo" | bash "$HERE/capability-context" start
 printf '{"hook_event_name":"PostToolUse","tool_name":"mcp__example__search","cwd":"%s","session_id":"smoke","tool_use_id":"dsh-2","tool_input":{}}' "$repo" | bash "$HERE/capability-evidence"
 grep -qx 'invoke|mcp__example__search|2026-11-10-parity-test|v1|Spec|smoke|dsh-2' "$store/evidence"

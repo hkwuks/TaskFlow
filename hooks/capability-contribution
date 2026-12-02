@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# An approval needs an actual contribution and a section in the current artifact.
+set -euo pipefail
+export LC_ALL=C
+[ "$#" -eq 3 ] || exit 2
+dir="$1"; stage="$2"; capability="$3"; plan="$1/plan.md"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+fail() { printf 'approve blocked: stage [%s] %s\n' "$stage" "$*" >&2; exit 1; }
+scan='
+  {
+    sub(/\r$/, ""); sub(/[ \t]+$/, "")
+    text=$0; sub(/^ ? ? ?/, "", text)
+    marker=substr(text, 1, 1); width=0
+    if (marker == sprintf("%c", 96) || marker == "~")
+      while (substr(text, width+1, 1) == marker) width++
+    if (fence != "") {
+      if (marker == fence && width >= opened && substr(text,width+1) ~ /^[[:space:]]*$/) fence=""
+      next
+    }
+    if (width >= 3 && (marker == "~" || index(substr(text,width+1),marker) == 0)) {
+      fence=marker; opened=width; next
+    }
+  }
+'
+anchor="$(CAPABILITY="$capability" awk -v stage="$stage" "$scan"'
+  /^## / { in_section=($0=="## Capability Contributions"); if (in_section) headings++; next }
+  in_section && index($0, "- [" stage "] ") == 1 {
+    count++
+    n=split(substr($0, length(stage)+6), fields, " [|] ")
+    quoted=sprintf("%c%s%c",96,ENVIRON["CAPABILITY"],96)
+    description=tolower(fields[3])
+    if (n == 3 && fields[1] == quoted && fields[2] ~ /^(prd|spec|plan)\.md#[^[:space:]]/ &&
+        description ~ /[^[:space:][:punct:]]/ &&
+        description !~ /^(todo|tbd|pending|unknown|none|n\/a|待定|待补|未知)[.]?$/)
+      chosen=fields[2]
+  }
+  END { if (headings != 1 || count != 1 || chosen == "" || fence != "") exit 1; print chosen }
+' "$plan")" || fail 'needs one matching capability contribution and current artifact location in ## Capability Contributions.'
+file="${anchor%%#*}"; heading="${anchor#*#}"
+case "$stage:$file" in
+  PRD:prd.md|Spec:spec.md|Plan:plan.md|Test:plan.md|Test:spec.md) ;;
+  *) fail "contribution must point to the stage artifact, not $file." ;;
+esac
+[ -f "$dir/$file" ] && [ ! -L "$dir/$file" ] || fail "contribution artifact is missing: $file."
+if [ "$file" != plan.md ]; then
+  plan_version="$(bash "$HERE/markdown-field" 'Task version' "$plan")" || exit 1
+  artifact_version="$(bash "$HERE/markdown-field" 'Task version' "$dir/$file")" || exit 1
+  [ -n "$artifact_version" ] && [ "$artifact_version" = "$plan_version" ] ||
+    fail "contribution artifact must use the current Plan version: $file."
+fi
+if ! TARGET="$heading" awk "$scan"'
+  /^###+ / || /^## / {
+    sub(/^##+ /, "")
+    inside=($0 == ENVIRON["TARGET"])
+    if (inside) count++
+    if ($0 ~ /^(Approval|Background \/ Confirmed Facts|External Facts|Evidence|Planning Profile|Reference Pointers|Skills \/ Tools Used|Capability Contributions|Plan Review|Verification \/ Review|Change Log|Version History|Related Tasks|Related Todos)$/) inside=0
+    next
+  }
+  inside && $0 !~ /^<!--/ && $0 !~ /^- Status:/ {
+    body=tolower($0)
+    sub(/^[[:space:]-]+/, "", body)
+    if (body ~ /[^[:punct:][:space:]]/ && body !~ /^(todo|tbd|pending|placeholder|待定|待补)[.]?$|^<[^>]+>$/) content=1
+  }
+  END { exit !(count == 1 && content && fence == "") }
+' "$dir/$file"; then
+  fail "contribution must point to a unique section with current artifact content: $anchor."
+fi

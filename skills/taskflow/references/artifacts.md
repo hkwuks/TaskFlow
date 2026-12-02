@@ -213,6 +213,16 @@ List a capability only after an actual invocation attempt. Discovery or selectio
 
 `task approve` requires `[PRD]`, `[Plan]`, and `[Test]`, plus `[Spec]` when present. It reconciles each line against that stage’s release or explicit declaration. An unaided line must carry the declared concept class. A mismatched or missing record blocks approval; a store whose releases outrun its evidence is also refused. Fold reviewed capability output into the appropriate task artifact.
 
+For an observed or declared stage capability, write one line for its effective choice under `## Capability Contributions`. Give the exact name, a current task artifact and heading, and the change the capability helped make.
+
+```markdown
+## Capability Contributions
+
+- [PRD] `example:requirements` | prd.md#Acceptance Criteria | Require readers to reproduce a decision using only the recorded input.
+```
+
+The PRD entry points into `prd.md`, the Spec entry into `spec.md`, and the Plan entry into `plan.md`. Test may point to the test design in the Plan or Spec. Put auxiliary lookups in facts or references, and test execution receipts in verification. Approval checks the active choice and the presence of a unique current section with content. The Agent checks that the contribution actually changed a requirement, design decision, executable step or test design. Unaided uses its recorded concept class and needs no tool contribution.
+
 `## Reference Pointers` lists what this task's work is read against. A plain bullet there is material already consulted; the line below is a declaration that it must come back while the task runs:
 
 ```markdown

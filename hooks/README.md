@@ -47,6 +47,8 @@ taskflow/hooks/
 ├── test-reuse-worktree        # archived worktree reuse fixture
 ├── capability-context           # capture task, stage, session and invocation context
 ├── capability-valid             # validate attributed stage releases
+├── capability-records           # read effective stage records and corrections
+├── capability-contribution      # check contribution and artifact before approval
 ├── capability-evidence # records observable capability invocations
 ├── external-evidence   # records outside URLs from tool events
 ├── capability-gate     # refuses a stage document's first body write
@@ -75,6 +77,7 @@ taskflow/hooks/
 ├── run-hook.cmd        # cross-platform launcher (polyglot batch/bash)
 ├── test-capability-attribution  # task and stage attribution regression
 ├── test-capability-context      # invocation context regression
+├── test-capability-contribution # approval and scoped stage correction fixture
 ├── test-host-parity    # synthetic host event and capability declaration fixture
 ├── smoke-test-windows.ps1 # Windows PowerShell/cmd lifecycle regression
 ├── test-multi-todo              # shared task and per-item lifecycle regression

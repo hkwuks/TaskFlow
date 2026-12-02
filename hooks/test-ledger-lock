@@ -9,7 +9,7 @@ git -C "$fixture" init -q
 gitdir="$(git -C "$fixture" rev-parse --absolute-git-dir)"
 printf '# Plan\n> Task version: v1\n> Status: planning\n' > "$fixture/TaskFlowDocs/2026-01-01-one/plan.md"
 json_cwd="$(printf '%s' "$fixture" | sed 's/\\/\\\\/g; s/"/\\"/g')"
-bash "$HERE/capability-context" stage "$fixture" 2026-01-01-one PRD smoke
+bash "$HERE/capability-context" stage "$fixture" 2026-01-01-one PRD smoke example:skill
 printf '{"hook_event_name":"PreToolUse","cwd":"%s","session_id":"smoke","tool_use_id":"call-1"}' "$json_cwd" | bash "$HERE/capability-context" start
 source "$HERE/ledger-lock"
 # A creator holding the exclusive reservation has not yet published the directory.

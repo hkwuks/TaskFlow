@@ -4,7 +4,9 @@ set -euo pipefail
 [ "$#" -eq 5 ] || exit 2
 released="$1"; evidence="$2"; task="$3"; version="$4"; stage="$5"
 [ -f "$released" ] || exit 1
-row="$(awk -F'|' -v t="$task" -v v="$version" -v s="$stage" 'NF == 6 && $1 == t && $2 == v && $3 == s {row=$0} END {print row}' "$released")"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/capability-records"
+row="$(capability_records "$(dirname "$released")" released "$task" "$version" "$stage" | tail -1)"
 [ -n "$row" ] || exit 1
 kind="$(printf '%s\n' "$row" | cut -d'|' -f5)"
 [ -f "$evidence" ] || exit 1

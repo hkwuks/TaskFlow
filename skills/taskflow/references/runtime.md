@@ -100,9 +100,11 @@ Codex and Claude Code run `base-status-reminder` asynchronously after shell call
 
 ## Pre-write capability gate
 
-Before a phase invocation, select the task, stage and session using `bash <installed-taskflow>/hooks/capability-context stage <worktree> <task-id> <PRD|Spec|Plan|Test> <session-id>`. SessionStart supplies the current session ID when the host provides it. The PreToolUse hook captures the phase at call start; PostToolUse records a successful call against that snapshot. Evidence rows include capability, task, version, stage and session. A gate release must match all of them and cannot reuse a line already spent. Older unbound evidence is preserved and cannot release a new stage. The Test stage has no document gate; release its matching invocation with `capability-context release-test <worktree> <task-id> <session-id>`.
+Before a phase invocation, run `bash <installed-taskflow>/hooks/capability-context stage <worktree> <task-id> <PRD|Spec|Plan|Test> <session-id> <selected-capability>`. SessionStart supplies the current session ID when the host provides it. Supply the actual skill name, Agent type or MCP tool identifier. PreToolUse captures the selection at call start. PostToolUse records the call only when its capability matches that selection. A gate release must match the task, version, stage and session and consumes an eligible call once. For Test, use `capability-context release-test <worktree> <task-id> <session-id>`.
 
-A host that does not expose a matching session ID and tool-call ID cannot supply independently observed evidence through this path. If a capability was actually used but could not be observed, use `hooks/task declared <stage> --capability <name>`; if no capability applies, `hooks/task unaided <stage> --considered "<concept class>"` records that decision. These are explicit statements, not independent proof of a call. Worktree handoff snapshots the evidence, release, declaration, context and pending-call ledgers. Existing ledgers are retained; do not delete them to satisfy a gate.
+A host that does not expose a matching session ID and tool-call ID cannot supply independently observed evidence through this path. Use `hooks/task declared <stage> --capability <name>` for an actual unobserved invocation, or `hooks/task unaided <stage> --considered "<concept class>"` when none applies. Before approval, observed and declared stage choices have a contribution and a current artifact location in `## Capability Contributions`.
+
+`hooks/task correct-stage <stage> --reason "<reason>"` requires exclusive worktree ownership and a current Plan awaiting approval. It records the reason and retires earlier records from the active stage view, preserving the original files. A pending call from before correction cannot reactivate the stage. Make a new selection or record Unaided before approving. Worktree handoff snapshots the correction ledger alongside existing capability ledgers.
 
 The gate only sees supported file-edit events, not shell writes. It resolves paths from the event and denies rather than grants access. On Windows it normalizes path separators. A release ledger whose highest sequence exceeds the evidence length is refused; `hooks/task recover` preserves recoverable rows and records discarded rows. A length check cannot prove that unconsumed rows were not altered. Events reporting a subagent `agent_id` are not attributed, because the selected context belongs to the parent session; a real unobservable use can be declared explicitly. The ledger lock is nonblocking: a concurrent hook may fail to record a call rather than delay it; use `declared` only when the call actually happened. Host event shapes and real-session behavior still need verification; synthetic tests alone do not establish it.
 
@@ -414,6 +416,8 @@ repo-root/
         ├── test-reuse-worktree        # archived worktree reuse fixture
         ├── capability-context           # capture task, stage, session and invocation context
         ├── capability-valid             # validate attributed stage releases
+        ├── capability-records           # read effective stage records and corrections
+        ├── capability-contribution      # check contribution and artifact before approval
         ├── capability-evidence          # records real invocations in the worktree store
         ├── external-evidence            # records outside URLs from any tool event, in a separate store
         ├── capability-gate              # refuses a stage document's first body write
@@ -442,6 +446,7 @@ repo-root/
         ├── todo-check                   # no merge in a commit or rev range dropped a Todo entry
         ├── test-capability-attribution  # task and stage attribution regression
         ├── test-capability-context      # invocation context regression
+        ├── test-capability-contribution # approval and scoped stage correction fixture
         ├── test-host-parity             # synthetic host event and declaration fixture
         ├── smoke-test-windows.ps1       # PowerShell/cmd full lifecycle regression
         ├── test-multi-todo              # shared task and per-item lifecycle regression

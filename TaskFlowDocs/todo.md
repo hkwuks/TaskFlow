@@ -121,7 +121,7 @@ has an issue number or URL.
 ## Prevent capability evidence crossing task and stage boundaries while preserving
 
 - ID: TF-20261121-1cee4b
-- Status: promoted
+- Status: in_progress
 - Priority: normal
 - Owner: Unknown
 - Source: user:2026-11-21

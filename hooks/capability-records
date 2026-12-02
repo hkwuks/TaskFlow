@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Read active stage records while preserving observation and release history.
+capability_records() {
+  local store="$1" ledger="$2" task="$3" version="$4" stage="$5" revisions="$1/capability-revisions"
+  [ ! -L "$revisions" ] && [ ! -L "$store/$ledger" ] || return 2
+  [ -f "$store/$ledger" ] || return 0
+  [ -f "$revisions" ] || revisions=/dev/null
+  awk -F'|' -v t="$task" -v v="$version" -v s="$stage" -v ledger="$ledger" '
+    FILENAME == ARGV[1] {
+      if (NF != 7 || $4 !~ /^[0-9]+$/ || $5 !~ /^[0-9]+$/) exit 2
+      release_floor[$1,$2,$3]=$4+0
+      declaration_floor[$1,$2,$3]=$5+0
+      next
+    }
+    $1 == t && (v == "" || $2 == v) && $3 == s {
+      if (ledger == "released" && NF == 6 && $4+0 > release_floor[$1,$2,$3]) print
+      if (ledger == "declarations" && NF == 4 && FNR > declaration_floor[$1,$2,$3]) print
+    }
+  ' "$revisions" "$store/$ledger"
+}
+
+capability_epoch() {
+  local revisions="$1/capability-revisions"
+  [ ! -L "$revisions" ] || return 2
+  [ -f "$revisions" ] || { printf '0|0\n'; return; }
+  awk -F'|' -v t="$2" -v v="$3" -v s="$4" '
+    NF != 7 || $4 !~ /^[0-9]+$/ || $5 !~ /^[0-9]+$/ { invalid=1; exit 2 }
+    $1 == t && $2 == v && $3 == s { generation=FNR; floor=$4 }
+    END { if (invalid) exit 2; printf "%d|%d\n", generation, floor }
+  ' "$revisions"
+}

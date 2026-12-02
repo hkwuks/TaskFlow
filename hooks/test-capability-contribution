@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+mkdir -p "$1"
+fixture="$(cd "$1" && pwd)"
+unset TASKFLOW_TASK_ID TASKFLOW_PHASE
+export TASKFLOW_SESSION_ID=contribution-fixture
+task=2026-12-02-capability-fixture
+git -c init.defaultBranch=main init -q "$fixture/base"
+printf 'Fixture inputs\n' > "$fixture/base/README.md"
+git -C "$fixture/base" add README.md
+git -C "$fixture/base" -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false commit -qm baseline
+git -C "$fixture/base" worktree add -qb "fix/$task" "$fixture/task checkout"
+cd "$fixture/task checkout"
+bash "$HERE/task" intake 'Review a synthetic research decision' fixture --local --kind capability >/dev/null
+entry="$(awk '/^- ID: TF-/{print $3; exit}' TaskFlowDocs/todo.md)"
+bash "$HERE/task" promote "$entry" "$task" small --kind capability >/dev/null
+export TASKFLOW_TASK_ID="$task"
+dir="TaskFlowDocs/$task"
+plan="$dir/plan.md"
+store="$(git rev-parse --absolute-git-dir)/taskflow"
+
+refuse() {
+  local expected="$1"; shift
+  if "$@" > "$fixture/refused" 2>&1; then echo "FAIL unexpected success: $*" >&2; exit 1; fi
+  grep -Fq -- "$expected" "$fixture/refused" || { cat "$fixture/refused" >&2; exit 1; }
+}
+
+cat > "$dir/prd.md" <<'PRD'
+# PRD
+> Task version: v1
+> Status: planning
+
+## Requirements
+
+- Keep the original plan when evidence is incomplete.
+
+## External Facts
+
+- Depends on external facts: no
+- Why not: The inputs are the synthetic data in `README.md`.
+PRD
+write_plan() {
+  local prd_line="$1"; shift
+  printf '%s\n' '# Plan' '> Task version: v1' '> Status: planning' '' '## Skills / Tools Used' '' "$prd_line" \
+    '- [Plan] Declared `fixture:options` — split the candidate cases into different steps.' \
+    '- [Test] Unaided — considered: testing strategy.'
+  cat <<'PLAN'
+
+## Plan Review
+
+- Verdict: sound
+- Coverage: Step 1 evaluates each option.
+- Verifiability: Compare the selected case with the baseline.
+- Layer ownership: Plan defines inputs and success conditions.
+
+## Approval
+
+- Status: requested
+- Approved by: pending
+- Approved at: pending
+- Approved version: pending
+- Approved scope: pending
+
+## Steps
+
+### Step 1 — Compare options
+
+- Verification: Compare independent candidates with the same baseline.
+- Status: pending
+
+## Capability Contributions
+
+- [Plan] `fixture:options` | plan.md#Step 1 — Compare options | Separate candidate eligibility from the baseline decision.
+PLAN
+  if [ "$#" -gt 0 ]; then printf '%s\n' "$@"; fi
+}
+bash "$HERE/task" declared PRD --capability CodeGraph >/dev/null
+bash "$HERE/task" declared Plan --capability fixture:options >/dev/null
+bash "$HERE/task" unaided Test --considered 'testing strategy' >/dev/null
+bad_prd='- [PRD] Declared `CodeGraph` — looked up the repository implementation.'
+write_plan "$bad_prd" > "$plan"
+cp "$plan" "$fixture/original-plan"
+refuse 'stage [PRD] needs one matching capability contribution' bash "$HERE/task" approve "$task" fixture
+cmp "$fixture/original-plan" "$plan"
+write_plan "$bad_prd" '- [PRD] `CodeGraph` | prd.md#External Facts | Locate the current implementation.' > "$plan"
+refuse 'contribution must point to a unique section with current artifact content' bash "$HERE/task" approve "$task" fixture
+write_plan "$bad_prd" '- [PRD] `CodeGraph` | prd.md#Removed section | Locate the current implementation.' > "$plan"
+refuse 'contribution must point to a unique section with current artifact content' bash "$HERE/task" approve "$task" fixture
+
+# Hold a pending completion from before the correction.
+cwd="$(pwd)"
+bash "$HERE/capability-context" stage . "$task" PRD "$TASKFLOW_SESSION_ID" mcp__fixture__lookup
+printf '{"hook_event_name":"PreToolUse","cwd":"%s","session_id":"%s","tool_use_id":"stale"}' "$cwd" "$TASKFLOW_SESSION_ID" |
+  bash "$HERE/capability-context" start
+
+cp "$store/declarations" "$fixture/original-declarations"
+TASKFLOW_SESSION_ID=peer bash "$HERE/worktree-owner" claim --root .
+refuse 'requires exclusive ownership' bash "$HERE/task" correct-stage PRD --reason 'Recorded evidence as a phase capability.'
+[ ! -e "$store/capability-revisions" ]
+TASKFLOW_SESSION_ID=peer bash "$HERE/worktree-owner" release --root .
+bash "$HERE/task" correct-stage PRD --reason 'Repository lookup only. The agent formed the requirement.' >/dev/null
+cmp "$store/declarations" "$fixture/original-declarations"
+grep -Fq "$task|v1|PRD|" "$store/capability-revisions"
+printf '{"hook_event_name":"PostToolUse","cwd":"%s","session_id":"%s","tool_name":"mcp__fixture__lookup","tool_use_id":"stale"}' "$cwd" "$TASKFLOW_SESSION_ID" |
+  bash "$HERE/capability-evidence"
+if grep -q mcp__fixture__lookup "$store/evidence"; then echo 'FAIL stale callback reactivated a corrected stage' >&2; exit 1; fi
+bash "$HERE/task" unaided PRD --considered 'requirements elicitation' >/dev/null
+write_plan '- [PRD] Unaided — considered: requirements elicitation.' > "$plan"
+bash "$HERE/task" approve "$task" fixture | grep -F 'approve OK'
+refuse 'already approved' bash "$HERE/task" correct-stage PRD --reason 'Approved history must not be changed.'
+cmp "$store/declarations" "$fixture/original-declarations"
+echo 'PASS capability contribution required, scoped correction, approval and history'

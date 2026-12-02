@@ -1,6 +1,6 @@
 # Plan — 能力调用证据归属
 > Task version: v3
-> Status: ready
+> Status: in_progress
 
 ## Spec Pointers
 
@@ -46,11 +46,12 @@
 
 ## Approval
 
-- Status: requested
-- Approved by: pending
-- Approved at: pending
-- Approved version: pending
-- Approved scope: pending
+- Status: approved
+- Approved by: user
+- Approved at: 2026-12-02 13:08 +0800
+- Approved version: v3
+- Approved scope: PRD / Spec / Plan
+- Approved repository checks: 24201249806e1718d6d27b744aa065ebc55510e0
 
 ## Repository Rule Checks
 

@@ -233,7 +233,7 @@ try {
     # The capture hook gets the native form too: it resolves its store from the
     # event cwd, so a backslash cwd that it could not resolve would leave the gate
     # below with nothing to release.
-    & "$here\run-hook.cmd" capability-context stage $gateRepo '2026-09-11-gate' PRD 'windows-smoke'
+    & "$here\run-hook.cmd" capability-context stage $gateRepo '2026-09-11-gate' PRD 'windows-smoke' 'windows:cap'
     if ($LASTEXITCODE -ne 0) { throw 'capability stage selection failed' }
     $startEvent = '{"hook_event_name":"PreToolUse","cwd":"' + $gateRepo.Replace('\', '\\') + '","session_id":"windows-smoke","tool_use_id":"call-1"}'
     $verdict = Invoke-Hook 'capability-context start' $startEvent
@@ -355,6 +355,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Diagnostic log test failed' }
         & "$here\run-hook.cmd" test-host-parity $parityRoot
         if ($LASTEXITCODE -ne 0) { throw 'host parity fixture failed' }
+        & "$here\run-hook.cmd" test-capability-contribution (Join-Path $Root 'capability-contribution')
+        if ($LASTEXITCODE -ne 0) { throw 'capability contribution fixture failed' }
         foreach ($jsonTest in @('test-json-field-numbers', 'test-json-field-arrays')) {
             & "$here\run-hook.cmd" $jsonTest
             if ($LASTEXITCODE -ne 0) { throw "$jsonTest failed" }
