@@ -31,6 +31,7 @@ if [ $# -eq 0 ]; then
 fi
 
 bash "$HERE/test-task-integrity" "$tmp/task-integrity"
+bash "$HERE/test-repository-rule-checks" "$tmp/repository-rule-checks"
 bash "$HERE/test-recurring-tasks" "$tmp/recurring-tasks"
 bash "$HERE/test-recurring-schedule" "$tmp/recurring-schedule"
 bash "$HERE/test-ledger-lock" "$tmp/ledger-lock-fixture"
@@ -807,7 +808,7 @@ printf '# Contributing\n' > "$tmp/CONTRIBUTING.md"
 printf '# Unclassified\n' > "$tmp/TEAM_GOVERNANCE.md"
 TASKFLOW_PHASE=pr TASKFLOW_REPO_ROOT="$tmp" bash "$HERE/repository-docs-context" > "$tmp/routes.txt"
 index="$docs/repository-docs/index.md"
-grep -q '| repository-rule | `CONTRIBUTING.md` | design,code,commit,pr,release | yes |' "$index" || { echo "FAIL contributing route"; exit 1; }
+grep -q '| repository-rule | `CONTRIBUTING.md` | design,code,review,commit,pr,release | yes |' "$index" || { echo "FAIL contributing route"; exit 1; }
 grep -q '| candidate | `TEAM_GOVERNANCE.md` | review | yes | needs-review |' "$index" || { echo "FAIL candidate review status"; exit 1; }
 grep -q 'Read authoritative sources: CONTRIBUTING.md' "$tmp/routes.txt" || { echo "FAIL phase route"; exit 1; }
 TASKFLOW_PHASE=design TASKFLOW_REPO_ROOT="$tmp" bash "$HERE/repository-docs-context" > "$tmp/design-routes.txt"
@@ -1637,16 +1638,12 @@ echo "== complete rolls back doc status when archive fails =="
 roll="$tmp/rollback-hooks"
 mkdir -p "$roll"
 cp "$HERE/task" "$roll/task"
-# `task` resolves the name rule and the completion gate through SCRIPT_DIR, so a
-# copied tree needs both beside it — a missing one would show up here as
-# "completion-gate: No such file" rather than as the archive failure this
-# section is about. `completion-gate` calls `approval-check` the same way, so it
-# travels with it; a copied tree that grows a new sibling this way must copy that
-# too, which is why the failure reads as a missing file rather than as a wrong
-# verdict.
+# Use the real completion gate and its dependencies so the archive stub is
+# the only injected failure.
 cp "$HERE/task-id" "$roll/task-id"
 cp "$HERE/completion-gate" "$roll/completion-gate"
 cp "$HERE/approval-check" "$roll/approval-check"
+cp "$HERE/repository-rule-checks" "$roll/repository-rule-checks"
 cp "$HERE/markdown-field" "$roll/markdown-field"
 cp "$HERE/version-baseline" "$roll/version-baseline"
 printf '%s\n' '#!/bin/sh' 'echo "archive stub: forced failure"' 'exit 1' > "$roll/archive"
