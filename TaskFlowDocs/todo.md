@@ -1466,3 +1466,11 @@ has an issue number or URL.
 - Task: `TaskFlowDocs/achieved/2026-12-02-repository-rule-checks/`
 - Next action: None — completed and archived.
 
+## 用单一公开标签 vX.Y.Z 安装同版 TaskFlow
+
+- ID: TF-20261201-0314e6
+- Status: done
+- Goal: 让公开版本标签 vX.Y.Z 同时固定市场目录及同版插件，目录只使用该版本引用
+- Task: `TaskFlowDocs/achieved/2026-12-01-versioned-plugin-catalog/`
+- Next action: None — completed and archived.
+
