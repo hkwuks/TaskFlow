@@ -239,7 +239,7 @@ claude plugin marketplace add hkwuks/TaskFlow
 claude plugin install taskflow@taskflow
 ```
 
-市场目录跟踪 `main`，但其中的稳定版插件条目固定到已发布的 tag 和 commit SHA。因此刷新市场只会发现经过发布验证的版本，不会直接安装 `main` 上尚未发布的改动。
+`main` 上的市场目录指向最新稳定版的 Git 标签。刷新市场即可发现该发布版本。
 
 > [!TIP]
 > 会话内同样两步：`/plugin marketplace add hkwuks/TaskFlow` 然后 `/plugin install taskflow@taskflow`。
@@ -248,7 +248,7 @@ claude plugin install taskflow@taskflow
 
 ```bash
 claude plugin list
-#   taskflow@taskflow    Version: 1.3.0    Status: ✔ enabled
+#   taskflow@taskflow    Version: 1.3.1    Status: ✔ enabled
 ```
 
 更新已有安装：
@@ -268,7 +268,7 @@ codex plugin marketplace add hkwuks/TaskFlow
 codex plugin add taskflow@taskflow
 ```
 
-Codex 与 Claude Code 使用同一个固定版本条目；manifest 版本、Git tag 和固定 commit 共同标识已安装的稳定构建。
+Codex 与 Claude Code 使用同一个稳定版条目。Git 标签确定市场安装的插件版本。
 
 依赖这些 hook 之前，先在 Codex 的 `/hooks` 里复核并信任该插件的 hook：Codex 只运行用户已复核并信任的 hook，未复核的安装会显示为 enabled 而 hook 实际不生效。TaskFlow 在 Codex 上接入 SessionStart、每轮提醒、`PreToolUse`（匹配 `apply_patch`）的写前门，以及 `PostToolUse` 的外部查证记录。写前门从补丁文本里解析目标路径，因为 Codex 的编辑工具不提供文件路径（已文档化，尚未在真实 Codex 上实测，见 runtime 参考的 **Codex specifics**）。Codex 的调用身份字段尚未经真实会话验证；实际调用不可观察时使用 `hooks/task declared`，无合适能力时使用 `hooks/task unaided`。
 
@@ -305,7 +305,7 @@ CodeBuddy 读取 `.codebuddy-plugin/marketplace.json` 这份目录，其中带�
 ```bash
 codebuddy plugin list
 #   > taskflow@taskflow
-#     Version: 1.3.0
+#     Version: 1.3.1
 #     Scope: user
 #     Status: enabled
 ```

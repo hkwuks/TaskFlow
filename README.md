@@ -273,7 +273,7 @@ claude plugin marketplace add hkwuks/TaskFlow
 claude plugin install taskflow@taskflow
 ```
 
-The marketplace catalog follows `main`, but its stable plugin entry is pinned to the published release tag and commit SHA. Refreshing the catalog therefore discovers a reviewed release instead of installing unreleased changes from `main`.
+The marketplace catalog on `main` points to the latest stable release tag. Refreshing the catalog finds that released version.
 
 > [!TIP]
 > In-session, the same two steps are `/plugin marketplace add hkwuks/TaskFlow` then `/plugin install taskflow@taskflow`.
@@ -282,7 +282,7 @@ Verify it loaded:
 
 ```bash
 claude plugin list
-#   taskflow@taskflow    Version: 1.3.0    Status: ✔ enabled
+#   taskflow@taskflow    Version: 1.3.1    Status: ✔ enabled
 ```
 
 To update an existing installation:
@@ -302,7 +302,7 @@ codex plugin marketplace add hkwuks/TaskFlow
 codex plugin add taskflow@taskflow
 ```
 
-Codex uses the same fixed release entry as Claude Code. The manifest version, Git tag, and pinned commit identify the installed stable build.
+Codex uses the same stable release entry as Claude Code. The Git tag identifies which plugin version the marketplace installs.
 
 Review the plugin's hooks in Codex's `/hooks` before relying on them: Codex runs only hooks the user has reviewed and trusted, so an unreviewed install reports the plugin as enabled while its hooks stay inactive. TaskFlow's Codex wiring is SessionStart, the per-prompt reminder, the pre-write gate on `PreToolUse` matching `apply_patch`, and external-lookup capture on `PostToolUse`. The gate reads the target paths out of the patch text because Codex's edit tool carries no file path (documented, not yet measured on a real Codex — see the runtime reference's **Codex specifics**). Codex call identity fields have not been verified in a real session; use `hooks/task declared` for an actual unobservable invocation or `hooks/task unaided` when no capability applies.
 
@@ -340,7 +340,7 @@ Verify it loaded:
 ```bash
 codebuddy plugin list
 #   > taskflow@taskflow
-#     Version: 1.3.0
+#     Version: 1.3.1
 #     Scope: user
 #     Status: enabled
 ```

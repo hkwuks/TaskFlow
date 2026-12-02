@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+## [1.3.1] — 2026-12-02
+
+### Added
+
+- Run recurring research from an approved plan. Bind scheduled observations to the plan version and report coverage gaps. [#157](https://github.com/hkwuks/TaskFlow/pull/157)
+- Carry reviewed research evidence into the PRD, Spec, and Plan. Use an executable built-in planning fallback when a dedicated research tool is unavailable. [#161](https://github.com/hkwuks/TaskFlow/pull/161) · [#162](https://github.com/hkwuks/TaskFlow/pull/162)
+
+### Fixed
+
+- Check declared repository requirements before approval and completion. Bind stage capabilities to a single invocation and the current artifact. Require an explicit disposition for each inherited task obligation when the version changes. [#158](https://github.com/hkwuks/TaskFlow/pull/158) · [#159](https://github.com/hkwuks/TaskFlow/pull/159) · [#160](https://github.com/hkwuks/TaskFlow/pull/160)
+- Preserve a trusted worktree release when only the Git-registered path changes and report why discovery skips other candidates. An unverified historical release still requires confirmation before takeover. [#164](https://github.com/hkwuks/TaskFlow/pull/164)
+
+### Installation and known limitations
+
+- Both marketplace catalogs use the single annotated `v1.3.1` tag to select the plugin and catalogs. Refresh the marketplace to update, or follow the version-specific installation instructions. For dsh and Trae, use the tagged checkout. [#163](https://github.com/hkwuks/TaskFlow/pull/163)
+- Existing tasks require no migration. Worktree verification exercised the configured entry points for Claude Code, Codex, CodeBuddy, dsh, and Trae using session event fixtures.
+
+### Verification
+
+- The [main Hooks workflow](https://github.com/hkwuks/TaskFlow/actions/runs/46881142786) passed on merged base `20f36299184e262ec502456ff39f21bb79fd854d`, including Ubuntu, macOS, and Windows smoke checks.
+- This release commit contains metadata and installation documentation. Local checks cover repository state, version and catalog consistency, Skill validation, and whitespace.
+
+### Release
+
+- Tag: `v1.3.1`. The tag identifies the release commit and selects the same version in both marketplace catalogs.
+
 ## [1.3.0] — 2026-12-01
 
 ### Added
