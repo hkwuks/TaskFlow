@@ -5050,22 +5050,22 @@ printf 'T|v1|PRD|1|unaided|alpha\nT|v4|PRD|9|invoke|delta\nT|v1|Plan|2|unaided|b
 ri_src="$(sed -n '/^rel_inherit()/,/^}/p' "$HERE/task")"
 [ -n "$ri_src" ] || { echo "FAIL could not read rel_inherit from hooks/task"; exit 1; }
 ri_got="$(bash -c "$ri_src
-rel_inherit \"\$1\" T v3 PRD" _ "$ri_rows")"
+rel_inherit T v3 PRD" < "$ri_rows")"
 [ "$ri_got" = "T|v1|PRD|1|unaided|alpha" ] \
   || { echo "FAIL rel_inherit did not pick the highest version below this one: $ri_got"; exit 1; }
 ri_got="$(bash -c "$ri_src
-rel_inherit \"\$1\" T v2 PRD" _ "$ri_rows")"
+rel_inherit T v2 PRD" < "$ri_rows")"
 [ "$ri_got" = "T|v1|PRD|1|unaided|alpha" ] \
   || { echo "FAIL rel_inherit from v2: $ri_got"; exit 1; }
 ri_got="$(bash -c "$ri_src
-rel_inherit \"\$1\" T v1 PRD" _ "$ri_rows")"
+rel_inherit T v1 PRD" < "$ri_rows")"
 [ -z "$ri_got" ] || { echo "FAIL rel_inherit produced a row at the same version: $ri_got"; exit 1; }
 ri_got="$(bash -c "$ri_src
-rel_inherit \"\$1\" T v9 Plan" _ "$ri_rows")"
+rel_inherit T v9 Plan" < "$ri_rows")"
 [ "$ri_got" = "T|v1|Plan|2|unaided|beta" ] \
   || { echo "FAIL rel_inherit is not per stage: $ri_got"; exit 1; }
 ri_got="$(bash -c "$ri_src
-rel_inherit \"\$1\" Other v9 PRD" _ "$ri_rows")"
+rel_inherit Other v9 PRD" < "$ri_rows")"
 [ -z "$ri_got" ] || { echo "FAIL rel_inherit produced another task's row: $ri_got"; exit 1; }
 
 # A stage no version ever released is still refused, and the message says that
