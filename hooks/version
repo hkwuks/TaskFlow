@@ -40,6 +40,13 @@ done
 # no `- Status:` line, and refusing here is what kept the gate and version
 # reset from agreeing on shape.
 grep -q '^## Approval$' "$plan" || { echo "missing Approval section"; exit 1; }
+approved=0
+bash "$HERE/approval-check" --stale-only "$plan" || exit 1
+if bash "$HERE/approval-check" "$plan" >/dev/null 2>&1; then
+  approved=1
+else
+  bash "$HERE/version-inheritance" protect "$docs/$task" || exit 1
+fi
 
 # Preserve fenced examples while updating the document's actual metadata.
 fence_guard='
@@ -63,7 +70,9 @@ fence_guard='
 # what was approved. Untracked documents (file-mode, documents kept out of Git)
 # have no such baseline and are left to the author.
 if git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  for f in "${selected[@]}"; do
+  checked=("${selected[@]}")
+  if [ "$approved" -eq 1 ]; then checked=(prd.md spec.md plan.md); fi
+  for f in "${checked[@]}"; do
     fpath="$docs/$task/$f"
     git -C "$root" ls-files --error-unmatch "$fpath" >/dev/null 2>&1 || continue
     if ! git -C "$root" diff --quiet -- "$fpath" || ! git -C "$root" diff --cached --quiet -- "$fpath"; then
@@ -78,15 +87,12 @@ for f in prd.md spec.md plan.md; do
   fpath="$docs/$task/$f"; [ -f "$fpath" ] || continue
   awk "$fence_guard"' END { if (fence != "") exit 1 }' "$fpath" >/dev/null || { echo "unclosed Markdown fence in $f"; exit 1; }
 done
-HERE="$(cd "$(dirname "$0")" && pwd)"
 for f in prd.md plan.md; do
   bash "$HERE/markdown-field" Status "$docs/$task/$f" >/dev/null || { echo "invalid status in $f"; exit 1; }
 done
-bash "$HERE/approval-check" --stale-only "$plan" || exit 1
 awk "$fence_guard"' /^## Approval$/ { count++ } END { exit count != 1 }' "$plan" >/dev/null || { echo "missing or ambiguous Approval section"; exit 1; }
 archdir="$docs/$task/old/$oldv"
 [ ! -e "$archdir" ] || { echo "archive already exists: $archdir"; exit 1; }
-HERE="$(cd "$(dirname "$0")" && pwd)"
 bash "$HERE/version-baseline" check "$root" "$task" "$oldv" || exit 1
 bash "$HERE/version-baseline" init "$root" "$task" "$newv" || exit 1
 # Research children hold this same guard while claiming or publishing against us.
@@ -97,6 +103,10 @@ if [ -e "$root/.git" ]; then
   trap taskflow_ledger_release EXIT
   [ "$(bash "$HERE/markdown-field" 'Task version' "$plan")" = "$oldv" ] && [ ! -e "$archdir" ] ||
     { echo 'Task version changed during preparation; inspect the current Plan.' >&2; exit 3; }
+fi
+inheritance=''
+if [ "$approved" -eq 1 ]; then
+  inheritance="$(bash "$HERE/version-inheritance" snapshot "$docs/$task")" || exit 1
 fi
 mkdir -p "$archdir"
 
@@ -119,6 +129,9 @@ $(for f in "${selected[@]}"; do echo "- $f"; done)
 ## Restore
 Read the archived $oldv core docs from a new temporary restore root. Do not overwrite the current task root.
 EOF
+if [ -n "$inheritance" ]; then
+  printf '\n## Inheritance Baseline\n\n%s\n' "$inheritance" >> "$archdir/version.md"
+fi
 
 # copy only changed core docs; retained roots become the new version
 for f in "${selected[@]}"; do cp "$docs/$task/$f" "$archdir/$f"; done
@@ -162,7 +175,8 @@ awk -v keep=1 "$fence_guard"'
   approval && /^- Approved by:/ ||
   approval && /^- Approved at:/ ||
   approval && /^- Approved version:/ ||
-  approval && /^- Approved scope:/ {
+  approval && /^- Approved scope:/ ||
+  approval && /^- Approved repository checks:/ {
     if (!emitted) flush_five()
     next
   }
