@@ -2211,6 +2211,7 @@ STAGE_LINES
     printf 'stages released by the gate: %s invoked, %s unaided' "$cap_invoked" "$cap_unaided"
     [ "$cap_declared" -eq 0 ] || printf ', %s declared (not host-observed)' "$cap_declared"
     printf '\n'
+    bash "$SCRIPT_DIR/version-inheritance" approve "$base" || exit 1
     repository_checks="$(bash "$SCRIPT_DIR/repository-rule-checks" approve "$root" "$base")" || exit 1
     approved_at="$(date '+%Y-%m-%d %H:%M %z')"
     approved_scope=""
