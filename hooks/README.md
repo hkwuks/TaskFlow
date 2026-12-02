@@ -369,7 +369,7 @@ above is the one this repository documents.
   Windows, runs the full lifecycle through PowerShell 5.1 + `run-hook.cmd` in
   a path containing spaces and Chinese characters).
 
-At branch creation, `start-worktree <type>/<slug> [base]` and `reuse-worktree start` check the live target of the selected base. A behind local base must fast-forward before planning. `worktree-owner status` lists the holders of a linked worktree. Each session claims before work and releases after its last write. The final release enables handoff if the recorded checkout still matches. See the skill for manual takeover and crash recovery.
+At branch creation, `start-worktree <type>/<slug> [base]` and `reuse-worktree start` check the live target of the selected base. A behind local base must fast-forward before planning. `worktree-owner status` lists holders and explains unknown or stale records. The final release enables handoff if the recorded checkout still matches. Moving a trusted, released worktree can preserve that release when Git registers the new path and the old path is gone, with the Git directory, branch, and commit unchanged. See the skill for the claim and release sequence, manual takeover, and crash recovery.
 
 Hosts without hooks run the base flow unchanged; hooks are optional.
 

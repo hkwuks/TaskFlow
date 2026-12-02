@@ -35,6 +35,21 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 修复已归档工作树的空闲识别和复用，保留多会话占用与安
+
+- ID: TF-20261202-a2ffc4
+- Status: in_progress
+- Priority: normal
+- Owner: Unknown
+- Source: user
+- Kind: defect
+- Added: 2026-12-02
+- Updated: 2026-12-02
+- Goal: 修复已归档工作树的空闲识别和复用，保留多会话占用与安全交接
+- Task: `TaskFlowDocs/2026-12-02-worktree-idle-reuse/`
+- Initial files: plan.md=b30e242d07e83780542781c826296b496d39757d775962c4a90850524d11fa99 prd.md=fb245fb52b34e7648eabea2b3e6135dd73ce10d6752e008035b6b737e25b852a spec.md=8e8156b910c46d85da90c97e9217e12d9ad687779dc459b2ce679c4316f223dd
+- Next action: Complete PRD / Spec / Plan and request approval.
+
 ## 让研究证据支撑研究型任务的 PRD、Spec 和 Plan
 
 - ID: TF-20261201-d3ab22

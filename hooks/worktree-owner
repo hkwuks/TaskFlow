@@ -10,7 +10,7 @@ owner_load() {
   receipt="$gitdir/taskflow/ownership"
   branch="$(git -C "$root" symbolic-ref --quiet HEAD)" || branch=@detached
   head="$(git -C "$root" rev-parse --verify 'HEAD^{commit}')" || return 1
-  members=(); trusted=no; state=unknown; observed=absent
+  members=(); trusted=no; state=unknown; observed=absent; owner_reason=missing-record
   [ ! -L "$gitdir/taskflow" ] && [ ! -L "$receipt" ] || return 1
   [ -e "$receipt" ] || return 0
   [ -f "$receipt" ] || return 1
@@ -31,11 +31,23 @@ owner_load() {
     [ "$ended" = yes ] || return 1
   } < "$receipt"
   [ "$observed" = "$(git -C "$root" hash-object --no-filters "$receipt")" ] || return 1
-  if [ "$saved_root" != "$root" ] || [ "$saved_dir" != "$gitdir" ] || [ "$saved_branch" != "$branch" ]; then
-    state=stale; trusted=no
+  owner_reason=''
+  if [ "$saved_dir" != "$gitdir" ] || [ "$saved_branch" != "$branch" ]; then
+    state=stale; trusted=no; owner_reason=worktree-identity-changed
+  elif [ "$saved_root" != "$root" ]; then
+    # A Git move can preserve an existing release, but cannot establish one.
+    if [ "$trusted" = yes ] && [ -z "${members[*]-}" ] && [ "$saved_head" = "$head" ] &&
+      [[ "$saved_root" = /* || "$saved_root" = [A-Za-z]:/* ]] &&
+      [ ! -e "$saved_root" ] && [ ! -L "$saved_root" ] &&
+      git -C "$root" worktree list --porcelain | grep -Fx -- "worktree $root" >/dev/null; then
+      state=released
+    else
+      state=stale; trusted=no; owner_reason=worktree-location-changed
+    fi
   elif [ -n "${members[*]-}" ]; then state=occupied
-  elif [ "$saved_head" != "$head" ]; then state=stale; trusted=no
+  elif [ "$saved_head" != "$head" ]; then state=stale; trusted=no; owner_reason=head-changed
   elif [ "$trusted" = yes ]; then state=released
+  else owner_reason=untrusted-release
   fi
 }
 owner_save() {
@@ -60,6 +72,7 @@ owner_join() {
 }
 owner_report() {
   printf '%s observed=%s' "$state" "$observed"
+  if [ -n "$owner_reason" ]; then printf ' reason=%s' "$owner_reason"; fi
   local member
   for member in "${members[@]+"${members[@]}"}"; do printf ' session=%s' "$member"; done
   printf '\n'
