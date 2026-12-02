@@ -1,6 +1,6 @@
 # 升版时逐项核对有效设计
 > Task version: v2
-> Status: ready
+> Status: in_progress
 
 ## Goal
 

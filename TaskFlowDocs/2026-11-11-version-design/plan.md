@@ -1,6 +1,6 @@
 # Plan — 升版时逐项核对有效设计
 > Task version: v2
-> Status: ready
+> Status: in_progress
 
 ## Spec Pointers
 
@@ -25,7 +25,7 @@
 
 ## Preconditions
 
-- 用户已同意整体方向。当前计划待批准后才实施。
+- 用户已经批准本版计划，批准项见下方记录。
 - 当前分支源于已核对的远端 main。如开始编码前 main 包含相关规则改动，先同步并按仓库规定核对五宿主要求。
 
 ## Plan Review
@@ -37,11 +37,12 @@
 
 ## Approval
 
-- Status: requested
-- Approved by: pending
-- Approved at: pending
-- Approved version: pending
-- Approved scope: pending
+- Status: approved
+- Approved by: user
+- Approved at: 2026-12-02 11:14 +0800
+- Approved version: v2
+- Approved scope: PRD / Spec / Plan
+- Approved repository checks: 9c3a8afa174e1aef582e1602240cf8d710a5d8ab
 
 ## Repository Rule Checks
 
@@ -60,12 +61,12 @@
 - Dependencies: 用户批准 v2。
 - Files: hooks/version、版本参考和独立测试夹具。
 - Implementation checklist:
-  - [ ] 在升版改变根正文之前，从旧版提取可定位事项和已完成步骤状态，保留来源版本、文档位置和对应凭据。
-  - [ ] 允许主代理从旧正文补录关键的未结构化事项。给出保留、修改、延期、废止以及整体变向的记录格式。
+  - [x] 在升版改变根正文之前，从旧版提取可定位事项和已完成步骤状态，保留来源版本、文档位置和对应凭据。
+  - [x] 允许主代理从旧正文补录关键的未结构化事项。给出保留、修改、延期、废止以及整体变向的记录格式。
 - Acceptance: 相同旧版产生可稳定核对的清单，根正文与历史归档保持现行行为。
 - Verification: 使用包含三个文档、一个已完成步骤和一条未结构化约束的隔离任务，比较升版前后产物。
 - Rollback: 回退清单生成，保留已有归档和审批记录。
-- Status: pending
+- Status: done
 
 ### Step 2 — 在实际批准入口核查遗漏
 
@@ -73,12 +74,12 @@
 - Dependencies: Step 1 提供绑定到旧版本的来源。
 - Files: hooks/task、共用检查器及工件参考。
 - Implementation checklist:
-  - [ ] 核对覆盖、目标位置、延期条件和废止原因。旧版链接本身不能当作新版正文。
-  - [ ] 对已完成条目区分沿用旧证据和使用新输入重跑。记录新的明确决策，由评审判断语义。
+  - [x] 核对覆盖、目标位置、延期条件和废止原因。旧版链接本身不能当作新版正文。
+  - [x] 对已完成条目区分沿用旧证据和使用新输入重跑。记录新的明确决策，由评审判断语义。
 - Acceptance: 沙箱内真实 task approve 拒绝遗漏、旧链接替代和无理由废止；完整调整或有清楚范围的变向能批准。
 - Verification: 比对失败前后的 Plan 审批字段、源快照以及成功批准的版本。
 - Rollback: 回退升级审批的新增检查，保留普通批准行为。
-- Status: pending
+- Status: done
 
 ### Step 3 — 重放 GoGo 版本变更并核对宿主
 
@@ -97,7 +98,18 @@
 
 ## Verification / Review
 
-- 已对照原仓库规则与实际 GoGo 案例的完成和待验证步骤。当前仅为待审设计。
+- 2026-12-02 Step 2: 真实批准拒绝未对照、缺项、错误目标和无理由废止。逐项映射后获批，换方向的结构也通过检查。
+
+- 2026-12-02 Step 1: 在 GoGo 合成任务升 v2 检查来源清单与 v1 Plan 字节一致，内容包括首派、权限、附件、步骤既有状态和验收。
+
+- `test-version-inheritance` 定向回归通过。升版前的独立首派、权限与附件、失败修订、旧回执都进入清单。把组队放到 Step 1 后，真实批准拒绝仅贴旧版链接、遗漏、指错新版位置、无理由废止和跳过未批准的继承，逐项映射后批准 v2。另验整体换方向的记录格式。
+- 五个 Agent 的配置和启动器已通过合成事件复核，详见 `reference/host-checks.md`。
+
+- host-coverage/claude-code: verified | reference/host-checks.md
+- host-coverage/codex: verified | reference/host-checks.md
+- host-coverage/codebuddy: verified | reference/host-checks.md
+- host-coverage/dsh: verified | reference/host-checks.md
+- host-coverage/trae: verified | reference/host-checks.md
 
 ## Change Log
 

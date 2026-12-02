@@ -65,12 +65,32 @@ Treat a Task version change as one operation. Archive only the core documents wh
 3. For each core document whose approved content materially changed, copy its prior version into `old/vN/`; do not duplicate unaffected core documents.
 4. Update the retained root documents to `vN+1` in one pass; absent optional documents remain absent.
 5. Set the root PRD and Plan to `ready` and invalidate the prior Approval record. Use the retained documents as the new-version baseline: preserve valid requirements, design, decisions, constraints, and completed Plan steps; amend only affected content, and identify changes or retirements and their reasons in the `version.md` change summary.
-6. Check that all existing core documents agree on the new version. Compare them with the superseded version before approval: verify unaffected design and completed work remain represented, and review the stated reasons for changed or retired content.
+6. Check that all existing core documents agree on the new version. Compare them with the superseded documents and fill in the inheritance record before approval.
 7. Return to `ready` and obtain user approval before implementation.
 
 Design documents may stay out of Git: file-mode archival remains a valid recovery store. When a prior core document is not recoverable from an existing archive (for example, no baseline snapshot exists and the design must not be committed), keep a full `snapshot/` under `old/vN/`. Apply file-mode patches only in a new temporary restore root and verify with `diff --exit-code` or checksums; never restore by overwriting the current task directory.
 
 If interrupted, retain the old version and mark the task `blocked`; do not leave mixed `v1`/`v2` documents.
+
+### Inheritance record
+
+For a superseded approved version, `version` records old PRD and Spec sections and list items, plus each numbered Plan step and its recorded status, under `## Inheritance Baseline` in `old/vN/version.md`. The IDs use the file and line number before the bump. Read the superseded documents as well. Add material conditions embedded in prose using their old file and line number when that file is archived. For material prose kept only in Git, map the captured section and name the condition in the current destination.
+
+Use the exact heading and pipe delimiters in the current Plan. Replace the illustrative IDs and destinations with entries from the task.
+
+```markdown
+## Version Inheritance
+
+- prd.md:14 | retained | prd.md#Requirements
+- spec.md:27 | revised | spec.md#Dispatch Rules | Team selection moves to the first stage. The initial dispatch still runs independently.
+- prd.md:40 | deferred | Revisit the optional cohort when its input manifests can be compared.
+- spec.md:31 | retired | The upstream now delivers one supported format, so approval for the historical conversion is no longer needed.
+- plan.md:56 | retained | plan.md#Verification / Review
+```
+
+Each retained or revised item points to a unique heading with content in the current PRD, Spec, or Plan. For a completed step, state at that destination whether the existing evidence is still valid and where to find it, or which change calls for a rerun. Document the condition or phase for deferral and the reason for retirement. If the user is reviewing an entirely new direction, use `- Replaced scope: <old scope, what replaces it, and why>`. Individually map any old commitments that still carry forward.
+
+Approval checks the recorded IDs and destinations. The Agent compares their meaning to the old documents and presents material changes, missing evidence, or the replacement scope for user review. While an inherited Plan is awaiting approval, revise it in place to keep the pending review attached to the approved baseline.
 
 ## Safe completion and reopening
 

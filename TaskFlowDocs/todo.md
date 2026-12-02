@@ -1,7 +1,7 @@
 ## 任务文档升版时继承并修订已有设计
 
 - ID: TF-20261111-257dbf
-- Status: promoted
+- Status: in_progress
 - Goal: 排查任务因新需求或改动升版时 PRD、Spec、Plan 等设计被整体丢弃的问题；保留历史版本，并让新版本继承仍有效的需求、设计和决策，按实际变化补充、修改或明确废止，避免任务偏离已有设计。
 - Task: `TaskFlowDocs/2026-11-11-version-design/`
 - Next action: Re-approve the new Task version before core changes.
@@ -35,6 +35,14 @@ has an issue number or URL.
 ## Items
 
 <!-- Add new items at the top using the template below. -->
+
+## 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准
+
+- ID: TF-20261202-34dd60
+- Status: done
+- Goal: 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准与完成时逐项核查仓库声明的要求
+- Task: `TaskFlowDocs/achieved/2026-12-02-repository-rule-checks/`
+- Next action: None — completed and archived.
 
 ## 让研究证据支撑研究型任务的 PRD、Spec 和 Plan
 
@@ -1462,12 +1470,4 @@ has an issue number or URL.
 - Goal: Replace the untranslated Chinese Trae UI switch name in the English docs with its documented English label (Import Hook configuration in CLAUDE), verified against docs.trae.ai
 - Task: None — direct docs change in `docs/trae-lang`; the English text now cites the English doc set and its labels, `README.zh-CN.md` keeps the Chinese pair.
 - Next action: None — completed.
-
-## 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准
-
-- ID: TF-20261202-34dd60
-- Status: done
-- Goal: 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准与完成时逐项核查仓库声明的要求
-- Task: `TaskFlowDocs/achieved/2026-12-02-repository-rule-checks/`
-- Next action: None — completed and archived.
 
