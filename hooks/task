@@ -2207,6 +2207,7 @@ STAGE_LINES
     printf '\n'
     bash "$SCRIPT_DIR/version-inheritance" approve "$base" || exit 1
     repository_checks="$(bash "$SCRIPT_DIR/repository-rule-checks" approve "$root" "$base")" || exit 1
+    bash "$SCRIPT_DIR/research-planning" "$base" || exit 1
     approved_at="$(date '+%Y-%m-%d %H:%M %z')"
     approved_scope=""
     [ -f "$prd" ] && approved_scope="PRD"
