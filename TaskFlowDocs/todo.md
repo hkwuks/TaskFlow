@@ -121,13 +121,13 @@ has an issue number or URL.
 ## Prevent capability evidence crossing task and stage boundaries while preserving
 
 - ID: TF-20261121-1cee4b
-- Status: in_progress
+- Status: promoted
 - Priority: normal
 - Owner: Unknown
 - Source: user:2026-11-21
 - Kind: defect
 - Added: 2026-11-21
-- Updated: 2026-11-21
+- Updated: 2026-12-02
 - Goal: Prevent capability evidence crossing task and stage boundaries while preserving legacy ledgers and unaided declarations
 - Task: `TaskFlowDocs/2026-11-21-capability-attribution/`
 - Next action: Complete PRD / Spec / Plan and request approval.

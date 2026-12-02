@@ -1,10 +1,12 @@
 # 能力调用证据的任务和阶段归属
-> Task version: v2
-> Status: in_progress
+> Task version: v3
+> Status: ready
 
 ## Goal
 
 阻止其他任务或阶段的能力调用记录释放当前阶段，同时保留无合适能力时显式 unaided 的选择；明确诊断 WSL Git 无法读取 Windows worktree 元数据的情况。
+
+v3 同时防止同一阶段内把资料查找、工作区准备或例行验证冒记为阶段能力。PR #150 已交付 v2 的身份绑定和工作区诊断，保留现有能力引入机制。
 
 ## Task Kind
 
@@ -21,6 +23,9 @@
 - 保留显式 unaided、未观察到的真实调用的 declared 路径及可恢复的工作区交接。
 - 适配所有已声明宿主可支持的事件路径；不能支持的明确说明及安全回退。
 - WSL 下识别 Git 输出中明确的 Windows worktree 元数据路径错配，并提示在 Windows 使用 Git for Windows 的 Bash 重试；不修改 Git 元数据或自动转换路径。
+- Agent 按所需能力选择当前阶段要使用的调用。资料检索、工作区操作和测试执行按实际用途记录。
+- 批准时，已观察调用或真实但宿主不可观察的显式声明，应能定位到当前版本的具体阶段产物。Agent 核对它对需求、设计决策、实施步骤或测试方案的实际贡献。
+- 允许更正当前待批准版本的阶段登记，包括重新选择能力和切换至 Unaided。保留原始调用和更正记录。
 
 ## Acceptance Criteria
 
@@ -30,12 +35,13 @@
 - 正常工作区交接、恢复、批准核对、失败和并发场景不丢失证据。
 - 增加可复现的回归验证，并更新实际行为及用户操作文档。
 - 模拟 WSL 错配时报告具体原因和操作建议；普通不可访问路径不被误诊；正常 Windows/Linux 检查不变。
+- 重放「代码检索已使用，Agent 却把它声明为 PRD 能力」的情形。工具名对得上但缺少有效阶段贡献和产物定位时，真实批准命令拒绝；保持普通查阅、合法贡献及无工具过程可用。
+- 更正后，新批准只看当前版本的有效选择；旧批准和原始记录可以读回。另一版本、另一任务或另一个会话不得被更正命令误改。
 
 ## External Facts
 
-- Depends on external facts: yes
-- Source: https://code.claude.com/docs/en/hooks
-- What it settled: Claude Code 的开始与完成事件文档包含 session_id 和 tool_use_id；真实宿主是否按此投递仍需验证。
+- Depends on external facts: no
+- Why not: v3 核对仓库中已有事件字段和批准逻辑，依据 `hooks/capability-context`、`hooks/capability-evidence`、`hooks/task` 与合成输入。v2 的宿主文献记录保存在 `old/v2/prd.md`。
 
 ## In Scope
 
@@ -51,4 +57,4 @@
 
 ## Open Questions
 
-无。用户确认同时修复任务和阶段、保留旧证据并保留 unaided。
+用户确认按具体阶段贡献判断，批准要求当前产物定位，允许更正待批准版本并保全原始记录。

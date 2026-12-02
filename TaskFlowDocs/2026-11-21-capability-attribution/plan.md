@@ -1,6 +1,6 @@
 # Plan — 能力调用证据归属
-> Task version: v2
-> Status: in_progress
+> Task version: v3
+> Status: ready
 
 ## Spec Pointers
 
@@ -26,31 +26,40 @@
 
 ## Skills / Tools Used
 
-- [PRD] Declared `agent-skills:debugging-and-error-recovery` — purpose: 分析缺陷根因；outcome: 已读取调查流程；incorporated: 从生产证据处定位归属缺失，并要求回归验证。
+- [PRD] Unaided — considered: defect investigation。根据真实会话登记、工件和批准代码定位误标边界，按用户确认形成验收。
 - [Spec] Unaided — 使用模型自身能力分析设计；considered: architecture and design
 - [Plan] Unaided — 使用模型自身能力拆分工作；considered: work breakdown
 - [Test] Unaided — 使用模型自身能力设计回归；considered: testing strategy
 
 ## Preconditions
 
-- 独立工作区 `D:/WorkSpace/Agent/TaskFlow/.worktrees/2026-11-21-capability-attribution`，分支 `fix/capability-attribution`；本变更属于插件自身行为。
+- v3 独立工作区 `D:/WorkSpace/Agent/TaskFlow/.worktrees/2026-12-02-stage-capability-review`，分支 `fix/2026-12-02-stage-capability-review`；已核对目标仓库 main。本变更属于插件自身行为。
 - 用户选择同时修复跨任务和跨阶段、保留无法归属的旧账本、保留显式 unaided；同意 worktree 问题按提示方式修复。
 - 本仓库偏好 CI 覆盖可自动化验证；真实 Claude 宿主验证与合成测试分开报告。
 
 ## Plan Review
 
 - Verdict: sound
-- Coverage: 覆盖记录、门禁、审批、交接、旧账本、文档及测试。
-- Verifiability: 以跨任务、跨阶段和匹配证据的失败/通过矩阵验证，并回归恢复及并发。
-- Layer ownership: 在证据生产时绑定身份，消费和审批验证，不通过修改下游文案掩盖。
+- Coverage: 保留 v2 的身份绑定、交接及工作树诊断，Step 5–7 覆盖选定调用、贡献定位、当前草稿更正及五宿主。
+- Verifiability: 回放资料查找误标为 PRD 的真实形态，分别验证被拒、正常工具和 Unaided 的结果及审批前后的账本。
+- Layer ownership: 观察层记录已选调用，批准核对有效归属和产物定位，实际贡献由 Agent 核查。
 
 ## Approval
 
-- Status: approved
-- Approved by: user
-- Approved at: 2026-11-21 11:34 +0800
-- Approved version: v2
-- Approved scope: PRD / Spec / Plan
+- Status: requested
+- Approved by: pending
+- Approved at: pending
+- Approved version: pending
+- Approved scope: pending
+
+## Repository Rule Checks
+
+- host-coverage: applies
+- host-coverage/claude-code: Step 7 | 核对安装接线及候选启动器的合成选择与归属。
+- host-coverage/codex: Step 7 | 通过 Codex 配置的 Windows 入口核对调用捕获及真实批准夹具。
+- host-coverage/codebuddy: Step 7 | 核对直接 Bash 入口、工具事件及显式声明回退。
+- host-coverage/dsh: Step 7 | 用桥接字段形态核对候选脚本和声明回退。
+- host-coverage/trae: Step 7 | 验证当前工作树及手工声明流程，并记录宿主事件是否可观察。
 
 ## Steps
 
@@ -106,6 +115,47 @@
 - Rollback: 回滚本 Step 的检查器、测试及文档改动。
 - Status: done
 
+### Step 5 — 绑定选定的阶段调用
+
+- Goal: 让同阶段的资料或执行工具保持实际用途。
+- Dependencies: v3 获得批准。
+- Files: 阶段上下文、事件记录、释放和相应文档。
+- Implementation checklist:
+  - [ ] 在实际选择时携带调用身份并验证跨会话及乱序。
+  - [ ] 保留现有无工具方式和各宿主可观察的调用方式。
+- Acceptance: 同阶段多次资料调用不会占用选定调用的阶段位置，正向匹配保留。
+- Verification: 合成不同身份、同阶段、失败事件和交错配对，再回归 v2。
+- Rollback: 回退 v3 的选择扩展，保留已合入的 v2。
+- Status: pending
+
+### Step 6 — 核对实际贡献并可更正登记
+
+- Goal: 阻止只有工具名或没有产物位置的阶段记录通过批准。
+- Dependencies: Step 5 和现有批准入口。
+- Files: `task approve`、阶段更正流程、工件和运行时参考。
+- Implementation checklist:
+  - [ ] 对观察及声明校验当前版本的有效记录、贡献和产物定位。
+  - [ ] 在原有锁范围内更正待批准阶段，保留旧记录和原因。
+  - [ ] 验证普通辅助操作加 Unaided 可用，且不影响原有批准。
+- Acceptance: 实际批准拒绝代码检索的裸 PRD 声明及错误或不存在的产物。可更正并按真实路径批准。
+- Verification: 对比原始复现及成功批准输出。读回被拒、已更正、旧版本、其他阶段及并发状态。
+- Rollback: 回退 v3 审批约束及新更正入口，保留历史。
+- Status: pending
+
+### Step 7 — 回归五宿主与研究兜底
+
+- Goal: 两条研究路径及阶段归属在新规则下仍可使用。
+- Dependencies: Step 6。
+- Files: 定向用例、共用测试、候选 Skill 和宿主验证记录。
+- Implementation checklist:
+  - [ ] 以因子挖掘误标的合成案例验证拒绝、改正及成功路径，原文档只作为调查证据。
+  - [ ] 跑资料辅助加 Unaided 与实际阶段贡献两种研究计划。
+  - [ ] 按声明逐一验收五宿主，区分入口、合成事件和真实会话。
+- Acceptance: 工具只有实际贡献并定位产物才计阶段，兜底仍能通过审批。
+- Verification: 定向与平台冒烟，按宿主逐项记录结果及限制。
+- Rollback: 回退 v3 新增行为和相应夹具。
+- Status: pending
+
 ## Checkpoints
 
 - 仅在用户批准当前 Plan 后实施。
@@ -128,6 +178,7 @@
 - v1：确认范围和归属设计。
 - v2：按用户要求在同一工作区加入 WSL / Windows worktree 路径错配提示。
 - 工作修订：核对 Claude Code 官方 hook 字段，修正 External Facts 为 yes；不改变已批准的身份绑定契约。
+- v3：PR #150 中的 v2 实现和 WSL 诊断见 `old/v2`。用户确认按实际贡献和产物定位校验，并可审计更正草稿的登记。
 
 ## Follow-ups
 
@@ -137,3 +188,4 @@
 
 - v1 — 能力归属；已归档于 `old/v1/`。
 - v2 — 在保留 v1 的基础上加入 worktree 诊断。
+- v3 — 阶段能力选择、贡献定位与待批准阶段更正。
