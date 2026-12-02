@@ -109,6 +109,7 @@
 - 五个 Agent 的配置和启动器已通过合成事件复核，详见 `reference/host-checks.md`。
 - 工具选择修订后，Windows 定向回归通过 `test-research-planning`、`test-capability-attribution` 和 `smoke-test-windows.ps1` 的生命周期及写入保护路径。静态核对确认研究流程和夹具使用能力类别或通用模拟标识。
 - 兜底质量复验：用隔离的历史决策检索案例从零编写 PRD、Spec、Plan，四个阶段均登记 Unaided，真实 `task approve` 通过。按 Plan 读回输入路径、冻结和配对结果，完整四组时输出试用建议，两种方式的中位数为 74 秒和 46.5 秒。删除一条回执后，Plan 的停止条件输出待补的 Q4 并延期决策。数据及结果仅用于合成验证。
+- 阶段能力 v3 集成回归：有工具的研究夹具将阶段贡献关联到实际计划步骤。该夹具在本分支和临时组合的批准入口均通过，Unaided 与证据不足拒绝路径继续可用。
 
 - host-coverage/claude-code: verified | reference/host-checks.md
 - host-coverage/codex: verified | reference/host-checks.md

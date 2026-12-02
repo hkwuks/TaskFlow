@@ -153,6 +153,10 @@ PLAN
 - Next condition: Select a team only when all three attempts meet the decision rule. Record unresolved evidence gaps.
 - Status: pending
 PLAN
+  if [ "$path" = declared ]; then
+    printf '\n%s\n\n%s\n' '## Capability Contributions' \
+      '- [Plan] `fixture:option-review` | plan.md#Step 1 — Audit GoGo input and shortlist candidate teams | Separate shortlisting with matched inputs from later dispatch trials.'
+  fi
 }
 
 setup_task unaided small
