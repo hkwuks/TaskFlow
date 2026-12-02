@@ -46,7 +46,7 @@ fi
 needs=0
 echo "Repository: $root"
 
-jversion() { sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1" | head -1; }
+jversion() { sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$@" | head -1; }
 
 # Reads one scalar field *inside the plugin's `source` object* rather than
 # anywhere in the file. A flat "first match wins" scan would silently read the
@@ -54,10 +54,11 @@ jversion() { sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "
 # second plugin entry, a later `ref`/`sha` pair), and a wrong pin read is
 # precisely the failure this check exists to catch. The address range bounds the
 # match to the object.
-source_fields() { sed -n '/"source"[[:space:]]*:[[:space:]]*{/,/}/p' "$1"; }
+source_fields() { sed -n '/"source"[[:space:]]*:[[:space:]]*{/,/}/p' "$@"; }
 jpin() {
-  source_fields "$1" \
-    | sed -n "s/.*\"$2\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" \
+  local key="$1"; shift
+  source_fields "$@" \
+    | sed -n "s/.*\"$key\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" \
     | head -1
 }
 
@@ -264,7 +265,7 @@ check_tagged_release() {
     return 1
   }
   for file in "$claude_manifest" "$codex_manifest" "$codebuddy_manifest" "$dsh_manifest"; do
-    tagged="$(git show "$tag_commit:$file" 2>/dev/null | jversion -)" || return 1
+    tagged="$(git show "$tag_commit:$file" 2>/dev/null | jversion)" || return 1
     version="${tagged%%+*}"
     [ "$version" = "$claude_v" ] || { echo "- $tag_ref:$file has version ${version:-nothing}, expected $claude_v"; return 1; }
   done
@@ -292,19 +293,19 @@ if [ "$prepare" = yes ]; then
   fi
 fi
 for catalog in "$marketplace" "$codebuddy_marketplace"; do
-  pin_ref="$(jpin "$catalog" ref)"
-  pin_sha="$(jpin "$catalog" sha)"
+  pin_ref="$(jpin ref "$catalog")"
+  pin_sha="$(jpin sha "$catalog")"
   if [ "$prepare" = yes ] || { [ -n "$pin_ref" ] && ! source_fields "$catalog" | grep -q '^[[:space:]]*"sha"[[:space:]]*:'; }; then
     tag_only=$((tag_only + 1))
-    if [ "$pin_ref" != "$release_tag" ] || [ -z "$(jpin "$catalog" url)" ] ||
+    if [ "$pin_ref" != "$release_tag" ] || [ -z "$(jpin url "$catalog")" ] ||
        source_fields "$catalog" | grep -q '^[[:space:]]*"sha"[[:space:]]*:'; then
       echo "- $catalog must use ref $release_tag alone"
       needs=1
     elif [ "$prepare" = no ]; then
       if [ -z "$tag_commit" ] || ! tagged_catalog="$(git show "$tag_commit:$catalog" 2>/dev/null)" ||
-         [ "$(printf '%s\n' "$tagged_catalog" | jpin - ref)" != "$release_tag" ] ||
-         printf '%s\n' "$tagged_catalog" | source_fields - | grep -q '^[[:space:]]*"sha"[[:space:]]*:' ||
-         [ "$(printf '%s\n' "$tagged_catalog" | jpin - url)" != "$(jpin "$catalog" url)" ]; then
+         [ "$(printf '%s\n' "$tagged_catalog" | jpin ref)" != "$release_tag" ] ||
+         printf '%s\n' "$tagged_catalog" | source_fields | grep -q '^[[:space:]]*"sha"[[:space:]]*:' ||
+         [ "$(printf '%s\n' "$tagged_catalog" | jpin url)" != "$(jpin url "$catalog")" ]; then
         echo "- $tag_ref:$catalog does not carry the same ref-only plugin source"
         needs=1
       else

@@ -210,6 +210,8 @@ TaskFlow 以插件形式分发（Claude Code / Codex / CodeBuddy 同一套市场
 
 从 `v1.3.1` 起，一个发布标签包含对应版本的市场目录和插件内容。
 
+Claude Code 或 Codex 已注册 `taskflow` 市场时，切换到指定版本前，先在对应宿主运行 `claude plugin marketplace remove taskflow` 或 `codex plugin marketplace remove taskflow`，再添加指定版本的市场并重新安装插件。Claude Code 市场来源由管理员管理时，需更新对应设置。
+
 ```bash
 claude plugin marketplace add 'https://github.com/hkwuks/TaskFlow.git#v1.3.1'
 claude plugin install taskflow@taskflow

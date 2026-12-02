@@ -244,6 +244,8 @@ TaskFlow ships as a Claude Code / Codex / CodeBuddy / dsh plugin: the `hooks/`, 
 
 Starting with `v1.3.1`, one release tag contains both the marketplace catalog and the same plugin version.
 
+When switching an existing Claude Code or Codex marketplace to a specific version, remove its `taskflow` registration in the corresponding host first with `claude plugin marketplace remove taskflow` or `codex plugin marketplace remove taskflow`. Then add the pinned marketplace and install the plugin again. If an administrator manages the Claude Code source, update that setting instead.
+
 ```bash
 claude plugin marketplace add 'https://github.com/hkwuks/TaskFlow.git#v1.3.1'
 claude plugin install taskflow@taskflow
