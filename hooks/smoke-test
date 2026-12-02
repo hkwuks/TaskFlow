@@ -32,6 +32,7 @@ fi
 
 bash "$HERE/test-task-integrity" "$tmp/task-integrity"
 bash "$HERE/test-recurring-tasks" "$tmp/recurring-tasks"
+bash "$HERE/test-recurring-schedule" "$tmp/recurring-schedule"
 bash "$HERE/test-ledger-lock" "$tmp/ledger-lock-fixture"
 bash "$HERE/test-reuse-worktree" "$tmp/reuse-worktree-fixture"
 bash "$HERE/test-capability-context" "$tmp/capability-context-fixture"
