@@ -103,6 +103,7 @@
 - 2026-12-02：CodeBuddy 2.188.1 从 v9.8.7 的本地 Git checkout 注册市场并安装，缓存清单读回 9.8.7。没有采用未通过测试的远端市场 URL 追加 #版本入口。
 - 2026-12-02：从已发布的 v1.3.0 隔离检出读回 dsh bundle 版本和 Trae 需要复制的 hook 配置及 Skill。此检查覆盖标签内容，宿主运行另计。
 - 2026-12-02：复现 Windows Git Bash 对带斜线的 ref:path 参数转换。先解析精确标签，再只在检查器内部按对象读取市场目录和四份 manifest。
+- PR #163 首轮 Ubuntu 冒烟发现发布文档精简后漏掉两条既有表述。保留发布不建开发任务和按贡献规范处理直接发布的要求，重新跑三平台。
 
 - host-coverage/claude-code: verified | reference/host-checks.md
 - host-coverage/codex: verified | reference/host-checks.md

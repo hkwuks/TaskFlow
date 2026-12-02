@@ -1,6 +1,6 @@
 # Release process
 
-Run this process directly on the base checkout. A release ships previously merged work and has no TaskFlow Todo or development worktree. The release owner approves the exact release commit before an annotated tag is created, a ref is pushed, or a GitHub Release is published.
+Run this process directly on the base checkout. A release ships previously merged work and does not create a TaskFlow task or a `todo.md` item. The release owner approves the exact release commit before an annotated tag is created, a ref is pushed, or a GitHub Release is published.
 
 ## Prepare the release
 
@@ -23,6 +23,8 @@ The local checks inspect release metadata and the Skill. The three-platform Hook
 ## Publish the approved commit
 
 Both marketplace catalogs and the plugin files live in the same release commit. A catalog has one Git selector, `"ref": "vX.Y.Z"`. The tag name is known during preparation, and Git resolves it at install time. The catalog on `main` continues pointing to the latest stable release while development moves forward.
+
+Follow `CONTRIBUTING.md` for the bookkeeping that belongs to no development task. The release owner must be able to push the target branch and tag together.
 
 1. Verify `HEAD` still equals the approved release commit. Confirm remote `main` is the expected base and neither `refs/tags/vX.Y.Z` nor `refs/heads/vX.Y.Z` exists on the target remote. Stop on an existing ref or an inconclusive remote check.
 2. Create an annotated tag named `vX.Y.Z` with subject `TaskFlow X.Y.Z`, verify it resolves to the approved commit, and run the release check in its default mode.
