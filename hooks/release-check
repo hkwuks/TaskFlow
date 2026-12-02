@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # release-check — read-only version-consistency check for a release.
-# Usage: release-check [repository-root]
+# Usage: release-check [--prepare] [repository-root]
 # Every version literal a release has to move must agree, and the marketplace pin
 # must resolve to the commit it names. Not attached to automatic hooks.
 set -euo pipefail
 LC_ALL=C
 export LC_ALL
 
+prepare=no
+if [ "${1:-}" = --prepare ]; then prepare=yes; shift; fi
+[ "$#" -le 1 ] || { echo 'usage: release-check [--prepare] [repository-root]' >&2; exit 2; }
 root="${1:-$(git rev-parse --show-toplevel 2>/dev/null || true)}"
 if [ -z "$root" ] || [ ! -d "$root" ]; then
   echo "STATUS: blocked"
@@ -43,7 +46,7 @@ fi
 needs=0
 echo "Repository: $root"
 
-jversion() { sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1" | head -1; }
+jversion() { sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$@" | head -1; }
 
 # Reads one scalar field *inside the plugin's `source` object* rather than
 # anywhere in the file. A flat "first match wins" scan would silently read the
@@ -51,9 +54,11 @@ jversion() { sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "
 # second plugin entry, a later `ref`/`sha` pair), and a wrong pin read is
 # precisely the failure this check exists to catch. The address range bounds the
 # match to the object.
+source_fields() { sed -n '/"source"[[:space:]]*:[[:space:]]*{/,/}/p' "$@"; }
 jpin() {
-  sed -n '/"source"[[:space:]]*:[[:space:]]*{/,/}/p' "$1" \
-    | sed -n "s/.*\"$2\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" \
+  local key="$1"; shift
+  source_fields "$@" \
+    | sed -n "s/.*\"$key\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" \
     | head -1
 }
 
@@ -247,7 +252,26 @@ EOF
 check_readme_values README.md "$readme_v"
 check_readme_values README.zh-CN.md "$readme_zh_v"
 
-# The pin is checked against the tag it names, not against the version literals:
+# A published self-pinning catalog and its manifests live in the same tag.
+release_tag="v$claude_v"
+tag_ref="refs/tags/$release_tag"
+# Resolve the exact tag first. Git Bash can rewrite a slash-bearing ref:path
+# argument before Git sees it.
+tag_commit="$(git rev-parse --verify -q "$tag_ref^{commit}" 2>/dev/null || true)"
+check_tagged_release() {
+  local file tagged version
+  git rev-parse --verify -q "$tag_ref^{tag}" >/dev/null || {
+    echo "- $tag_ref is not an annotated release tag"
+    return 1
+  }
+  for file in "$claude_manifest" "$codex_manifest" "$codebuddy_manifest" "$dsh_manifest"; do
+    tagged="$(git show "$tag_commit:$file" 2>/dev/null | jversion)" || return 1
+    version="${tagged%%+*}"
+    [ "$version" = "$claude_v" ] || { echo "- $tag_ref:$file has version ${version:-nothing}, expected $claude_v"; return 1; }
+  done
+}
+
+# Previously published catalogs with a SHA still use their original check.
 # the marketplace intentionally still points at the previous release while the
 # next one is being prepared, so a version comparison would fail on the one run
 # that matters. What must hold is `ref` and `sha` naming the same commit — the
@@ -258,11 +282,37 @@ check_readme_values README.zh-CN.md "$readme_zh_v"
 # would install a different commit depending on which catalog a host reads. Each
 # catalog's pin is read from its own `source` object so the comparison is
 # between the two recorded pins, not between a pin and an unrelated field.
-window_tag=""; window_sha=""
+window_tag=""; window_sha=""; tag_only=0
+if [ "$prepare" = yes ]; then
+  if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    echo "- Release preparation requires a Git checkout"
+    needs=1
+  elif git show-ref --verify --quiet "$tag_ref"; then
+    echo "- $tag_ref already exists; choose an unused release version"
+    needs=1
+  fi
+fi
 for catalog in "$marketplace" "$codebuddy_marketplace"; do
-  pin_ref="$(jpin "$catalog" ref)"
-  pin_sha="$(jpin "$catalog" sha)"
-  if [ -z "$pin_ref" ]; then
+  pin_ref="$(jpin ref "$catalog")"
+  pin_sha="$(jpin sha "$catalog")"
+  if [ "$prepare" = yes ] || { [ -n "$pin_ref" ] && ! source_fields "$catalog" | grep -q '^[[:space:]]*"sha"[[:space:]]*:'; }; then
+    tag_only=$((tag_only + 1))
+    if [ "$pin_ref" != "$release_tag" ] || [ -z "$(jpin url "$catalog")" ] ||
+       source_fields "$catalog" | grep -q '^[[:space:]]*"sha"[[:space:]]*:'; then
+      echo "- $catalog must use ref $release_tag alone"
+      needs=1
+    elif [ "$prepare" = no ]; then
+      if [ -z "$tag_commit" ] || ! tagged_catalog="$(git show "$tag_commit:$catalog" 2>/dev/null)" ||
+         [ "$(printf '%s\n' "$tagged_catalog" | jpin ref)" != "$release_tag" ] ||
+         printf '%s\n' "$tagged_catalog" | source_fields | grep -q '^[[:space:]]*"sha"[[:space:]]*:' ||
+         [ "$(printf '%s\n' "$tagged_catalog" | jpin url)" != "$(jpin url "$catalog")" ]; then
+        echo "- $tag_ref:$catalog does not carry the same ref-only plugin source"
+        needs=1
+      else
+        echo "Marketplace pin ($catalog): $release_tag"
+      fi
+    fi
+  elif [ -z "$pin_ref" ]; then
     echo "Marketplace pin ($catalog): none recorded"
   elif ! pin_commit="$(git rev-parse --verify -q "$pin_ref^{commit}" 2>/dev/null)"; then
     echo "- $catalog ref $pin_ref is not present locally; fetch tags before releasing"
@@ -278,6 +328,17 @@ for catalog in "$marketplace" "$codebuddy_marketplace"; do
     [ -n "$window_sha" ] || { window_tag="$pin_ref"; window_sha="$pin_sha"; }
   fi
 done
+if [ "$tag_only" -gt 0 ]; then
+  if [ "$tag_only" -ne 2 ]; then
+    echo "- Both catalogs must use the same release tag without a SHA"
+    needs=1
+  fi
+  if git show-ref --verify --quiet "refs/heads/$release_tag"; then
+    echo "- A branch named $release_tag conflicts with the release tag"
+    needs=1
+  fi
+  if [ "$prepare" = no ] && ! check_tagged_release; then needs=1; fi
+fi
 
 # The window between the tagged commit and the commit that recorded the pin.
 # `RELEASE.md` makes a release two commits by construction — the tag cannot exist

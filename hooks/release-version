@@ -2,9 +2,8 @@
 # release-version — write every mechanical version literal a release has to move.
 # Usage: release-version <x.y.z> [root]
 #
-# A release moves the same version through six files, and seven of the eight
-# literals are transcription: the four host bundle manifests, and the two
-# `plugin list` sample outputs in each README. Only the `CHANGELOG.md` section is
+# A release updates the four host bundle manifests, both marketplace refs,
+# and the two `plugin list` sample outputs in each README. The `CHANGELOG.md` section is
 # prose, so only that is left to the author — and this command refuses to run
 # until that section exists, which is what binds the prose to the same commit as
 # the literals.
@@ -13,8 +12,7 @@
 # writes nothing a release owner's approval covers — see RELEASE.md, which keeps
 # both the tag and the GitHub Release a manual, approved step.
 #
-# Every check runs before the first byte is written: a refusal leaves all six
-# files exactly as they were.
+# Every check runs before replacing an input file.
 set -euo pipefail
 LC_ALL=C
 export LC_ALL
@@ -40,6 +38,7 @@ codex_manifest=".codex-plugin/plugin.json"
 codebuddy_manifest=".codebuddy-plugin/plugin.json"
 dsh_manifest="package.json"
 readmes="README.md README.zh-CN.md"
+catalogs=".claude-plugin/marketplace.json .codebuddy-plugin/marketplace.json"
 
 # The value of the manifest's `version` key. Read by field name rather than by
 # parsing JSON: CODE_STYLE fixes these manifests' shape, and a parser would be a
@@ -47,8 +46,8 @@ readmes="README.md README.zh-CN.md"
 # same key the same way.
 jversion() { sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1" | head -1; }
 
-# shellcheck disable=SC2086  # $readmes is a deliberate word list
-for file in "$claude_manifest" "$codex_manifest" "$codebuddy_manifest" "$dsh_manifest" $readmes CHANGELOG.md; do
+# shellcheck disable=SC2086  # $readmes and $catalogs are deliberate word lists
+for file in "$claude_manifest" "$codex_manifest" "$codebuddy_manifest" "$dsh_manifest" $readmes $catalogs CHANGELOG.md; do
   [ -f "$file" ] || { echo "release-version: missing $file" >&2; exit 3; }
 done
 
@@ -84,7 +83,7 @@ if ! grep -q "^## \[$new\]" CHANGELOG.md; then
 fi
 
 stamp="$(date +%Y%m%d)"
-work="$(mktemp -d)"
+work="$(mktemp -d "$(pwd -P)/.release-version.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 : > "$work/stage"
 literals=0
@@ -98,12 +97,11 @@ manifest_version() { sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*
 readme_versions() { sed -n 's/^#.*Version:[[:space:]]*\([^[:space:]]*\).*/\1/p' "$1"; }
 
 # stage <path> <sedscript> <expected-value>
-# Runs the script into a temp file beside the target and proves the result before
+# Runs the script into a temp file on the same filesystem and proves the result before
 # recording it. Nothing is moved until every file has staged and verified.
 stage() {
-  local path="$1" script="$2" expected="$3" dir tmp got all
-  dir="$(dirname "$path")"
-  tmp="$(mktemp "$dir/.release-version.XXXXXX")"
+  local path="$1" script="$2" expected="$3" tmp got all want
+  tmp="$(mktemp "$work/rewrite.XXXXXX")"
   if ! sed -f "$script" "$path" > "$tmp"; then
     rm -f "$tmp"
     echo "release-version: rewrite of $path failed" >&2
@@ -115,6 +113,16 @@ stage() {
       all="$(readme_versions "$tmp")"
       got="$(printf '%s\n' "$all" | grep -c -x -F "$expected" || true)"
       want="$(printf '%s\n' "$all" | grep -c . || true)"
+      ;;
+    */marketplace.json)
+      want=1
+      got=0
+      all="$(sed -n '/"source"[[:space:]]*:[[:space:]]*{/,/}/p' "$tmp")"
+      if [ "$(printf '%s\n' "$all" | grep -c '^[[:space:]]*"ref"[[:space:]]*:' || true)" -eq 1 ] &&
+         ! printf '%s\n' "$all" | grep -q '^[[:space:]]*"sha"[[:space:]]*:' &&
+         printf '%s\n' "$all" | tail -n 2 | head -n 1 | grep -Eq "^[[:space:]]*\"ref\": \"v${expected//./[.]}\"[[:space:]]*$"; then
+        got=1
+      fi
       ;;
     *)
       want=1
@@ -171,6 +179,19 @@ printf '/^#.*Version: [0-9][0-9]*\\.[0-9][0-9]*\\.[0-9][0-9]*/s/\\(Version: \\)[
 # shellcheck disable=SC2086  # $readmes is a deliberate word list
 for readme in $readmes; do
   stage "$readme" "$script" "$new"
+done
+
+# The version ref is known before the tagged commit exists.
+script="$work/catalog.sed"
+cat > "$script" <<EOF
+/"source"[[:space:]]*:[[:space:]]*{/,/}/ {
+/^[[:space:]]*"sha"[[:space:]]*:/d
+s/^\([[:space:]]*\)"ref"[[:space:]]*:[[:space:]]*"[^"]*",\{0,1\}[[:space:]]*$/\1"ref": "v$new"/
+}
+EOF
+# shellcheck disable=SC2086  # $catalogs is a deliberate word list
+for catalog in $catalogs; do
+  stage "$catalog" "$script" "$new"
 done
 
 # Every stage succeeded; from here the moves are the only work left, and each is

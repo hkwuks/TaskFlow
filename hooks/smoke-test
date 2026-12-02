@@ -6720,7 +6720,7 @@ grep -q 'is not in the pinned set' "$sch/out" || { echo "FAIL unpinned declarati
 echo ok
 
 echo "== release-version writes every literal, and refuses before it writes any =="
-# The eight literals are one approved version string transcribed into six files,
+# The version literals and both ref-only catalogs use one approved version,
 # so writing them by hand spends tokens on a mechanical edit and is the step that
 # actually drifts. The command's whole contract is "one call, or nothing": every
 # assertion below either checks a written literal or checks that a refusal left
@@ -6734,6 +6734,8 @@ printf '{\n  "name": "dsh-taskflow",\n  "version": "9.9.9",\n  "files": [\n    "
 printf '# Changelog\n\n## [9.9.8] — 2026-09-14\n\nOld.\n' > "$rv/CHANGELOG.md"
 printf '# Readme\n\n```bash\n#   taskflow@taskflow    Version: 9.9.9    Status: enabled\n```\n\n```bash\n#     Version: 9.9.9\n```\n' > "$rv/README.md"
 cp "$rv/README.md" "$rv/README.zh-CN.md"
+printf '{\n  "plugins": [\n    {\n      "source": {\n        "source": "url",\n        "url": "https://example.invalid/taskflow.git",\n        "ref": "v9.9.9",\n        "sha": "0123456789012345678901234567890123456789"\n      }\n    }\n  ]\n}\n' > "$rv/.claude-plugin/marketplace.json"
+cp "$rv/.claude-plugin/marketplace.json" "$rv/.codebuddy-plugin/marketplace.json"
 
 # Each refusal is checked by digest, so "refused" cannot mean "wrote half of it".
 # The captured output lives in `$tmp`, not in the fixture: anything written
@@ -6790,8 +6792,8 @@ grep -q '"version": "9.9.9"' "$rv_done/.claude-plugin/plugin.json" \
 # agrees immediately. That agreement is the point — no second edit, no drift.
 printf '# Changelog\n\n## [9.9.10] — 2026-09-15\n\nNew.\n' > "$rv/CHANGELOG.md"
 bash "$HERE/release-version" 9.9.10 "$rv" >"$tmp/rv-out" 2>&1 || { echo "FAIL release-version refused a valid release:"; cat "$tmp/rv-out"; exit 1; }
-grep -q 'release-version OK: 9.9.9 -> 9.9.10 (8 literals in 6 files)' "$tmp/rv-out" \
-  || { echo "FAIL release-version did not report all eight literals"; cat "$tmp/rv-out"; exit 1; }
+grep -q 'release-version OK: 9.9.9 -> 9.9.10 (10 literals in 8 files)' "$tmp/rv-out" \
+  || { echo "FAIL release-version did not report all ten literals"; cat "$tmp/rv-out"; exit 1; }
 grep -q '"version": "9.9.10"' "$rv/.claude-plugin/plugin.json" || { echo "FAIL claude manifest not written"; exit 1; }
 grep -q '"version": "9.9.10"' "$rv/package.json" || { echo "FAIL dsh manifest not written"; exit 1; }
 # The cachebuster survives with today's date, not the fixture's old one.
@@ -6810,9 +6812,33 @@ grep -q '"node": "9.9.9"' "$rv/.claude-plugin/plugin.json" \
 git -C "$rv" init -q
 git -C "$rv" config user.email smoke@example.invalid
 git -C "$rv" config user.name smoke
+bash "$HERE/release-check" --prepare "$rv" >"$tmp/rv-out" 2>&1 || { cat "$tmp/rv-out"; exit 1; }
+if bash "$HERE/release-check" "$rv" >"$tmp/rv-out" 2>&1; then
+  echo "FAIL ref-only catalogs without a published tag passed"; exit 1
+fi
 git -C "$rv" add -A
 git -C "$rv" commit -qm release
-git -C "$rv" tag v9.9.10
+git -C "$rv" branch v9.9.10
+if bash "$HERE/release-check" --prepare "$rv" >"$tmp/rv-out" 2>&1; then
+  echo "FAIL a same-name branch was accepted for release"; exit 1
+fi
+git -C "$rv" branch -D v9.9.10 >/dev/null
+git -C "$rv" tag -a v9.9.10 -m "TaskFlow 9.9.10"
+bash "$HERE/release-check" "$rv" >"$tmp/rv-out" 2>&1 || { echo "FAIL single-tag release rejected:"; cat "$tmp/rv-out"; exit 1; }
+rv_remote="$tmp/release-version-remote.git"
+git init -q --bare "$rv_remote"
+git -C "$rv" push -q --atomic "$rv_remote" HEAD:refs/heads/main refs/tags/v9.9.10:refs/tags/v9.9.10
+if [ "$(git --git-dir="$rv_remote" rev-parse refs/heads/main)" != "$(git --git-dir="$rv_remote" rev-parse 'refs/tags/v9.9.10^{commit}')" ]; then
+  echo "FAIL the single published tag and main point at different commits"; exit 1
+fi
+if bash "$HERE/release-check" --prepare "$rv" >"$tmp/rv-out" 2>&1; then
+  echo "FAIL an existing published version was accepted for preparation"; exit 1
+fi
+sed 's/"ref": "v9\.9\.10"/"ref": "v9.9.9"/' "$rv/.claude-plugin/marketplace.json" > "$rv/.codebuddy-plugin/marketplace.json"
+if bash "$HERE/release-check" "$rv" >"$tmp/rv-out" 2>&1; then
+  echo "FAIL a ref-only catalog still pointing at the previous version passed"; exit 1
+fi
+# Keep the original legacy pin-window regression below.
 printf '{\n  "plugins": [\n    {\n      "source": {\n        "ref": "v9.9.10",\n        "sha": "%s"\n      }\n    }\n  ]\n}\n' "$(git -C "$rv" rev-parse HEAD)" \
   > "$rv/.claude-plugin/marketplace.json"
 cp "$rv/.claude-plugin/marketplace.json" "$rv/.codebuddy-plugin/marketplace.json"
@@ -6892,17 +6918,12 @@ git -C "$pv" add -A
 git -C "$pv" commit -qm 'point $schema at a working URL'
 bash "$HERE/release-check" "$pv" >"$tmp/rv-out" 2>&1 || { echo "FAIL a catalog edit after the pin was reported as a stray:"; cat "$tmp/rv-out"; exit 1; }
 grep -q 'STATUS: pass' "$tmp/rv-out" || { echo "FAIL a post-pin catalog edit did not pass"; cat "$tmp/rv-out"; exit 1; }
-# The release format is the repository's, and it lives in `RELEASE.md` rather than
-# in a convention people remember: the tag name, the tag subject / release title,
-# and the body's first line. Each is pinned separately because each is a separate
-# thing an operator types, and the 1.0.x/1.1.x split is exactly how one of them
-# drifted unnoticed for eleven releases.
+# Keep the tag, title and first line requirements in the release procedure.
 repo_root="$repo"
 for rel_pin in 'annotated tag named `vX.Y.Z`' \
-               'whose subject line is' \
-               'The release title is' \
-               'before the summary and the release record below' \
-               'the eleven `1.1.x` releases are what the' ; do
+               'git tag -a vX.Y.Z -m "TaskFlow X.Y.Z"' \
+               'with title `TaskFlow X.Y.Z`' \
+               'with `TaskFlow X.Y.Z — YYYY-MM-DD`' ; do
   grep -q -F -- "$rel_pin" "$repo_root/RELEASE.md" \
     || { echo "FAIL RELEASE.md no longer states the release format: $rel_pin"; exit 1; }
 done
