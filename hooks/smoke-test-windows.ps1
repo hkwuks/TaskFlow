@@ -235,7 +235,7 @@ try {
     # below with nothing to release.
     & "$here\run-hook.cmd" capability-context stage $gateRepo '2026-09-11-gate' PRD 'windows-smoke' 'windows:cap'
     if ($LASTEXITCODE -ne 0) { throw 'capability stage selection failed' }
-    $startEvent = '{"hook_event_name":"PreToolUse","cwd":"' + $gateRepo.Replace('\', '\\') + '","session_id":"windows-smoke","tool_use_id":"call-1"}'
+    $startEvent = '{"hook_event_name":"PreToolUse","tool_name":"Skill","tool_input":{"skill":"windows:cap"},"cwd":"' + $gateRepo.Replace('\', '\\') + '","session_id":"windows-smoke","tool_use_id":"call-1"}'
     $verdict = Invoke-Hook 'capability-context start' $startEvent
     if ($verdict.Exit -ne 0) { throw 'capability start failed' }
     $skillEvent = '{"hook_event_name":"PostToolUse","tool_name":"Skill","cwd":"' + $gateRepo.Replace('\', '\\') + '","session_id":"windows-smoke","tool_use_id":"call-1","tool_input":{"skill":"windows:cap"}}'

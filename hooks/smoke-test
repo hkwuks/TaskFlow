@@ -608,7 +608,7 @@ grep -q '"hookSpecificOutput"' "$tmp/nointerp.json" ||
 # commands above did not require.
 git -C "$interp_root" init -q
 PATH="$toolbin" bash "$HERE/capability-context" stage "$interp_root" 2026-09-08-nointerp PRD nointerp nointerp:cap
-printf '{"hook_event_name":"PreToolUse","cwd":"%s","session_id":"nointerp","tool_use_id":"call-1"}\n' "$interp_root" |
+printf '{"hook_event_name":"PreToolUse","tool_name":"Skill","tool_input":{"skill":"nointerp:cap"},"cwd":"%s","session_id":"nointerp","tool_use_id":"call-1"}\n' "$interp_root" |
   PATH="$toolbin" bash "$HERE/capability-context" start
 printf '{"hook_event_name":"PostToolUse","tool_name":"Skill","cwd":"%s","session_id":"nointerp","tool_use_id":"call-1","tool_input":{"skill":"nointerp:cap"}}\n' "$interp_root" |
   PATH="$toolbin" bash "$HERE/capability-evidence" 2>"$tmp/nointerp4.err" ||
@@ -2420,7 +2420,9 @@ grep -q 'missing stage \[PRD\]' "$ap/untagged.err" \
 # point of the change: text could not previously be told from a real call.
 ap_line_prd='- [PRD] `some:requirements-skill` — purpose: frame requirements; outcome: succeeded; incorporated: PRD outline.'
 ap_line_plan='- [Plan] `other:breakdown-tool` — purpose: split steps; outcome: succeeded; incorporated: plan steps.'
-printf '\n## Requirements\n\nPreserve the approved output when changing the work plan.\n' >> "$ap_task/prd.md"
+awk '{ print } /^## Requirements$/ { print ""; print "Preserve the approved output when changing the work plan." }' \
+  "$ap_task/prd.md" > "$ap_task/prd.tmp"
+mv "$ap_task/prd.tmp" "$ap_task/prd.md"
 printf '\n%s\n\n%s\n' '## Capability Contributions' \
   '- [PRD] `some:requirements-skill` | prd.md#Requirements | Identified which existing output must remain stable.' >> "$ap_task/plan.md"
 # `Test` is required of every task, so every fixture below carries it. It is
@@ -3720,10 +3722,12 @@ printf 'x\n' > "$ce_root/achieved/TaskFlowDocs/achieved/2026-01-01-old/plan.md"
 ce_store="$(git -C "$ce_root/active" rev-parse --absolute-git-dir)/taskflow/evidence"
 ce_count=0
 ce_fire() {  # ce_fire <repo-name> <event-json> [selected capability]
+  local payload
   if [ "$#" -eq 3 ]; then bash "$HERE/capability-context" stage "$ce_root/$1" 2026-09-27-demo PRD smoke "$3"; fi
   ce_count=$((ce_count + 1))
-  printf '{"hook_event_name":"PreToolUse","cwd":"%s","session_id":"smoke","tool_use_id":"call-%s"}' "$ce_root/$1" "$ce_count" | bash "$HERE/capability-context" start
-  printf '%s' "$2" | sed "s/^{/{\"session_id\":\"smoke\",\"tool_use_id\":\"call-$ce_count\",/" | bash "$ce" || { echo "FAIL capability-evidence exited nonzero"; exit 1; }
+  payload="$(printf '%s' "$2" | sed "s/^{/{\"session_id\":\"smoke\",\"tool_use_id\":\"call-$ce_count\",/")"
+  printf '%s' "$payload" | sed 's/"hook_event_name":"[^"]*"/"hook_event_name":"PreToolUse"/' | bash "$HERE/capability-context" start
+  printf '%s' "$payload" | bash "$ce" || { echo "FAIL capability-evidence exited nonzero"; exit 1; }
 }
 ce_lines() {  # ce_lines <evidence-file>
   [ -f "$1" ] && wc -l < "$1" | tr -d ' ' || printf '0'
@@ -3871,7 +3875,7 @@ cg_count=0
 cg_call() {  # cg_call <stage> <tool-name> <tool-input-json> <selected capability>
   cg_count=$((cg_count + 1))
   bash "$HERE/capability-context" stage "$cg_root/repo" 2026-09-27-gate "$1" smoke "$4"
-  printf '{"hook_event_name":"PreToolUse","cwd":"%s","session_id":"smoke","tool_use_id":"call-%s"}' "$cg_root/repo" "$cg_count" | bash "$HERE/capability-context" start
+  printf '{"hook_event_name":"PreToolUse","tool_name":"%s","cwd":"%s","session_id":"smoke","tool_use_id":"call-%s","tool_input":%s}' "$2" "$cg_root/repo" "$cg_count" "$3" | bash "$HERE/capability-context" start
   printf '{"hook_event_name":"PostToolUse","tool_name":"%s","cwd":"%s","session_id":"smoke","tool_use_id":"call-%s","tool_input":%s}' "$2" "$cg_root/repo" "$cg_count" "$3" | bash "$HERE/capability-evidence"
 }
 cg_skill() { cg_call PRD Skill "{\"skill\":\"$1\"}" "$1"; }
@@ -4566,7 +4570,7 @@ wk_tell() {  # wk_tell <cwd> <file-path>
 wb_skill() {  # wb_skill <cwd> <capability>
   case "$1" in */wt) wb_task=2026-09-27-wt ;; *) wb_task=2026-09-27-base ;; esac
   bash "$HERE/capability-context" stage "$1" "$wb_task" PRD smoke "$2"
-  printf '{"hook_event_name":"PreToolUse","cwd":"%s","session_id":"smoke","tool_use_id":"wb-1"}' "$1" | bash "$HERE/capability-context" start
+  printf '{"hook_event_name":"PreToolUse","tool_name":"Skill","tool_input":{"skill":"%s"},"cwd":"%s","session_id":"smoke","tool_use_id":"wb-1"}' "$2" "$1" | bash "$HERE/capability-context" start
   printf '{"hook_event_name":"PostToolUse","tool_name":"Skill","cwd":"%s","session_id":"smoke","tool_use_id":"wb-1","tool_input":{"skill":"%s"}}' "$1" "$2" | bash "$HERE/capability-evidence"
 }
 
@@ -5098,7 +5102,7 @@ printf '# Todo\n\n## Items\n\n## Conflict\n\n- ID: TF-20260927-bbbbbb\n- Status:
 uc_store="$(git -C "$uc" rev-parse --absolute-git-dir)/taskflow"
 uc_name=2026-09-27-conflict
 bash "$HERE/capability-context" stage "$uc" "$uc_name" PRD smoke some:cap
-printf '{"hook_event_name":"PreToolUse","cwd":"%s","session_id":"smoke","tool_use_id":"uc-1"}' "$uc" | bash "$HERE/capability-context" start
+printf '{"hook_event_name":"PreToolUse","tool_name":"Skill","tool_input":{"skill":"some:cap"},"cwd":"%s","session_id":"smoke","tool_use_id":"uc-1"}' "$uc" | bash "$HERE/capability-context" start
 printf '{"hook_event_name":"PostToolUse","tool_name":"Skill","cwd":"%s","session_id":"smoke","tool_use_id":"uc-1","tool_input":{"skill":"some:cap"}}' "$uc" | bash "$HERE/capability-evidence"
 printf '{"hook_event_name":"PreToolUse","tool_name":"Write","cwd":"%s","session_id":"smoke","tool_input":{"file_path":"%s/TaskFlowDocs/2026-09-27-conflict/prd.md"}}' "$uc" "$uc" | bash "$HERE/capability-gate" >/dev/null
 grep -qxF "$uc_name|v1|PRD|1|invoke|some:cap" "$uc_store/released" \
@@ -7265,7 +7269,7 @@ printf '%s' "$cb_deny" | grep -q '"permissionDecision":"deny"' || {
   printf '%s\n' "$cb_deny"; exit 1
 }
 bash "$HERE/capability-context" stage "$cb_repo" 2026-01-01-demo PRD smoke codebuddy:smoke
-printf '{"hook_event_name":"PreToolUse","cwd":"%s","session_id":"smoke","tool_use_id":"cb-1"}' "$cb_repo" | bash "$HERE/capability-context" start
+printf '{"hook_event_name":"PreToolUse","tool_name":"Skill","tool_input":{"skill":"codebuddy:smoke"},"cwd":"%s","session_id":"smoke","tool_use_id":"cb-1"}' "$cb_repo" | bash "$HERE/capability-context" start
 cb_run capability-evidence \
   "{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Skill\",\"session_id\":\"smoke\",\"tool_use_id\":\"cb-1\",\"cwd\":\"$cb_repo\",\"tool_input\":{\"skill\":\"codebuddy:smoke\"}}" >/dev/null \
   || { echo "FAIL the CodeBuddy PostToolUse command did not run"; exit 1; }
@@ -7425,7 +7429,7 @@ printf '%s' "$trae_deny" | grep -q '"permissionDecision":"deny"' || {
 # And a Skill call records evidence, which is what releases that deny.
 trae_ev="$(git -C "$trae_repo" rev-parse --absolute-git-dir)/taskflow/evidence"
 bash "$HERE/capability-context" stage "$trae_repo" 2026-01-01-demo PRD smoke trae:smoke
-printf '{"hook_event_name":"PreToolUse","cwd":"%s","session_id":"smoke","tool_use_id":"trae-1"}' "$trae_repo" | bash "$HERE/capability-context" start
+printf '{"hook_event_name":"PreToolUse","tool_name":"Skill","tool_input":{"skill":"trae:smoke"},"cwd":"%s","session_id":"smoke","tool_use_id":"trae-1"}' "$trae_repo" | bash "$HERE/capability-context" start
 trae_run capability-evidence \
   "{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Skill\",\"session_id\":\"smoke\",\"tool_use_id\":\"trae-1\",\"cwd\":\"$trae_repo\",\"tool_input\":{\"skill\":\"trae:smoke\"}}" \
   "$trae_repo" >/dev/null || { echo "FAIL the Trae PostToolUse command did not run"; exit 1; }

@@ -91,7 +91,7 @@ refuse 'contribution must point to a unique section with current artifact conten
 # Hold a pending completion from before the correction.
 cwd="$(pwd)"
 bash "$HERE/capability-context" stage . "$task" PRD "$TASKFLOW_SESSION_ID" mcp__fixture__lookup
-printf '{"hook_event_name":"PreToolUse","cwd":"%s","session_id":"%s","tool_use_id":"stale"}' "$cwd" "$TASKFLOW_SESSION_ID" |
+printf '{"hook_event_name":"PreToolUse","tool_name":"mcp__fixture__lookup","cwd":"%s","session_id":"%s","tool_use_id":"stale"}' "$cwd" "$TASKFLOW_SESSION_ID" |
   bash "$HERE/capability-context" start
 
 cp "$store/declarations" "$fixture/original-declarations"

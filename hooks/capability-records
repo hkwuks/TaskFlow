@@ -1,5 +1,15 @@
 #!/usr/bin/env bash
-# Read active stage records while preserving observation and release history.
+# Resolve the host capability identity and read active stage records.
+capability_identity() {
+  case "$1" in
+    Skill) printf '%s\n' "$2" ;;
+    Agent|Task) printf '%s\n' "$3" ;;
+    skill) printf '%s\n' "$4" ;;
+    mcp__*) printf '%s\n' "$1" ;;
+    *) return 1 ;;
+  esac
+}
+
 capability_records() {
   local store="$1" ledger="$2" task="$3" version="$4" stage="$5" revisions="$1/capability-revisions"
   [ ! -L "$revisions" ] && [ ! -L "$store/$ledger" ] || return 2

@@ -73,7 +73,8 @@ case "$mode" in
     ;;
   start|finish)
     payload="$(cat)"
-    fields="$(printf '%s' "$payload" | bash "$HERE/json-field" hook_event_name cwd session_id tool_use_id agent_id 2>/dev/null)" || exit 0
+    fields="$(printf '%s' "$payload" | bash "$HERE/json-field" hook_event_name cwd session_id tool_use_id agent_id \
+      tool_name tool_input.skill tool_input.subagent_type tool_input.name 2>/dev/null)" || exit 0
     event="$(printf '%s\n' "$fields" | sed -n '1p')"
     root="$(printf '%s\n' "$fields" | sed -n '2p')"
     sid="$(printf '%s\n' "$fields" | sed -n '3p')"
@@ -82,6 +83,12 @@ case "$mode" in
     [ -z "$agent" ] || exit 0
     case "$sid:$call" in *[!A-Za-z0-9._:-]*|:*|*:) exit 0 ;; esac
     case "$mode:$event" in start:PreToolUse|finish:PostToolUse|finish:PostToolUseFailure) ;; *) exit 0 ;; esac
+    if [ "$mode" = start ]; then
+      capability="$(capability_identity "$(printf '%s\n' "$fields" | sed -n '6p')" \
+        "$(printf '%s\n' "$fields" | sed -n '7p')" "$(printf '%s\n' "$fields" | sed -n '8p')" \
+        "$(printf '%s\n' "$fields" | sed -n '9p')")" || exit 0
+      [ -n "$capability" ] || exit 0
+    fi
     gitdir="$(git -C "$root" rev-parse --absolute-git-dir 2>/dev/null)" || exit 0
     if [ "$mode" = start ]; then [ -f "$gitdir/taskflow/capability-contexts" ] || exit 0; else [ -f "$gitdir/taskflow/capability-pending" ] || exit 0; fi
     source "$HERE/ledger-lock"
@@ -95,7 +102,15 @@ case "$mode" in
       [ -f "$contexts" ] || exit 0
       context="$(awk -F'|' -v s="$sid" 'NF == 6 && $1 == s {n++; row=$0} END {if (n == 1) print row}' "$contexts")"
       [ -n "$context" ] || exit 0
+      IFS='|' read -r _ task version stage selected generation <<< "$context"
+      epoch="$(capability_epoch "$store" "$task" "$version" "$stage")" || exit 0
+      [ "$capability" = "$selected" ] && [ "$generation" = "${epoch%%|*}" ] || exit 0
       [ ! -f "$pending" ] || ! awk -F'|' -v s="$sid" -v c="$call" '$1 == s && $2 == c {found=1} END {exit !found}' "$pending" || exit 0
+      # A matching start consumes the selection. A failed append leaves no
+      # eligible call, so the Agent can explicitly select it again.
+      [ ! -e "$contexts.tmp" ] && [ ! -L "$contexts.tmp" ] || exit 0
+      awk -F'|' -v s="$sid" '$1 != s' "$contexts" > "$contexts.tmp"
+      mv "$contexts.tmp" "$contexts"
       printf '%s|%s|%s\n' "$sid" "$call" "${context#*|}" >> "$pending"
     else
       [ -f "$pending" ] || exit 0
