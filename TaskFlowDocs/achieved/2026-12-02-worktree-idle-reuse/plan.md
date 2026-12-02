@@ -1,6 +1,6 @@
 # Plan — 已归档工作树的空闲识别与复用
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Spec Pointers
 
@@ -96,11 +96,11 @@
 - Implementation checklist:
   - [x] 执行定向、Windows 和仓库三平台验证，检查格式。
   - [x] 分别记录五个宿主的入口结果、测试方式和可观测限制。
-  - [ ] PR 验收后按 TaskFlow 归档及合并，合入后再准备发布提交。
+  - [x] 用户已验收。在同一 PR 提交任务归档，合并后按 RELEASE.md 准备发布。
 - Acceptance: A4。修复已合入且达到发布校验前置条件。
 - Verification: `git diff --check`、`bash hooks/repository-check .`、Skill 校验、五宿主入口验证、GitHub Hooks。
 - Rollback: 修复进入主线前不准备发版。如果发布相关基线检查失败，停在准备步骤。
-- Status: in_progress
+- Status: done
 
 ## Checkpoints
 
@@ -109,6 +109,8 @@
 - 会话对照：TaskFlow 写入口在暂停后重新登记原会话，其他会话留下时继续显示占用。
 
 ## Verification / Review
+
+- 2026-12-02 Step 3: 用户同意验收 PR #164。代码候选三平台 CI 与五宿主入口验证已通过，同一 PR 提交归档。
 
 - 2026-12-02 Step 3: 候选 fb4eb2f 的 Ubuntu、macOS、Windows 冒烟全部通过。仓库检查和五宿主入口验证已完成，等待用户验收。[Hooks CI](https://github.com/hkwuks/TaskFlow/actions/runs/46863921067)
 

@@ -38,17 +38,10 @@ has an issue number or URL.
 ## 修复已归档工作树的空闲识别和复用，保留多会话占用与安
 
 - ID: TF-20261202-a2ffc4
-- Status: in_progress
-- Priority: normal
-- Owner: Unknown
-- Source: user
-- Kind: defect
-- Added: 2026-12-02
-- Updated: 2026-12-02
+- Status: done
 - Goal: 修复已归档工作树的空闲识别和复用，保留多会话占用与安全交接
-- Task: `TaskFlowDocs/2026-12-02-worktree-idle-reuse/`
-- Initial files: plan.md=b30e242d07e83780542781c826296b496d39757d775962c4a90850524d11fa99 prd.md=fb245fb52b34e7648eabea2b3e6135dd73ce10d6752e008035b6b737e25b852a spec.md=8e8156b910c46d85da90c97e9217e12d9ad687779dc459b2ce679c4316f223dd
-- Next action: Record the PR CI result and request acceptance.
+- Task: `TaskFlowDocs/achieved/2026-12-02-worktree-idle-reuse/`
+- Next action: None — completed and archived.
 
 ## 用单一公开标签 vX.Y.Z 安装同版 TaskFlow
 
