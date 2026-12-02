@@ -108,6 +108,7 @@
 - `test-research-planning` 定向回归通过。同一 GoGo 合成实验通过已声明工具及 Unaided 两条批准路径。输入清单固定候选、原始权限和附件，计分区分首派和修订。缺数据冻结、证据文件、合法待补步骤、具体方法或放行条件时拒绝批准。非开发决策用现有证据索引并通过。
 - 五个 Agent 的配置和启动器已通过合成事件复核，详见 `reference/host-checks.md`。
 - 工具选择修订后，Windows 定向回归通过 `test-research-planning`、`test-capability-attribution` 和 `smoke-test-windows.ps1` 的生命周期及写入保护路径。静态核对确认研究流程和夹具使用能力类别或通用模拟标识。
+- 兜底质量复验：用隔离的历史决策检索案例从零编写 PRD、Spec、Plan，四个阶段均登记 Unaided，真实 `task approve` 通过。按 Plan 读回输入路径、冻结和配对结果，完整四组时输出试用建议，两种方式的中位数为 74 秒和 46.5 秒。删除一条回执后，Plan 的停止条件输出待补的 Q4 并延期决策。数据及结果仅用于合成验证。
 
 - host-coverage/claude-code: verified | reference/host-checks.md
 - host-coverage/codex: verified | reference/host-checks.md
@@ -119,6 +120,7 @@
 
 - 2026-12-02：根据用户确认的两个修复方向维护原 Todo 并形成当前计划。
 - 2026-12-02：各任务类型共用阶段能力引入机制，发散只提出所需能力类别。计划评审按具体贡献核对能力标记，并将资料核对、工作区准备和验证执行记到各自位置。
+- 2026-12-02：补细无专用工具时从 PRD、Spec 到 Plan 的写法和交接走查。验收增加独立样例的可执行结果与缺证据分支。
 
 ## Follow-ups
 
