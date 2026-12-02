@@ -125,3 +125,11 @@
 
 - v2 — implemented, verification in progress.
 - v1 — archived under old/v1.
+
+
+## Pull request
+
+- Summary: 逐条继承仍有效的任务义务，拒绝需求遗漏或缺少去向的升版批准。
+- TaskFlow traceability: 当前 v2 任务目录、版本与批准入口、回归和文档，目标 hkwuks/TaskFlow 的 main。
+- Verification: 记录定向、Windows、五宿主覆盖、差异检查和 GitHub 三平台结果。
+- Review boundaries: 独立提交版本继承 v2，按实际已观测事件报告真实宿主覆盖。
