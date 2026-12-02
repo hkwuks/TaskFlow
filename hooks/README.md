@@ -51,6 +51,7 @@ taskflow/hooks/
 ├── capability-records           # read effective stage records and corrections
 ├── capability-contribution      # check contribution and artifact before approval
 ├── capability-evidence # records observable capability invocations
+├── test-research-planning # research and decision planning regression fixture
 ├── external-evidence   # records outside URLs from tool events
 ├── capability-gate     # refuses a stage document's first body write
 ├── test-base-document-permit # scoped permit regression
@@ -64,8 +65,10 @@ taskflow/hooks/
 ├── repository-rule-checks # checks declared targets and evidence before approval and completion
 ├── version-inheritance # checks prior scope and planned dispositions before approval
 ├── markdown-field      # read task metadata outside fenced examples
+├── research-evidence   # check evidence references for marked research tasks
 ├── version-baseline             # verify each task version has a Git rollback point
 ├── task                # explicit intake/promote/unpromote/state/progress/unaided/recover/complete edits
+├── research-planning # checks research and decision planning before approval
 ├── archive             # full archive transaction (incl. Todo update)
 ├── version             # atomic version transition (changed docs only)
 ├── reopen              # retrieve an achieved task
@@ -79,6 +82,7 @@ taskflow/hooks/
 ├── run-hook.cmd        # cross-platform launcher (polyglot batch/bash)
 ├── test-capability-attribution  # task and stage attribution regression
 ├── test-capability-context      # invocation context regression
+├── test-research-evidence       # evidence structure and approval regression
 ├── test-capability-contribution # approval and scoped stage correction fixture
 ├── test-host-parity    # synthetic host event and capability declaration fixture
 ├── smoke-test-windows.ps1 # Windows PowerShell/cmd lifecycle regression

@@ -1757,10 +1757,16 @@ case "$command" in
       /^## (Skills \/ Tools Used|Plan Review|Verification \/ Review|Change Log|Steps)$/ { if (++seen[$0] > 1) bad = 1 }
       END { exit bad }
     ' "$plan" || fail "duplicate reserved Plan section; approval not written"
-    [ ! -f "$prd" ] || awk "$fence_rules"'
-      /^## (External Facts|Task Kind)$/ { if (++seen[$0] > 1) bad = 1 }
-      END { exit bad }
-    ' "$prd" || fail "duplicate reserved PRD section; approval not written"
+    if [ -f "$prd" ]; then
+      research_mark="$(awk "$fence_rules"'
+        /^## (External Facts|Task Kind)$/ { if (++seen[$0] > 1) bad = 1 }
+        /^## Research Evidence$/ { research=1 }
+        END { if (bad) exit 1; if (research) print "required" }
+      ' "$prd")" || fail "duplicate reserved PRD section; approval not written"
+      if [ "$research_mark" = required ]; then
+        bash "$SCRIPT_DIR/research-evidence" "$base" || fail "approve blocked: repair the research evidence above; approval not written."
+      fi
+    fi
     # Reconcile each stage with its own validated release or declaration.
     cap_git_dir="$(git -C "$root" rev-parse --absolute-git-dir 2>/dev/null)" || cap_git_dir=""
     cap_released="$cap_git_dir/taskflow/released"
@@ -2207,6 +2213,7 @@ STAGE_LINES
     printf '\n'
     bash "$SCRIPT_DIR/version-inheritance" approve "$base" || exit 1
     repository_checks="$(bash "$SCRIPT_DIR/repository-rule-checks" approve "$root" "$base")" || exit 1
+    bash "$SCRIPT_DIR/research-planning" "$base" || exit 1
     approved_at="$(date '+%Y-%m-%d %H:%M %z')"
     approved_scope=""
     [ -f "$prd" ] && approved_scope="PRD"

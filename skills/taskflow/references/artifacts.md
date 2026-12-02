@@ -245,6 +245,46 @@ The second is the one that does the work. Mark what breaks quietly and forgets i
 
 **When the material goes wrong.** A path that no longer resolves prints as `MISSING: <path>` in the same line rather than disappearing — material vanishing is exactly what this list exists to surface. A pointer whose content contradicts the implementation is a work revision: fix the affected documents and add one change-log line, keeping the Task version. Only if the material overturns an approved requirement does it become a Task-version material change, per the User-change trigger in `SKILL.md`. Whether a *repository* document is wrong is a separate deliverable, not something this list judges.
 
+## Research, decision and experiment plans
+
+Discuss the profile when an admitted TaskFlow task delivers research, a decision or an experiment. Mark the PRD with `## Planning Profile` and one `- Type: research`, `- Type: decision`, or `- Type: experiment`. Work through the plans below with suitable tools or unaided. Use the same criteria for judging the plan in either case. The headings, types, and field names in this section are parsed in English. Write their values in the user's working language, keeping the literal `pending`, `Step N`, and `none` where used.
+
+### Built-in drafting method
+
+1. **PRD.** Identify who will make which decision and what evidence could change it. If the direction is open, compare the status quo and one or more plausible alternatives. For each, write an assumption, a counterexample that could disqualify it, and the cheapest check that would distinguish it. Carry the chosen question, scope, constraints, and observable acceptance into the PRD. Record open questions and their effect on the decision.
+2. **Evidence and design.** Separate known facts from evidence still to collect. For each material claim identify the source or collection step. Define the unit of comparison, exclusions, and what counts as comparable. State the decision rule before collecting outcomes, including when to retain the baseline or defer the decision. For a large task put the comparison protocol and error handling in the Spec. For a small task carry these directly into the Plan. For experiments, freeze the inputs and define the baseline, scoring, and stop or rerun conditions before reading results.
+3. **Plan.** Turn each evidence gap or design decision into an action with an input, a task-relative deliverable, and an observable condition for the next step. Put a cheap check for the most consequential unknown first. Cover the route from evidence collection through the decision or handoff. A runnable first step should explain where to get its input, what to do with it, and when to stop if it is missing or unusable.
+4. **Review.** Walk through the Plan from the task documents alone. Trace the first step to an input, then trace a plausible success and failure to their next actions. Trace the final decision back to the acceptance criteria. Put concrete results in `## Plan Review`. A listed source with no retrieval instructions, an undefined comparison, or a Step that just says “research and decide” needs revision before a sound verdict.
+
+In a team selection study, the PRD could define independence as preserving all required inputs on the first attempt and state that missing permission evidence blocks a recommendation. The Spec could freeze the same goal and manifest for each candidate and define how manual corrections are flagged. The Plan turns those decisions into two executable steps:
+
+```markdown
+## Planning Method
+
+- Question: Which candidate team can begin independently with the recorded input and permissions?
+- Evidence: pending | Step 1 | Collect two pre-dispatch manifests and their permission and attachment records.
+- Eligibility: Compare teams that received the same goal and can retrieve the same inputs. Exclude demos with manual corrections before the first dispatch.
+- Decision rule: Prefer a team only if it passes all three independent trials and its first dispatch preserves every required input and permission. Keep the baseline on a tie or missing evidence.
+- Method: Compare independent routing, team composition and permission failures separately. Record which tested assumption changes the shortlist.
+- Unknowns: pending | Step 1 | Missing attachment records prevent an independence conclusion. Verify their availability in the manifest audit.
+
+## Steps
+
+### Step 1 — Compare pre-dispatch manifests
+
+- Start from the task's candidate list. Retrieve the first pre-dispatch receipt for each candidate. Compare goal, permissions, and attachment identifiers with the approved input manifest. Mark missing records and candidates that received a manual correction.
+- Deliverable: `reference/manifest-audit.md` with one row per candidate, its received inputs and permissions, and each exclusion with its reason.
+- Next condition: Start candidate trials only if the pairs are comparable. Pause the affected trial if a required record is missing.
+
+### Step 2 — Run and score independent trials
+
+- Use the comparable candidates from Step 1 and send the frozen manifest three times per candidate. Read the first attempt before inspecting any repair. Score input, permission, and attachment checks separately.
+- Deliverable: `reference/trial-verdict.md` with per-attempt results, receipt links, exclusions, and the decision under the predeclared rule.
+- Next condition: Recommend a candidate only when all three trials pass. Keep the baseline for tied or incomplete results and list the missing evidence needed for another comparison.
+```
+
+Add `Baseline`, `Data freeze`, `Scoring` and `Stop or rerun` to the experiment's `## Planning Method`. Keep the same structured fields if a tool supplies a result. In `Method`, say what changed because of that result, or document the concrete method followed unaided. For `Evidence`, use a nonempty Markdown file under `reference/`, a public URL, or `pending | Step N | evidence to collect`. Use `none` for evaluated unknowns when there are none, or `pending | Step N | impact and verification`. Record facts the PRD already relies on under `## External Facts`. Keep unanswered questions open until the planned evidence step can settle them. Every numbered Step under `## Steps` states its `Deliverable` and `Next condition` along with the ordinary execution fields. `task approve` checks these fields for marked tasks. Review the evidence and decision rule before requesting approval.
+
 ## Release task documents
 
 A release does not use task documents at all. It runs `RELEASE.md` directly, on the base checkout, with no Todo item, no task directory, no branch, and no PRD, Spec, or Plan — so there is nothing here to restate a procedure or to drift from one. The record of a release is its `CHANGELOG.md` section and its GitHub Release body; `RELEASE.md` names what they carry, and this reference does not repeat it.
@@ -285,6 +325,39 @@ Put lightweight dependency links in `plan.md`:
 
 `Parent` and `Children` carry direction; `Related` is symmetric and covers tasks with neither. `Parent` names the Task version the link was planned against, because that is the version the relationship was reasoned from — the coordination rules that use it are in `SKILL.md` (Existing-task-first selection). Do not create a global task index solely for these links.
 
+## Research evidence in planning
+
+Propose this workflow when research or data analysis informs a material decision in a TaskFlow task. The selected task declares the workflow in its PRD.
+
+```markdown
+## Research Evidence
+
+- Mode: required
+```
+
+Record one entry per reviewed finding in `reference/evidence.md`. Keep the reference to a public source, tracked repository material, or shareable output. Adopt useful findings from external or local tools after review. Keep raw private data at its existing location and use a shareable result or a redacted reference.
+
+```markdown
+## E-01
+
+- Source: the public URL, repository file and revision, or shared result
+- Finding: the claim the source supports
+- Verify: the section, command, or method a reader can use to check it
+- Limitation: the evidence boundary that matters to the decision
+```
+
+In each of the PRD, Spec, and Plan, add one `## Evidence Use` section. One entry can inform different decisions across documents. Link its ID with `- E-01: <the decision or step it informs>`. In the PRD explain its effect on a question or acceptance criterion. In the Spec explain its effect on a method, design, or limitation. In the Plan explain its effect on the execution sequence, a verification step, or a stop condition. If the existing small-task route omits a Spec, record the usual reason under Plan's `## Spec Pointers` and explain the design decision in the Plan.
+
+If an answer depends on evidence that has not arrived, use a group of three lines in that document's Evidence Use section.
+
+```markdown
+- Unknown: which observation remains unresolved
+- Impact: which decision is constrained by this gap
+- Verify: how and when to close it
+```
+
+At least one supported decision or complete Unknown group belongs in each applicable document. An index is required when a document cites an evidence ID. In a marked task, `bash <hooks>/research-evidence <task-directory>` checks the evidence structure used by approval and final completion. Keep the cited material available through archive. Review each underlying source, its limitations, and the decision it informs before approval. Keep the existing `External Facts` and `Skills / Tools Used` records for external lookups and stage activity.
+
 ## Reference index when needed
 
 When `reference/` is large enough to need navigation, add `reference/index.md` and list each item with:
@@ -298,7 +371,7 @@ When `reference/` is large enough to need navigation, add `reference/index.md` a
 - Integrity: file hash or access date when useful
 ```
 
-Do not alter external source files to add status metadata. Update the index or a team-authored note instead.
+Do not alter external source files to add status metadata. Update the index or a team-authored note. When `reference/evidence.md` exists, link to it from the navigation index.
 
 ## Session outline
 
