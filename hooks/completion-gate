@@ -189,4 +189,8 @@ result="$(awk -v approval_only="$approval_only" '
     exit bad
   }
 ' "$plan")" || { printf '%s\n' "$result" >&2; exit 1; }
+# Validate actual evidence after ordinary completion conditions and before either
+# entry point writes status or moves the task.
+bash "$HERE/repository-rule-checks" complete "$(dirname "$(dirname "$1")")" "$1" || exit 1
+
 exit 0

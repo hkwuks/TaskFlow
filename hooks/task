@@ -2160,6 +2160,7 @@ STAGE_LINES
     printf 'stages released by the gate: %s invoked, %s unaided' "$cap_invoked" "$cap_unaided"
     [ "$cap_declared" -eq 0 ] || printf ', %s declared (not host-observed)' "$cap_declared"
     printf '\n'
+    repository_checks="$(bash "$SCRIPT_DIR/repository-rule-checks" approve "$root" "$base")" || exit 1
     approved_at="$(date '+%Y-%m-%d %H:%M %z')"
     approved_scope=""
     [ -f "$prd" ] && approved_scope="PRD"
@@ -2167,12 +2168,12 @@ STAGE_LINES
       if [ -n "$approved_scope" ]; then approved_scope="$approved_scope / Spec"; else approved_scope="Spec"; fi
     fi
     if [ -n "$approved_scope" ]; then approved_scope="$approved_scope / Plan"; else approved_scope="Plan"; fi
-    # Same five-line shape as promote / version reset; missing lines are
-    # inserted, non-field lines in the section are left alone. Values come
+    # Rewrite the approval fields, including a repository rule snapshot when
+    # the repository declares checks. Other lines stay in the section. Values come
     # from the environment (not awk -v) so backslashes are not rewritten.
     if ! TASKFLOW_APPROVER="$approver" TASKFLOW_APPROVED_AT="$approved_at" \
       TASKFLOW_APPROVED_VERSION="$approved_version" TASKFLOW_APPROVED_SCOPE="$approved_scope" \
-      awk -v keep=1 "$fence_rules"'
+      TASKFLOW_APPROVED_REPOSITORY_CHECKS="$repository_checks" awk -v keep=1 "$fence_rules"'
         BEGIN {
           t[1] = "- Status: approved"
           t[2] = "- Approved by: " ENVIRON["TASKFLOW_APPROVER"]
@@ -2180,13 +2181,15 @@ STAGE_LINES
           t[4] = "- Approved version: " ENVIRON["TASKFLOW_APPROVED_VERSION"]
           t[5] = "- Approved scope: " ENVIRON["TASKFLOW_APPROVED_SCOPE"]
         }
-        function flush_five(   i) {
+        function flush_approval(   i, rules) {
           for (i = 1; i <= 5; i++) print t[i]
+          rules = ENVIRON["TASKFLOW_APPROVED_REPOSITORY_CHECKS"]
+          if (rules != "") print "- Approved repository checks: " rules
           emitted = 1
         }
         /^## Approval$/ { approval = 1; emitted = 0; print; next }
         approval && /^## / {
-          if (!emitted) flush_five()
+          if (!emitted) flush_approval()
           approval = 0
           print
           next
@@ -2195,12 +2198,13 @@ STAGE_LINES
         approval && /^- Approved by:/ ||
         approval && /^- Approved at:/ ||
         approval && /^- Approved version:/ ||
-        approval && /^- Approved scope:/ {
-          if (!emitted) flush_five()
+        approval && /^- Approved scope:/ ||
+        approval && /^- Approved repository checks:/ {
+          if (!emitted) flush_approval()
           next
         }
         { print }
-        END { if (approval && !emitted) flush_five() }
+        END { if (approval && !emitted) flush_approval() }
       ' "$plan" > "$plan.tmp"; then
       rm -f "$plan.tmp"
       fail "approval not written"

@@ -151,6 +151,16 @@ them CI covers and which it cannot.
 
 Record unavailable checks and their limitations in the TaskFlow Plan. Do not claim checks or synchronization that did not occur.
 
+TaskFlow checks every declared target for repository changes that affect a host's
+behavior, configuration, installation, or usage. A task outside that scope
+records why the rule does not apply. A task that applies the rule records the
+planned verification for each target before approval and the actual findings
+before completion. Record a host limitation with its source and usable fallback.
+
+## TaskFlow required checks
+
+- host-coverage: claude-code, codex, codebuddy, dsh, trae
+
 ## Pull requests
 
 Read `.github/pull_request_template.md` before creating or updating a PR. Complete every required field and record its mapping in the TaskFlow Plan. Describe the goal, scope, TaskFlow task path, verification commands and results, remote/base assumptions, and known limitations. Do not include secrets or opaque remote payloads.
