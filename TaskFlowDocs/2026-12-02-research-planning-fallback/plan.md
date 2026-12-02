@@ -133,3 +133,11 @@
 ## Version History
 
 - v1 — implemented, verification in progress.
+
+
+## Pull request
+
+- Summary: 为研究、决策和实验提供可执行的同标准计划与无工具兜底。
+- TaskFlow traceability: TF-20261024-b48e56，当前任务代码、文档和回归，目标 hkwuks/TaskFlow 的 main。
+- Verification: 记录定向回归、差异检查、宿主覆盖及 GitHub CI。
+- Review boundaries: 单独交付当前已批准范围，明确实际宿主覆盖边界。
