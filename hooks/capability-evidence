@@ -5,6 +5,7 @@ LC_ALL=C
 export LC_ALL
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/capability-records"
 
 # A non-zero exit from the parser means unusable input, not a reportable error.
 event_json="$(cat)"
@@ -18,17 +19,8 @@ cap_skill="$(printf '%s\n' "$fields" | sed -n '4p')"
 cap_agent="$(printf '%s\n' "$fields" | sed -n '5p')"
 cap_name="$(printf '%s\n' "$fields" | sed -n '6p')"
 
-case "$event_name" in
-  PostToolUse)
-    case "$tool_name" in
-      Skill) capability="$cap_skill" ;;
-      skill) capability="$cap_name" ;;
-      Agent|Task) capability="$cap_agent" ;;
-      mcp__*) capability="$tool_name" ;;
-      *) exit 0 ;;
-    esac ;;
-  *) exit 0 ;;
-esac
+[ "$event_name" = PostToolUse ] || exit 0
+capability="$(capability_identity "$tool_name" "$cap_skill" "$cap_agent" "$cap_name")" || exit 0
 [ -n "$capability" ] || exit 0
 
 

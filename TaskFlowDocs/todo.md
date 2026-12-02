@@ -122,16 +122,10 @@ has an issue number or URL.
 ## Prevent capability evidence crossing task and stage boundaries while preserving
 
 - ID: TF-20261121-1cee4b
-- Status: in_progress
-- Priority: normal
-- Owner: Unknown
-- Source: user:2026-11-21
-- Kind: defect
-- Added: 2026-11-21
-- Updated: 2026-11-21
+- Status: done
 - Goal: Prevent capability evidence crossing task and stage boundaries while preserving legacy ledgers and unaided declarations
-- Task: `TaskFlowDocs/2026-11-21-capability-attribution/`
-- Next action: Complete PRD / Spec / Plan and request approval.
+- Task: `TaskFlowDocs/achieved/2026-11-21-capability-attribution/`
+- Next action: None — completed and archived.
 
 ## 修复新任务未发现并优先复用符合条件的已归档工作树
 

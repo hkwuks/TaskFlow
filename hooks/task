@@ -65,14 +65,13 @@ rel_seq_le() {  # rel_seq_le <released-file> <threshold>
 # means, and a row written later at an older version is still that older
 # document's record. The current version is excluded by construction, so a
 # version that has its own record is never answered for by an older one.
-rel_inherit() {  # rel_inherit <released-file> <task> <version> <stage>
-  [ -f "$1" ] || return 0
-  awk -F'|' -v t="$2" -v v="$3" -v s="$4" '
+rel_inherit() {  # rel_inherit <task> <version> <stage>, reads active releases on stdin
+  awk -F'|' -v t="$1" -v v="$2" -v s="$3" '
     $1 == t && $3 == s && NF == 6 {
       cur = $2; sub(/^v/, "", cur)
       if (cur + 0 < (substr(v, 2) + 0) && cur + 0 > best + 0) { best = cur; row = $0 }
     }
-    END { if (row != "") print row }' "$1"
+    END { if (row != "") print row }'
 }
 # A five-field row predates the task name. It cannot be attributed: the task that
 # wrote it is not recorded anywhere, and guessing "whichever task is active now"
@@ -804,13 +803,16 @@ run_task_awk() {  # run_task_awk <file> [key=value ...]
 }
 
 # --- argument handling -----------------------------------------------------
-[ "$#" -ge 1 ] || fail "usage: task intake|promote|unpromote|state|item-state|next|remove|get|progress|approve|declared|unaided|external|recover|complete ..."
+[ "$#" -ge 1 ] || fail "usage: task intake|promote|unpromote|state|item-state|next|remove|get|progress|approve|declared|unaided|correct-stage|external|recover|complete ..."
 command="$1"; shift
+case "$command" in
+  declared|unaided|correct-stage|approve) source "$SCRIPT_DIR/capability-records" ;;
+esac
 
 # Ledger-aware commands share the nonblocking handoff lock. The task command
 # holds it only for its own transaction; evidence hooks never wait for it.
 case "$command" in
-  intake|promote|unpromote|state|item-state|next|remove|progress|declared|unaided|external|recover|approve|complete)
+  intake|promote|unpromote|state|item-state|next|remove|progress|declared|unaided|correct-stage|external|recover|approve|complete)
     ledger_root=''
     ledger_args=("$@")
     for ((ledger_i=0; ledger_i<${#ledger_args[@]}; ledger_i++)); do
@@ -1459,12 +1461,56 @@ case "$command" in
     if bash "$SCRIPT_DIR/capability-valid" "$released" "$git_dir/taskflow/evidence" "$active" "$version" "$stage"; then
       fail "stage already released; no declaration was written"
     fi
-    if [ -f "$declarations" ] && awk -F'|' -v t="$active" -v v="$version" -v s="$stage" '$1 == t && $2 == v && $3 == s { found=1 } END { exit !found }' "$declarations"; then
+    existing="$(capability_records "$git_dir/taskflow" declarations "$active" "$version" "$stage")" ||
+      fail 'Cannot read active capability declarations.'
+    if [ -n "$existing" ]; then
       fail "stage already declared; no declaration was written"
     fi
     mkdir -p "$git_dir/taskflow" || fail "cannot create capability store"
     printf '%s|%s|%s|%s\n' "$active" "$version" "$stage" "$capability" >> "$declarations" || fail "cannot write declaration"
     printf 'declared OK: %s in %s -> %s (not host-observed)\n' "$stage" "$active" "$capability"
+    ;;
+
+  correct-stage)
+    split_root "$@"
+    [ "${#rest[@]}" -eq 3 ] && [ "${rest[1]}" = --reason ] ||
+      { echo 'usage: task correct-stage <PRD|Spec|Plan|Test> --reason <reason> [--root <path>]' >&2; exit 2; }
+    stage="${rest[0]}"; reason="${rest[2]}"
+    case "$stage" in PRD|Spec|Plan|Test) ;; *) fail 'Invalid stage.' ;; esac
+    case "$reason" in *'|'*|*$'\n'*|*$'\r'*) fail 'Give a single-line reason without pipe characters.' ;; esac
+    [[ "$reason" =~ [^[:space:]] ]] || fail 'Give a reason for correcting this stage.'
+    active="$(resolve_active_task "$root")" || exit 2
+    task_paths "$root" "$active"
+    version="$(bash "$SCRIPT_DIR/markdown-field" 'Task version' "$plan")" || exit 1
+    state="$(bash "$SCRIPT_DIR/markdown-field" Status "$plan")" || exit 1
+    case "$state" in planning|ready) ;; *) fail 'Stage correction requires the current Plan to be awaiting approval.' ;; esac
+    bash "$SCRIPT_DIR/approval-check" --stale-only "$plan" || exit 1
+    if bash "$SCRIPT_DIR/approval-check" "$plan" >/dev/null 2>&1; then fail 'The current Plan is already approved.'; fi
+    gitdir="$ledger_gitdir"
+    [ -n "$gitdir" ] && [ -f "$gitdir/commondir" ] || fail 'Stage correction requires the task worktree.'
+    (
+      source "$SCRIPT_DIR/worktree-owner"
+      root="$(git -C "$root" rev-parse --show-toplevel)"
+      owner_identity && owner_load && [ "${#members[@]}" -eq 1 ] && [ "${members[0]}" = "$owner_id" ]
+    ) || fail 'Stage correction requires exclusive ownership of the task worktree.'
+    store="$gitdir/taskflow"
+    capability_epoch "$store" "$active" "$version" "$stage" >/dev/null || fail 'Cannot read stage corrections.'
+    for ledger in evidence declarations; do
+      [ ! -L "$store/$ledger" ] || fail "Invalid capability ledger: $ledger."
+      lines=0
+      if [ -f "$store/$ledger" ]; then lines="$(awk 'END {print NR+0}' "$store/$ledger")"; fi
+      if [ "$ledger" = evidence ]; then evidence_floor="$lines"; else declaration_floor="$lines"; fi
+    done
+    actor="${TASKFLOW_SESSION_ID:-${CODEX_THREAD_ID:-${CLAUDE_CODE_SESSION_ID:-}}}"
+    revisions="$store/capability-revisions"
+    correction="$(mktemp "$store/.capability-revision.XXXXXXXX")" || fail 'Cannot stage correction.'
+    if ! { if [ -f "$revisions" ]; then cat "$revisions"; fi &&
+      printf '%s|%s|%s|%s|%s|%s|%s\n' "$active" "$version" "$stage" "$evidence_floor" "$declaration_floor" "$actor" "$reason"; } > "$correction" ||
+      ! mv -f "$correction" "$revisions"; then
+      rm -f "$correction"
+      fail 'Could not record the stage correction.'
+    fi
+    printf 'correct-stage OK: %s %s [%s]. Choose another capability or record Unaided.\n' "$active" "$version" "$stage"
     ;;
 
   unaided)
@@ -1519,7 +1565,9 @@ case "$command" in
       || fail "cannot read the Plan task version for $active; the stage was not declared"
     released="$git_dir/taskflow/released"
     evidence="$git_dir/taskflow/evidence"
-    if [ -f "$git_dir/taskflow/declarations" ] && awk -F'|' -v t="$active" -v v="$unaided_version" -v s="$stage" '$1 == t && $2 == v && $3 == s { found=1 } END { exit !found }' "$git_dir/taskflow/declarations"; then
+    existing="$(capability_records "$git_dir/taskflow" declarations "$active" "$unaided_version" "$stage")" ||
+      fail 'Cannot read active capability declarations.'
+    if [ -n "$existing" ]; then
       fail "stage already declared as a capability; unaided was not recorded"
     fi
     # Idempotent per task version and stage, the same key the gate uses when it
@@ -1998,7 +2046,7 @@ $pr_what"
   - [PRD] Unaided — …; considered: root cause investigation"
       tk_probe="$tk_pr_line"
       case "$tk_pr_line" in
-        *Unaided*)
+        "- [PRD] Unaided"|"- [PRD] Unaided "*)
           tk_probe="$(printf '%s\n' "$tk_pr_line" | sed -n 's/.*considered:[[:space:]]*//p' | head -1)"
           ;;
       esac
@@ -2015,7 +2063,7 @@ A defect task's requirements come from finding out why the behaviour is wrong, s
     cap_unaided=0
     cap_declared=0
     require_stage() {
-      local stage="$1" stage_lines line record kind capability cap_pool cap_hit c
+      local stage="$1" stage_lines line record kind capability cap_hit active_releases active_declarations epoch
       stage_lines="$(printf '%s\n' "$cap_skills" | grep -E "^- \\[${stage}\\] " || true)"
       if [ -z "$(printf '%s' "$stage_lines" | tr -d '[:space:]')" ]; then
         # The remedy is named for `Test` because its stage has no document: every
@@ -2026,15 +2074,17 @@ A defect task's requirements come from finding out why the behaviour is wrong, s
         fi
         fail "approve blocked: missing stage [$stage]"
       fi
-      record=""
-      if [ -f "$cap_released" ]; then
-        record="$(awk -F'|' -v t="$task" -v v="$approved_version" -v s="$stage" \
-          '$1 == t && $2 == v && $3 == s { keep = $0 } END { if (keep != "") print keep }' "$cap_released")"
-      fi
+      active_releases="$(capability_records "$cap_git_dir/taskflow" released "$task" '' "$stage")" ||
+        fail "approve blocked: cannot read active releases for [$stage]"
+      active_declarations="$(capability_records "$cap_git_dir/taskflow" declarations "$task" '' "$stage")" ||
+        fail "approve blocked: cannot read active declarations for [$stage]"
+      epoch="$(capability_epoch "$cap_git_dir/taskflow" "$task" "$approved_version" "$stage")" ||
+        fail "approve blocked: cannot read stage corrections for [$stage]"
+      record="$(printf '%s\n' "$active_releases" | awk -F'|' -v v="$approved_version" \
+        '$2 == v { keep = $0 } END { if (keep != "") print keep }')"
       if [ -n "$record" ] && ! bash "$SCRIPT_DIR/capability-valid" "$cap_released" "$cap_evidence" "$task" "$approved_version" "$stage"; then record=""; fi
-      declarations="$cap_git_dir/taskflow/declarations"
-      if [ -f "$declarations" ]; then
-        declared_rows="$(awk -F'|' -v t="$task" -v v="$approved_version" -v s="$stage" '$1 == t && $2 == v && $3 == s { print $4 }' "$declarations")"
+      if [ -n "$active_declarations" ]; then
+        declared_rows="$(printf '%s\n' "$active_declarations" | awk -F'|' -v v="$approved_version" '$2 == v { print $4 }')"
         declared_count="$(printf '%s\n' "$declared_rows" | awk 'NF { n++ } END { print n+0 }')"
         [ "$declared_count" -le 1 ] || fail "approve blocked: stage [$stage] has conflicting declarations"
         if [ "$declared_count" -eq 1 ]; then
@@ -2045,16 +2095,16 @@ A defect task's requirements come from finding out why the behaviour is wrong, s
       # A version bump does not re-enter the phase, so the record this task last
       # wrote for the stage still stands.
       inherited=""
-      if [ -z "$record" ]; then
-        inherited="$(rel_inherit "$cap_released" "$task" "$approved_version" "$stage")"
+      if [ -z "$record" ] && [ "${epoch%%|*}" = 0 ]; then
+        inherited="$(printf '%s\n' "$active_releases" | rel_inherit "$task" "$approved_version" "$stage")"
         if [ -n "$inherited" ]; then
           inherited_version="$(printf '%s\n' "$inherited" | cut -d'|' -f2)"
           bash "$SCRIPT_DIR/capability-valid" "$cap_released" "$cap_evidence" "$task" "$inherited_version" "$stage" || inherited=""
         fi
         record="$inherited"
       fi
-      if [ -f "$declarations" ] && { [ -z "$record" ] || [ -n "$inherited" ]; }; then
-        inherited_declaration="$(awk -F'|' -v t="$task" -v v="$approved_version" -v s="$stage" '$1 == t && $3 == s && substr($2,2)+0 < substr(v,2)+0 { n=substr($2,2)+0; if (n > best) { best=n; cap=$4; count=1 } else if (n == best) count++ } END { if (count > 1) print "CONFLICT"; else if (best) print t "|v" best "|" s "|0|declared|" cap }' "$declarations")"
+      if [ -n "$active_declarations" ] && [ "${epoch%%|*}" = 0 ] && { [ -z "$record" ] || [ -n "$inherited" ]; }; then
+        inherited_declaration="$(printf '%s\n' "$active_declarations" | awk -F'|' -v t="$task" -v v="$approved_version" -v s="$stage" '$1 == t && $3 == s && substr($2,2)+0 < substr(v,2)+0 { n=substr($2,2)+0; if (n > best) { best=n; cap=$4; count=1 } else if (n == best) count++ } END { if (count > 1) print "CONFLICT"; else if (best) print t "|v" best "|" s "|0|declared|" cap }')"
         [ "$inherited_declaration" != CONFLICT ] || fail "approve blocked: stage [$stage] has conflicting inherited declarations"
         if [ -n "$inherited_declaration" ]; then
           decl_ver="$(printf '%s' "$inherited_declaration" | cut -d'|' -f2 | cut -c2-)"
@@ -2076,7 +2126,6 @@ A defect task's requirements come from finding out why the behaviour is wrong, s
       # one reason it was not: the name happened to be on the second line.
       # Measured 2026-10-26.
       cap_hit=0
-      cap_pool="$capability"
       cap_inv_lines=0
       cap_una_lines=0
       cap_una_noconsider=0
@@ -2086,7 +2135,7 @@ A defect task's requirements come from finding out why the behaviour is wrong, s
           "- [$stage] Declared \`"*)
             if [ "$kind" = "declared" ] && printf '%s\n' "$line" | grep -qF -- "Declared \`$capability\`"; then cap_hit=1; fi
             ;;
-          *Unaided*)
+          "- [$stage] Unaided"|"- [$stage] Unaided "*)
             cap_una_lines=$((cap_una_lines + 1))
             printf '%s\n' "$line" | grep -q 'considered:' || cap_una_noconsider=1
             if [ "$kind" = "unaided" ] \
@@ -2097,14 +2146,7 @@ A defect task's requirements come from finding out why the behaviour is wrong, s
             ;;
           *)
             cap_inv_lines=$((cap_inv_lines + 1))
-            if [ "$kind" = "invoke" ]; then
-              while IFS= read -r c; do
-                [ -n "$c" ] || continue
-                case "$line" in *"$c"*) cap_hit=1; break ;; esac
-              done <<CAP_POOL
-$cap_pool
-CAP_POOL
-            fi
+            if [ "$kind" = "invoke" ] && printf '%s\n' "$line" | grep -qF -- "\`$capability\`"; then cap_hit=1; fi
             ;;
         esac
         [ "$cap_hit" = "1" ] && break
@@ -2130,11 +2172,14 @@ STAGE_LINES
         fail "approve blocked: stage [$stage] does not name the capability released for this stage ($capability)"
       fi
       if [ "$kind" = "unaided" ]; then
+        [ "$(printf '%s\n' "$stage_lines" | awk 'NF { n++ } END {print n+0}')" -eq 1 ] ||
+          fail "approve blocked: stage [$stage] is Unaided and cannot also report a phase capability."
+        bash "$SCRIPT_DIR/capability-contribution" "$base" "$stage" '' || exit 1
         cap_unaided=$((cap_unaided + 1))
-      elif [ "$kind" = "declared" ]; then
-        cap_declared=$((cap_declared + 1))
       else
-        cap_invoked=$((cap_invoked + 1))
+        bash "$SCRIPT_DIR/capability-contribution" "$base" "$stage" "$capability" || exit 1
+        if [ "$kind" = "declared" ]; then cap_declared=$((cap_declared + 1))
+        else cap_invoked=$((cap_invoked + 1)); fi
       fi
       # Named, not silent: an inherited stage wrote no row at this version, so a
       # reader comparing `released` with the Plan would otherwise find a stage
