@@ -125,7 +125,7 @@
 
 - 模板：.github/pull_request_template.md。英文标题与 Summary 说明规则提醒、计划批准、完成和直接归档的变更。
 - Traceability：TF-20261202-34dd60 v1，范围为声明校验、共用宿主接线、回归与规则文档。目标 hkwuks/TaskFlow，远端 main 与分支基线均为 92b10c6，已用 git ls-remote 核对。
-- Verification：本地 Windows 冒烟、定向夹具、五宿主合成事件、Bash 语法、差异和插件检查。GitHub Hooks 结论在实际运行完成后补齐。
+- Verification：本地 Windows 冒烟、定向夹具、五宿主合成事件、Bash 语法、差异和插件检查。[GitHub Hooks](https://github.com/hkwuks/TaskFlow/actions/runs/46796922376) 在代码提交 a01fb15 上通过 Ubuntu、macOS 和 Windows。
 - Review boundaries：提交仅含本任务改动。未包含凭据或外部原始请求。Codex 和 Claude Code 的认证问题及其余宿主的实测边界保存在 reference/host-rule-checks.md。等待任务验收，先提交 Draft。
 
 - 首轮 GitHub Hooks 中 Ubuntu 和 macOS 的新增规则回归均通过。旧回滚夹具漏复制 repository-rule-checks，未能进入预期的归档失败路径。补齐夹具依赖后，用独立 Bash 运行确认归档错误及状态回滚断言通过。
