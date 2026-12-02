@@ -92,16 +92,16 @@ has an issue number or URL.
 ## Detect WSL Git reading Windows worktree metadata and explain how to run the chec
 
 - ID: TF-20261121-8a3c54
-- Status: in_progress
+- Status: done
 - Priority: normal
 - Owner: Unknown
 - Source: user:2026-11-21-worktree-diagnostic
 - Kind: defect
 - Added: 2026-11-21
-- Updated: 2026-11-21
+- Updated: 2026-12-02
 - Goal: Detect WSL Git reading Windows worktree metadata and explain how to run the check using Windows Git Bash without rewriting paths
 - Task: Not promoted.
-- Next action: Implement and verify WSL and Windows Git mismatch diagnostic in the shared task
+- Next action: [PR #150](https://github.com/hkwuks/TaskFlow/pull/150) 已合入诊断，WSL 与 Windows Git Bash 验证记录保存在 capability-attribution 归档的 old/v2。
 
 ## Prevent capability evidence crossing task and stage boundaries while preserving
 
