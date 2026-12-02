@@ -250,6 +250,21 @@ A hook MUST NOT:
 
 If a hook fails (nonzero exit or stderr), it must fail safe: no partial core writes. The host surfaces the error as a reminder; the Agent recovers.
 
+## Repository rule routing
+
+SessionStart routes the authoritative repository document paths. If the phase is
+unclear, it still names an existing `CONTRIBUTING.md`. Review routes include
+that file alongside review-specific sources. The shared prompt reminder points
+at contribution rules during task entry, planning, and active review so a
+long-lived session has the current checkout's path. A host without a working
+hook can run `bash hooks/repository-docs-context` in the selected checkout.
+
+Rule routing and enforcement share the same source. The shell approval and
+completion gates read declared checks from `CONTRIBUTING.md`. The five existing
+host integrations use the same hooks and CLI checks. A delivered reminder is
+evidence of routing. Review the Plan and recorded target results to see where
+the rules were applied.
+
 ## SessionStart state summary
 
 Purpose: on session start or resume, maintain the repository-document routing record and give the Agent compact derived routes/state. The index is authoritative for routing/check metadata; routed source documents remain authoritative for policy content.

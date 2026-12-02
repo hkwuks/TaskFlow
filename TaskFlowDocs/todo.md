@@ -35,6 +35,21 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准
+
+- ID: TF-20261202-34dd60
+- Status: in_progress
+- Priority: normal
+- Owner: Unknown
+- Source: 2026-12-02 用户确认及仓库规则隔离复现
+- Kind: defect
+- Added: 2026-12-02
+- Updated: 2026-12-02
+- Goal: 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准与完成时逐项核查仓库声明的要求
+- Task: `TaskFlowDocs/2026-12-02-repository-rule-checks/`
+- Initial files: plan.md=3dfce53ad7bce8fb3f430e342d29e1124bb8f8620720565d99e01c6c8a9ae636 prd.md=a6583f24d771af57cc751c9029f011c22ab8116fffb2b1a2270e317607e5896d spec.md=2740a25536a9e53a2d58ed34804adcbec4386f7cd1770bde931c365ba2a39045
+- Next action: Complete PRD / Spec / Plan and request approval.
+
 ## 修复工作树写入口：重新领取已释放会话的占用，首次规划
 
 - ID: TF-20261201-d77eb7

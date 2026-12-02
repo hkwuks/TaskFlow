@@ -158,7 +158,7 @@ try {
     $context = $first.hookSpecificOutput.additionalContext
     if ($context -notmatch 'Repository document routes \(pr\)') { throw 'PR phase route missing from SessionStart JSON' }
     if ($context -notmatch 'CONTRIBUTING\.md') { throw 'Applicable source missing from SessionStart JSON' }
-    if ([IO.File]::ReadAllText($index) -notmatch '\| repository-rule \| `CONTRIBUTING\.md` \| design,code,commit,pr,release \| yes \|') { throw 'Index did not record existing source' }
+    if ([IO.File]::ReadAllText($index) -notmatch '\| repository-rule \| `CONTRIBUTING\.md` \| design,code,review,commit,pr,release \| yes \|') { throw 'Index did not record existing source' }
     $before = [Convert]::ToBase64String([IO.File]::ReadAllBytes($index))
     $second = Invoke-SessionStart 'pr'
     $after = [Convert]::ToBase64String([IO.File]::ReadAllBytes($index))
@@ -343,7 +343,7 @@ try {
     # can be caught automatically.
     #
     if ($env:TASKFLOW_STDIN_SELFCHECK -ne '1') {
-        foreach ($fixtureTest in @('test-ledger-lock', 'test-reuse-worktree', 'test-recurring-tasks')) {
+        foreach ($fixtureTest in @('test-ledger-lock', 'test-reuse-worktree', 'test-recurring-tasks', 'test-repository-rule-checks')) {
             & "$here\run-hook.cmd" $fixtureTest (Join-Path $Root $fixtureTest)
             if ($LASTEXITCODE -ne 0) { throw "$fixtureTest failed" }
         }

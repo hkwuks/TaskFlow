@@ -7,7 +7,7 @@ This index is the authoritative routing and check record for repository document
 | repository-guidance | `README.md` | design,roadmap | yes | ready |
 | repository-guidance | `README.zh-CN.md` | design,roadmap | yes | ready |
 | repository-rule | `LICENSE` | all | yes | ready |
-| repository-rule | `CONTRIBUTING.md` | design,code,commit,pr,release | yes | ready |
+| repository-rule | `CONTRIBUTING.md` | design,code,review,commit,pr,release | yes | ready |
 | repository-rule | `CODE_STYLE.md` | code,review | yes | ready |
 | repository-guidance | `ROADMAP.md` | design,roadmap,release | yes | ready |
 | repository-rule | `.github/pull_request_template.md` | pr | yes | ready |

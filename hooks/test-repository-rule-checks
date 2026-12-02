@@ -1,0 +1,237 @@
+#!/usr/bin/env bash
+# Exercise rule routing and the real task approval and archive entry points.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+mkdir -p "$1"
+fixture="$(cd "$1" && pwd)"
+
+# Keep the declared targets aligned with the runtime's supported-host table.
+declared_hosts="$(sed -n 's/^- host-coverage: //p' "$HERE/../CONTRIBUTING.md" |
+  tr ',' '\n' | sed 's/^ *//' | sort)"
+documented_hosts="$(awk -F ' *[|] *' '
+  /^## Supported hosts / { table = 1; next }
+  /^## / { table = 0 }
+  table && /^\| .* \| .* \| .+hooks.*\.json.* \|$/ {
+    host = tolower($2)
+    sub(/ cli$/, "", host)
+    gsub(/ /, "-", host)
+    print host
+  }
+' "$HERE/../skills/taskflow/references/runtime.md" | sort)"
+if [ "$declared_hosts" != "$documented_hosts" ]; then
+  printf 'Repository host-coverage differs from supported hosts:\nDeclared:\n%s\nSupported:\n%s\n' \
+    "$declared_hosts" "$documented_hosts" >&2
+  exit 1
+fi
+
+assert_contains() { grep -Fq -- "$1" "$2" || { cat "$2" >&2; exit 1; }; }
+expect_refusal() {
+  local expected="$1"; shift
+  if "$@" > "$fixture/refusal" 2>&1; then
+    printf 'Unexpected success: %s\n' "$*" >&2
+    exit 1
+  fi
+  assert_contains "$expected" "$fixture/refusal"
+}
+rule_source() {
+  cat <<'RULE'
+# Contributing
+
+Read and check applicable repository rules.
+
+## TaskFlow required checks
+
+- host-coverage: claude-code, codex, codebuddy, dsh, trae
+
+## Example
+
+~~~markdown
+## TaskFlow required checks
+- fenced-example-is-not-a-rule: ignored
+~~~
+RULE
+}
+commit_fixture() {
+  git -C "$1" -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false commit -qm "$2"
+}
+
+unset TASKFLOW_TASK_ID TASKFLOW_PHASE
+export TASKFLOW_SESSION_ID=repository-rule-fixture
+route="$fixture/route repository"
+git -c init.defaultBranch=main init -q "$route"
+rule_source > "$route/CONTRIBUTING.md"
+printf '# Release\n' > "$route/RELEASE.md"
+TASKFLOW_REPO_ROOT="$route" bash "$HERE/repository-docs-context" > "$fixture/route"
+assert_contains 'Repository document routes (unclassified)' "$fixture/route"
+assert_contains 'Read authoritative sources: CONTRIBUTING.md' "$fixture/route"
+if grep -Fq -- RELEASE.md "$fixture/route"; then echo 'Unclassified route included release rules.' >&2; exit 1; fi
+route_task=2026-12-02-route
+mkdir -p "$route/TaskFlowDocs/$route_task"
+printf '# Review\r\n> Task version: v1\r\n> Status: checking\r\n' > "$route/TaskFlowDocs/$route_task/plan.md"
+TASKFLOW_REPO_ROOT="$route" bash "$HERE/repository-docs-context" > "$fixture/route"
+assert_contains 'Repository document routes (review)' "$fixture/route"
+assert_contains 'Read authoritative sources: CONTRIBUTING.md' "$fixture/route"
+TASKFLOW_REPO_ROOT="$route" TASKFLOW_TASK_ID="$route_task" bash "$HERE/repository-docs-context" > "$fixture/route"
+assert_contains 'Repository document routes (review)' "$fixture/route"
+(
+  cd "$route"
+  printf '%s\n' '{"hook_event_name":"UserPromptSubmit"}' | bash "$HERE/prompt-reminder"
+) > "$fixture/prompt"
+assert_contains 'Read CONTRIBUTING.md in this checkout' "$fixture/prompt"
+mv "$route/CONTRIBUTING.md" "$fixture/route-rule"
+TASKFLOW_REPO_ROOT="$route" bash "$HERE/repository-docs-context" > "$fixture/route"
+if grep -Fq 'Read authoritative sources: CONTRIBUTING.md' "$fixture/route"; then
+  echo 'Missing rule appeared in authoritative sources.' >&2; exit 1
+fi
+
+repo="$fixture/base"
+checkout="$fixture/rule task"
+task=2026-12-02-rule-fixture
+git -c init.defaultBranch=main init -q "$repo"
+printf '# Fixture\n' > "$repo/README.md"
+rule_source > "$repo/CONTRIBUTING.md"
+git -C "$repo" add -- README.md CONTRIBUTING.md
+commit_fixture "$repo" base
+git -C "$repo" worktree add -qb "fix/$task" "$checkout"
+cd "$checkout"
+bash "$HERE/task" intake 'Verify a declared repository rule' fixture --local --kind capability >/dev/null
+entry="$(awk '/^- ID: TF-/{print $3; exit}' TaskFlowDocs/todo.md)"
+bash "$HERE/task" promote "$entry" "$task" small --kind capability >/dev/null
+export TASKFLOW_TASK_ID="$task"
+bash "$HERE/task" unaided PRD --considered 'requirements elicitation' >/dev/null
+bash "$HERE/task" unaided Plan --considered 'work breakdown' >/dev/null
+bash "$HERE/task" unaided Test --considered 'testing strategy' >/dev/null
+dir="TaskFlowDocs/$task"
+plan="$dir/plan.md"
+cat > "$dir/prd.md" <<'PRD'
+# PRD
+> Task version: v1
+> Status: planning
+
+## Goal
+
+Verify a declared repository rule.
+
+## Task Kind
+
+- Kind: capability
+
+## External Facts
+
+- Depends on external facts: no
+- Why not: The fixture is defined in `README.md`.
+PRD
+write_plan() {
+  local decision="$1"; shift
+  cat <<'PLAN'
+# Plan
+> Task version: v1
+> Status: planning
+
+## Skills / Tools Used
+
+- [PRD] Unaided — considered: requirements elicitation.
+- [Plan] Unaided — considered: work breakdown.
+- [Test] Unaided — considered: testing strategy.
+
+## Plan Review
+
+- Verdict: sound
+- Coverage: Step 1 covers the planned work.
+- Verifiability: Record what the command actually observed.
+- Layer ownership: Do not edit evidence to make a check pass.
+
+## Approval
+
+- Status: requested
+- Approved by: pending
+- Approved at: pending
+- Approved version: pending
+- Approved scope: pending
+
+## Steps
+
+### Step 1 — Test the route
+
+- Status: done
+
+## Repository Rule Checks
+
+PLAN
+  printf '%s\n' "- host-coverage: $decision"
+  local target
+  for target in "$@"; do
+    printf -- '- host-coverage/%s: Step 1 | Run the %s case and record actual output.\n' "$target" "$target"
+  done
+}
+write_plan 'applies' codex > "$plan"
+cp "$plan" "$fixture/before"
+expect_refusal 'Missing verification method and Step for host-coverage/' bash "$HERE/task" approve "$task" fixture
+cmp -s "$plan" "$fixture/before"
+write_plan 'not-applicable | Documentation spelling correction outside host-facing behavior.' > "$plan"
+bash "$HERE/repository-rule-checks" approve . "$dir" | grep -E '^[0-9a-f]{40,64}$' >/dev/null
+
+write_plan 'applies' claude-code codex codebuddy dsh trae > "$plan"
+bash "$HERE/task" approve "$task" fixture > "$fixture/approved"
+assert_contains 'approve OK' "$fixture/approved"
+assert_contains '- Approved repository checks:' "$plan"
+bash "$HERE/task" state "$task" in_progress >/dev/null
+bash "$HERE/task" state "$task" checking >/dev/null
+cp "$dir/prd.md" "$fixture/prd"
+cp "$plan" "$fixture/approved-plan"
+cp TaskFlowDocs/todo.md "$fixture/todo"
+expect_refusal 'Missing verified or unsupported evidence for host-coverage/' \
+  bash "$HERE/task" complete "$task" --user-accepted
+cmp -s "$dir/prd.md" "$fixture/prd"
+cmp -s "$plan" "$fixture/approved-plan"
+cmp -s TaskFlowDocs/todo.md "$fixture/todo"
+[ ! -e "TaskFlowDocs/achieved/$task" ]
+
+mkdir -p "$dir/reference"
+printf '\n## Verification / Review\n\n' >> "$plan"
+for target in claude-code codex codebuddy dsh; do
+  printf -- '- host-coverage/%s: verified | reference/host results.md\n' "$target" >> "$plan"
+  printf '## host-coverage/%s\n\n- Evidence: The %s fixture emitted the expected route.\n\n' "$target" "$target" \
+    >> "$dir/reference/host results.md"
+done
+printf -- '- host-coverage/trae: unsupported | reference/host results.md\n' >> "$plan"
+cat >> "$dir/reference/host results.md" <<'EVIDENCE'
+~~~markdown
+## host-coverage/trae
+- Limitation: This fenced example is not evidence.
+- Source: Fixture host documentation.
+- Alternative: Run the manual command.
+~~~
+EVIDENCE
+expect_refusal 'Evidence for host-coverage/trae needs its own section' \
+  bash "$HERE/task" complete "$task" --user-accepted
+cat >> "$dir/reference/host results.md" <<'EVIDENCE'
+
+## host-coverage/trae
+
+- Limitation: The synthetic host fixture has no automatic event.
+- Source: The fixture's no-event mode records no delivery.
+- Alternative: Invoke the explicit checkout route.
+EVIDENCE
+cp "$plan" "$fixture/verified-plan"
+sed 's@reference/host results.md@reference/../README.md@' "$fixture/verified-plan" > "$plan"
+expect_refusal 'Invalid evidence path for host-coverage/' bash "$HERE/task" complete "$task" --user-accepted
+sed 's/record actual output/record changed output/' "$fixture/verified-plan" > "$plan"
+expect_refusal 'Approved repository rules or their planned verification changed' \
+  bash "$HERE/task" complete "$task" --user-accepted
+cp "$fixture/verified-plan" "$plan"
+mv CONTRIBUTING.md "$fixture/rule-source"
+expect_refusal 'approved declaration is missing' bash "$HERE/task" complete "$task" --user-accepted
+mv "$fixture/rule-source" CONTRIBUTING.md
+
+sed 's/^> Status: checking$/> Status: completed/' "$fixture/prd" > "$dir/prd.md"
+sed 's/^> Status: checking$/> Status: completed/' "$fixture/verified-plan" > "$plan"
+mv "$dir/reference/host results.md" "$fixture/held-evidence"
+expect_refusal 'Evidence file is unavailable for host-coverage/' bash "$HERE/archive" "$task"
+[ ! -e "TaskFlowDocs/achieved/$task" ]
+mv "$fixture/held-evidence" "$dir/reference/host results.md"
+cp "$fixture/prd" "$dir/prd.md"
+cp "$fixture/verified-plan" "$plan"
+bash "$HERE/task" complete "$task" --user-accepted > "$fixture/complete"
+[ -f "TaskFlowDocs/achieved/$task/reference/host results.md" ] && [ ! -e "$dir" ]
+printf '%s\n' 'PASS repository rule routing, approval coverage, evidence drift, and archive enforcement'
