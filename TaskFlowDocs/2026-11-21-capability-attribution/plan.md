@@ -202,6 +202,13 @@
 - 工作修订：核对 Claude Code 官方 hook 字段，修正 External Facts 为 yes；不改变已批准的身份绑定契约。
 - v3：PR #150 中的 v2 实现和 WSL 诊断见 `old/v2`。用户确认按实际贡献和产物定位校验，并可审计更正草稿的登记。
 
+## Pull request
+
+- Summary：说明一次阶段选择只绑定一次匹配调用，审核具体贡献与当前工件，允许纠正待批准阶段并保留历史。
+- TaskFlow traceability：当前 v3 任务、插件 hooks、双语文档、回归范围以及 `hkwuks/TaskFlow` 的 `main` 目标。
+- Verification：将本地 Windows 冒烟、五宿主合成、研究两路径联测、差异检查以及 GitHub Hooks 结果逐项记录。
+- Review boundaries：仅提交能力归属 v3 和本任务归档记录。注明真实宿主端到端验证及研究兜底独立分支。
+
 ## Follow-ups
 
 - v3 等待 Ubuntu 和 macOS CI。各宿主真实会话的端到端证据独立于合成验证。
