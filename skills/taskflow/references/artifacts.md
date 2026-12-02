@@ -111,6 +111,42 @@ It is a declaration, not an inference. A PRD with no `## Task Kind` is not refus
 
 Do not restate the directory layout in these sections. `## Project Structure / Affected Files` already lists paths; the architecture sections exist to say what the paths mean, not where they are.
 
+## Declared repository rule checks
+
+A repository can declare structured checks in its authoritative
+`CONTRIBUTING.md`. Use a single `## TaskFlow required checks` section for
+lines like `- host-coverage: claude-code, codex, codebuddy, dsh, trae`.
+Rule and target IDs use lowercase letters, digits and hyphens. Explain each
+rule's scope in the contribution guidance. A repository without declarations
+follows its existing approval and completion flow.
+
+In the Plan's `## Repository Rule Checks`, record the applicability of every
+declared rule and how the task will verify each target. For example:
+
+```markdown
+## Repository Rule Checks
+
+- host-coverage: applies
+- host-coverage/codex: Step 2 | Exercise the prompt with the candidate hooks and save the host result.
+```
+
+An unaffected rule uses `- <rule-id>: not-applicable | <reason>`. Explain the
+task-specific boundary. An applicable rule needs all its declared targets and
+exactly one existing numbered Step for each verification entry.
+
+Under `## Verification / Review`, add `- <rule-id>/<target>: verified | reference/<file>.md`
+for a measured result. In that evidence file, add a section named
+`## <rule-id>/<target>` with an `- Evidence: <actual result and its basis>`
+line. For a documented limitation, use `unsupported` and record
+`- Limitation:`, `- Source:` and `- Alternative:` in that target's section.
+Separate simulated cases from real host observation in the evidence.
+Unverified results leave the check open.
+
+Approval records a fingerprint of the declared targets, applicability and
+planned verification. Before completion or direct archive, TaskFlow checks that
+the approved obligations still match and every applicable target has evidence.
+If the requirements change, follow the task's version and approval workflow.
+
 ## Plan outline
 
 ```markdown

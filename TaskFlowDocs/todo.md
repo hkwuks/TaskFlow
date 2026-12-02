@@ -35,6 +35,14 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准
+
+- ID: TF-20261202-34dd60
+- Status: done
+- Goal: 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准与完成时逐项核查仓库声明的要求
+- Task: `TaskFlowDocs/achieved/2026-12-02-repository-rule-checks/`
+- Next action: None — completed and archived.
+
 ## 让研究证据支撑研究型任务的 PRD、Spec 和 Plan
 
 - ID: TF-20261201-d3ab22

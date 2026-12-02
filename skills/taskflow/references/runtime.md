@@ -250,6 +250,21 @@ A hook MUST NOT:
 
 If a hook fails (nonzero exit or stderr), it must fail safe: no partial core writes. The host surfaces the error as a reminder; the Agent recovers.
 
+## Repository rule routing
+
+SessionStart routes the authoritative repository document paths. If the phase is
+unclear, it still names an existing `CONTRIBUTING.md`. Review routes include
+that file alongside review-specific sources. The shared prompt reminder points
+at contribution rules during task entry, planning, and active review so a
+long-lived session has the current checkout's path. A host without a working
+hook can run `bash hooks/repository-docs-context` in the selected checkout.
+
+Rule routing and enforcement share the same source. The shell approval and
+completion gates read declared checks from `CONTRIBUTING.md`. The five existing
+host integrations use the same hooks and CLI checks. A delivered reminder is
+evidence of routing. Review the Plan and recorded target results to see where
+the rules were applied.
+
 ## SessionStart state summary
 
 Purpose: on session start or resume, maintain the repository-document routing record and give the Agent compact derived routes/state. The index is authoritative for routing/check metadata; routed source documents remain authoritative for policy content.
@@ -384,6 +399,7 @@ repo-root/
         ├── test-write-entry           # resumed writers and external first planning
         ├── reuse-worktree             # journaled reuse and evidence restoration
         ├── test-task-integrity       # planning draft and task layout regression fixture
+        ├── test-repository-rule-checks # rule routing, approval and archive regression fixture
         ├── task-run                  # claim, checkpoint and resume approved research windows
         ├── task-run-context          # resolve Todo records and read window checkpoints
         ├── run-intervals.awk         # merge verified dates and compute remaining gaps
@@ -409,6 +425,7 @@ repo-root/
         ├── task-id                      # the one rule for a legal task name
         ├── approval-check               # the one rule for whether a Plan's version is approved
         ├── completion-gate              # the one rule for an approved, finished Plan
+        ├── repository-rule-checks # checks declared targets and evidence before approval and completion
         ├── markdown-field      # read task metadata outside fenced examples
         ├── version-baseline             # verify each task version has a Git rollback point
         ├── task                         # explicit intake/promote/state/progress/unaided/complete

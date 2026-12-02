@@ -88,9 +88,10 @@ escape_for_json() {
 # The host's current directory is not necessarily the user's target project.
 # Leave intent and target selection to the agent. A prompt hook only supplies context.
 proposal_guidance='For a confirmed next step, recover the latest single proposal from this conversation: project, Todo or task, action and its prerequisites. Resolve unselected alternatives before writing. Recheck current Plan and results. Use hooks/task-workspace continue <todo-id> [known-worktree] for an existing task, or hooks/task-workspace start for new work. If context is missing, reconcile project records before selecting. Advice alone neither claims a worktree nor changes a Todo.'
+rules_guidance=''
 first_intake_reminder() {
   local ctx='Use the preceding plan to interpret confirmations. If the agreed action changes a repository or delivers a development artifact, use an existing matching task or register in the target project before the first repository write or delegating implementation. Use its selected Todo backend (local: installed hooks/task intake). Read-only advice and read-only delegation need no intake unless TaskFlow was explicitly requested. For new development branches, use hooks/task-workspace start to select a workspace and verify the selected remote base before drafting task documents. Non-development documents retain their usual workflow. For a release, follow RELEASE.md.'
-  ctx="$ctx $proposal_guidance"
+  ctx="$ctx $proposal_guidance$rules_guidance"
   printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"%s"}}\n' "$(escape_for_json "$ctx")"
 }
 
@@ -101,6 +102,9 @@ if ! worktree="$(git -C "$root" rev-parse --show-toplevel 2>/dev/null)"; then
   exit 0
 fi
 [ -n "$worktree" ] || exit 0
+if [ -f "$worktree/CONTRIBUTING.md" ]; then
+  rules_guidance=$'\n- Read CONTRIBUTING.md in this checkout and map applicable rules to the Plan and its verification.'
+fi
 
 # The one derivation of a task's state already exists and is covered by smoke.
 # Re-reading `plan.md` here would be a second set of answers to the same
@@ -120,7 +124,7 @@ entrance_reminder() {
   case "$(printf '%s\n' "$summary" | sed -n '1p')" in
     '# TaskFlow (not started in this repository)') first_intake_reminder; return ;;
     '# TaskFlow (no active task)') ;;
-    *) printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"%s"}}\n' "$(escape_for_json "$proposal_guidance")"; return ;;
+    *) printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"%s"}}\n' "$(escape_for_json "$proposal_guidance$rules_guidance")"; return ;;
   esac
   ctx='This work tree has no TaskFlow task in flight, but this repository records work in TaskFlow.
 If this instruction asks you to change this repository or deliver a development artifact, use the following order before drafting PRD, Spec or Plan:
@@ -137,7 +141,7 @@ Read-only work — explanation, translation, status, research, review, diagnosis
   ctx="$ctx
 Read a short confirmation together with the preceding plan. Before the first repository write or delegating implementation, apply the intake rule to the agreed action. For a release, follow RELEASE.md.
 For development tasks: $capability_guidance
-$proposal_guidance"
+$proposal_guidance$rules_guidance"
   printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "UserPromptSubmit",\n    "additionalContext": "%s"\n  }\n}\n' "$(escape_for_json "$ctx")"
   exit 0
 }
@@ -175,7 +179,7 @@ if [ -z "$line" ]; then
   gitdir="$(git -C "$worktree" rev-parse --absolute-git-dir 2>/dev/null || true)"
   if [ "$active_count" -gt 1 ] && [ -n "$gitdir" ] && [ ! -f "$gitdir/commondir" ]; then
     ctx='Multiple tasks exist. For a new development task, select with hooks/task-workspace start. Inspect candidate details with hooks/repository-check. Do not select an existing task by guess.'
-    ctx="$ctx $proposal_guidance"
+    ctx="$ctx $proposal_guidance$rules_guidance"
     printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"%s"}}\n' "$(escape_for_json "$ctx")"
     exit 0
   fi
@@ -189,7 +193,7 @@ phase="${phase%% *}"
 if [ "$phase" = planning ]; then
   ctx="$line
 $proposal_guidance
-$capability_guidance"
+$capability_guidance$rules_guidance"
   printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "UserPromptSubmit",\n    "additionalContext": "%s"\n  }\n}\n' "$(escape_for_json "$ctx")"
   exit 0
 fi
@@ -343,7 +347,8 @@ ${conflicts}" ;;
   fi
 fi
 
-context="$line${reinforce_line:+
+[ "$phase" = checking ] || rules_guidance=''
+context="$line$rules_guidance${reinforce_line:+
 $reinforce_line}${rules_line:+
 $rules_line}
 $proposal_guidance $capability_guidance Searching is allowed: if this step needs a fact from outside this repository — a version, a spec, another project's behaviour — go and look, with any tool. The lookup is recorded for you.

@@ -1,0 +1,198 @@
+#!/usr/bin/env bash
+# Check the repository's declared task obligations without changing either document.
+set -euo pipefail
+export LC_ALL=C
+
+fail() { printf 'Repository rule checks: %s\n' "$*" >&2; exit 1; }
+[ "$#" -eq 3 ] || fail 'Usage: repository-rule-checks approve|complete ROOT TASK-DIR'
+mode="$1"; root="$2"; task_dir="$3"
+case "$mode" in approve|complete) ;; *) fail 'Use approve or complete.' ;; esac
+
+plan="$task_dir/plan.md"
+source_file="$root/CONTRIBUTING.md"
+if [ ! -f "$source_file" ] || [ -L "$source_file" ]; then source_file=/dev/null; fi
+if ! grep -Eq '^## TaskFlow required checks[[:space:]]*$' "$source_file" &&
+   ! grep -Eq '^(- Approved repository checks:|## Repository Rule Checks[[:space:]]*$)' "$plan"; then
+  exit 0
+fi
+[ ! -L "$root/CONTRIBUTING.md" ] && [ ! -L "$root/TaskFlowDocs" ] &&
+  [ ! -L "$task_dir" ] && [ ! -L "$plan" ] ||
+  fail 'Use direct paths for the repository rule source and Plan.'
+
+# Match sections and fields outside fenced examples.
+markdown_scan='
+  {
+    sub(/\r$/, "")
+    sub(/[ \t]+$/, "")
+    line = $0
+    sub(/^ ? ? ?/, "", line)
+    marker = substr(line, 1, 1)
+    n = 0
+    if (marker == sprintf("%c", 96) || marker == "~")
+      while (substr(line, n + 1, 1) == marker) n++
+    if (fence != "") {
+      if (marker == fence && n >= width && substr(line, n + 1) ~ /^[[:space:]]*$/) fence = ""
+      next
+    }
+    if (n >= 3 && (marker == "~" || index(substr(line, n + 1), marker) == 0)) {
+      fence = marker
+      width = n
+      next
+    }
+  }
+'
+
+rows="$(awk -v mode="$mode" '
+  function fail(message) { print message; failed = 1; exit 1 }
+  function trim(s) { sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
+  BEGIN { id = "[a-z0-9]+(-[a-z0-9]+)*" }
+  FNR == 1 {
+    if (fence != "") fail("Unclosed Markdown fence in the rule source.")
+    section = ""
+  }
+'"$markdown_scan"'
+  /^## / {
+    section = $0
+    if (FILENAME == ARGV[1]) {
+      if (section == "## TaskFlow required checks" && ++source_sections > 1)
+        fail("Use one TaskFlow required checks section in CONTRIBUTING.md.")
+    } else if (section == "## Repository Rule Checks" && ++plan_sections > 1) {
+      fail("Use one Repository Rule Checks section in plan.md.")
+    }
+    next
+  }
+  FILENAME == ARGV[1] {
+    if (section != "## TaskFlow required checks" || $0 ~ /^[[:space:]]*$/) next
+    if ($0 !~ ("^- " id ": +[^[:space:]]"))
+      fail("Malformed declaration in CONTRIBUTING.md at line " FNR ".")
+    name = substr($0, 3, index($0, ":") - 3)
+    if (name in rules) fail("Duplicate repository rule " name ".")
+    count = split(substr($0, index($0, ":") + 1), targets, ",")
+    for (i = 1; i <= count; i++) {
+      target = trim(targets[i])
+      key = name "/" target
+      if (target !~ ("^" id "$") || key in required)
+        fail("Invalid or repeated target in repository rule " name ".")
+      required[key] = name
+    }
+    rules[name] = 1
+    rule_count++
+    next
+  }
+  section == "## Repository Rule Checks" && $0 !~ /^[[:space:]]*$/ {
+    if ($0 !~ ("^- " id "(/" id ")?: +[^[:space:]]"))
+      fail("Malformed Repository Rule Checks entry at line " FNR ".")
+    key = substr($0, 3, index($0, ":") - 3)
+    if (key in planned) fail("Duplicate plan entry " key ".")
+    planned[key] = trim(substr($0, index($0, ":") + 1))
+    if (planned[key] ~ /[[:cntrl:]]/) fail("Use one line for " key ".")
+    next
+  }
+  section == "## Steps" && /^### Step [1-9][0-9]*([[:space:]:]|$)/ {
+    step = $3
+    sub(/:$/, "", step)
+    steps[step]++
+    next
+  }
+  section == "## Approval" && /^- Approved repository checks:/ {
+    recorded = trim(substr($0, index($0, ":") + 1))
+    if (++record_fields > 1 || recorded !~ /^[0-9a-f]+$/ ||
+        (length(recorded) != 40 && length(recorded) != 64)) fail("Invalid approved repository checks snapshot.")
+    next
+  }
+  mode == "complete" && section == "## Verification / Review" && $0 ~ ("^- " id "/" id ":") {
+    key = substr($0, 3, index($0, ":") - 3)
+    if (key in results) fail("Duplicate verification result " key ".")
+    results[key] = trim(substr($0, index($0, ":") + 1))
+  }
+  END {
+    if (failed) exit 1
+    if (fence != "") fail("Unclosed Markdown fence in the Plan.")
+    if (!source_sections) {
+      if (plan_sections || (mode == "complete" && record_fields))
+        fail("The approved declaration is missing from CONTRIBUTING.md. Review the applicable rule checks.")
+      exit 0
+    }
+    if (!rule_count) fail("Declare at least one check in CONTRIBUTING.md.")
+    if (!plan_sections) fail("Add ## Repository Rule Checks to plan.md.")
+    if (mode == "complete" && !record_fields) fail("Approve the repository rule checks before completing.")
+    if (record_fields) print "snapshot\t" recorded
+
+    for (name in rules) {
+      decision = planned[name]
+      if (decision != "applies" && decision !~ /^not-applicable \| [^[:space:]]/)
+        fail("Record applies or not-applicable with a reason for " name ".")
+      print "rule\t" name "\t" decision
+    }
+    for (key in required) {
+      print "declared\t" key
+      if (planned[required[key]] != "applies") {
+        if (key in planned || key in results) fail("Remove target entries for non-applicable " key ".")
+        continue
+      }
+      method = planned[key]
+      if (method !~ /^Step [1-9][0-9]* \| [^[:space:]]/)
+        fail("Missing verification method and Step for " key ".")
+      split(method, words, " ")
+      if (steps[words[2]] != 1) fail("Name an existing unique Step for " key ".")
+      print "target\t" key "\t" method
+      if (mode != "complete") continue
+      result = results[key]
+      if (result !~ /^(verified|unsupported) \| [^[:space:]]/)
+        fail("Missing verified or unsupported evidence for " key ".")
+      split(result, words, " ")
+      print "evidence\t" key "\t" words[1] "\t" substr(result, index(result, "|") + 2)
+    }
+    for (key in planned)
+      if (!(key in rules) && !(key in required)) fail("Unknown repository rule or target " key ".")
+    for (key in results)
+      if (!(key in required)) fail("Unknown repository rule result " key ".")
+  }
+' "$source_file" "$plan")" || fail "$(printf '%s\n' "$rows" | tail -n 1)"
+[ -n "$rows" ] || exit 0
+
+verify_evidence() {
+  local key="$1" outcome="$2" path="$3" part current="$task_dir"
+  local -a members
+  [[ "$path" =~ ^reference/[A-Za-z0-9._/\ -]+\.md$ ]] ||
+    fail "Use a Markdown evidence path under reference/ for $key."
+  IFS=/ read -r -a members <<< "$path"
+  for part in "${members[@]}"; do
+    case "$part" in ''|.|..) fail "Invalid evidence path for $key." ;; esac
+    current="$current/$part"
+    [ ! -L "$current" ] || fail "Indirect evidence path for $key."
+  done
+  [ -f "$current" ] && [ -s "$current" ] || fail "Evidence file is unavailable for $key."
+  awk -v key="$key" -v outcome="$outcome" "$markdown_scan"'
+    /^## / { inside = ($0 == "## " key); if (inside) matches++; next }
+    inside {
+      if ($0 ~ /^- Evidence: [^[:space:]]/) evidence++
+      if ($0 ~ /^- Limitation: [^[:space:]]/) limitation++
+      if ($0 ~ /^- Source: [^[:space:]]/) source++
+      if ($0 ~ /^- Alternative: [^[:space:]]/) alternative++
+    }
+    END {
+      if (fence != "" || matches != 1) exit 1
+      if (outcome == "verified") exit !(evidence == 1)
+      exit !(limitation == 1 && source == 1 && alternative == 1)
+    }
+  ' "$current" || fail "Evidence for $key needs its own section with the required result fields."
+}
+
+recorded=''; binding=''
+while IFS=$'\t' read -r kind key outcome evidence_path; do
+  case "$kind" in
+    snapshot) recorded="$key" ;;
+    evidence) verify_evidence "$key" "$outcome" "$evidence_path" ;;
+    *) binding="$binding$kind"$'\t'"$key"$'\t'"$outcome"$'\n' ;;
+  esac
+done <<< "$rows"
+
+fingerprint="$(printf '%s' "$binding" | sort | git -C "$root" hash-object --stdin)" ||
+  fail 'Could not fingerprint the applicable rule checks.'
+if [ "$mode" = approve ]; then
+  printf '%s\n' "$fingerprint"
+else
+  [ "$recorded" = "$fingerprint" ] ||
+    fail 'Approved repository rules or their planned verification changed. Review the scope and re-approve first.'
+fi
