@@ -48,7 +48,23 @@ has an issue number or URL.
 - Goal: 修复已归档工作树的空闲识别和复用，保留多会话占用与安全交接
 - Task: `TaskFlowDocs/2026-12-02-worktree-idle-reuse/`
 - Initial files: plan.md=b30e242d07e83780542781c826296b496d39757d775962c4a90850524d11fa99 prd.md=fb245fb52b34e7648eabea2b3e6135dd73ce10d6752e008035b6b737e25b852a spec.md=8e8156b910c46d85da90c97e9217e12d9ad687779dc459b2ce679c4316f223dd
-- Next action: Complete PRD / Spec / Plan and request approval.
+- Next action: Record the PR CI result and request acceptance.
+
+## 用单一公开标签 vX.Y.Z 安装同版 TaskFlow
+
+- ID: TF-20261201-0314e6
+- Status: done
+- Goal: 让公开版本标签 vX.Y.Z 同时固定市场目录及同版插件，目录只使用该版本引用
+- Task: `TaskFlowDocs/achieved/2026-12-01-versioned-plugin-catalog/`
+- Next action: None — completed and archived.
+
+## 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准
+
+- ID: TF-20261202-34dd60
+- Status: done
+- Goal: 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准与完成时逐项核查仓库声明的要求
+- Task: `TaskFlowDocs/achieved/2026-12-02-repository-rule-checks/`
+- Next action: None — completed and archived.
 
 ## 让研究证据支撑研究型任务的 PRD、Spec 和 Plan
 
@@ -1457,20 +1473,4 @@ has an issue number or URL.
 - Goal: Replace the untranslated Chinese Trae UI switch name in the English docs with its documented English label (Import Hook configuration in CLAUDE), verified against docs.trae.ai
 - Task: None — direct docs change in `docs/trae-lang`; the English text now cites the English doc set and its labels, `README.zh-CN.md` keeps the Chinese pair.
 - Next action: None — completed.
-
-## 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准
-
-- ID: TF-20261202-34dd60
-- Status: done
-- Goal: 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准与完成时逐项核查仓库声明的要求
-- Task: `TaskFlowDocs/achieved/2026-12-02-repository-rule-checks/`
-- Next action: None — completed and archived.
-
-## 用单一公开标签 vX.Y.Z 安装同版 TaskFlow
-
-- ID: TF-20261201-0314e6
-- Status: done
-- Goal: 让公开版本标签 vX.Y.Z 同时固定市场目录及同版插件，目录只使用该版本引用
-- Task: `TaskFlowDocs/achieved/2026-12-01-versioned-plugin-catalog/`
-- Next action: None — completed and archived.
 
