@@ -77,6 +77,7 @@ No spec required — small, self-contained task.
 - 规则和对照审核为非阻断指导，测试仅证明机械保留，不证明真实 Agent 必定遵循。
 
 ## Change Log
+- 2026-12-02 reopen — retrieved achieved task `2026-11-11-version-design` for new work; re-approval required before core changes
 
 - 2026-11-11：调查确认升版脚本保留根正文，用户确认修复范围。
 
