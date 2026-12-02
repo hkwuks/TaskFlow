@@ -235,7 +235,7 @@ The second is the one that does the work. Mark what breaks quietly and forgets i
 
 ## Research, decision and experiment plans
 
-Discuss the profile when an admitted TaskFlow task delivers research, a decision or an experiment. Mark the PRD with `## Planning Profile` and one `- Type: research`, `- Type: decision`, or `- Type: experiment`. Work through the plans below with suitable tools or unaided. Use the same criteria for judging the plan in either case.
+Discuss the profile when an admitted TaskFlow task delivers research, a decision or an experiment. Mark the PRD with `## Planning Profile` and one `- Type: research`, `- Type: decision`, or `- Type: experiment`. Work through the plans below with suitable tools or unaided. Use the same criteria for judging the plan in either case. The headings, types, and field names in this section are parsed in English. Write their values in the user's working language, keeping the literal `pending`, `Step N`, and `none` where used.
 
 1. Frame the decision as a question with a supported audience and outcome. If meaningful choices are open, draft distinct options, surface assumptions, and try a counterexample for each. Narrow the options using the evidence that can actually be collected.
 2. List admissible evidence, units, scope, comparability, and exclusions before choosing a winner. Write a decision rule that permits keeping the baseline or leaving the question unresolved. Record the evidence in the existing task index where available.
@@ -261,7 +261,7 @@ For example, a decision about selecting a team for an isolated trial can use:
 - Next condition: Start candidate trials only if the pairs are comparable. Pause the affected trial if a required record is missing.
 ```
 
-Add `Baseline`, `Data freeze`, `Scoring` and `Stop or rerun` to the experiment's `## Planning Method`. Keep the same structured fields if a tool supplies a result. In `Method`, say what changed because of that result, or document the concrete method followed unaided. For `Evidence`, use a nonempty Markdown file under `reference/`, a public URL, or `pending | Step N | evidence to collect`. Use `none` for evaluated unknowns when there are none, or `pending | Step N | impact and verification`. Every numbered Step under `## Steps` states its `Deliverable` and `Next condition` along with the ordinary execution fields. `task approve` checks these fields for marked tasks. Review the evidence and decision rule before requesting approval.
+Add `Baseline`, `Data freeze`, `Scoring` and `Stop or rerun` to the experiment's `## Planning Method`. Keep the same structured fields if a tool supplies a result. In `Method`, say what changed because of that result, or document the concrete method followed unaided. For `Evidence`, use a nonempty Markdown file under `reference/`, a public URL, or `pending | Step N | evidence to collect`. Use `none` for evaluated unknowns when there are none, or `pending | Step N | impact and verification`. Record facts the PRD already relies on under `## External Facts`. Keep unanswered questions open until the planned evidence step can settle them. Every numbered Step under `## Steps` states its `Deliverable` and `Next condition` along with the ordinary execution fields. `task approve` checks these fields for marked tasks. Review the evidence and decision rule before requesting approval.
 
 ## Release task documents
 

@@ -1,6 +1,6 @@
 # Plan — 让研究和决策计划在无专用工具时也可执行
 > Task version: v1
-> Status: in_progress
+> Status: checking
 
 ## Spec Pointers
 
@@ -88,16 +88,18 @@
 - Dependencies: Step 2 的兜底和批准出口。
 - Files: 合成研究、非开发决策样例和五宿主验收记录。
 - Implementation checklist:
-  - [ ] GoGo 夹具覆盖候选筛选、入队前状态、实际输入核对、冻结、基线与计分。通用决策夹具覆盖证据、备选、选择阈值和待补问题。
-  - [ ] 核对五个 Agent 的共用流程、使用证据和实际验证边界。
+  - [x] GoGo 夹具覆盖候选筛选、入队前状态、实际输入核对、冻结、基线与计分。通用决策夹具覆盖证据、备选、选择阈值和待补问题。
+  - [x] 核对五个 Agent 的共用流程、使用证据和实际验证边界。
 - Acceptance: 两种案例均有阶段产物与最终判定。凭合成仓库可复现批准和拒绝，区分宿主接线和真实运行。
 - Verification: 定向回归、三系统冒烟与适用的宿主观察。
 - Rollback: 回退示例与适用的能力指引，保留原 Todo。
-- Status: pending
+- Status: in_progress
 
 ## Checkpoints
 
 ## Verification / Review
+
+- 2026-12-02 Step 3: GoGo 合成案例及五宿主启动器复核通过。运行 hooks/smoke-test-windows.ps1，完整套件退出 0，末项记录 WINDOWS OPEN STDIN PASSED in 120s。Ubuntu 和 macOS 待 CI。
 
 - 2026-12-02 Step 2: 真实批准验证工具声明、Unaided 和带证据索引的决策三条通过路径，同时拦截缺失方法、证据、数据冻结或放行条件的计划。
 
@@ -118,6 +120,8 @@
 
 ## Follow-ups
 
+- 候选改动待 Ubuntu 和 macOS CI。五宿主的实际会话覆盖限制见 reference/host-checks.md。
+
 ## Version History
 
-- v1 — planning.
+- v1 — implemented, verification in progress.
