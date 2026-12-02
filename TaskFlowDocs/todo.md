@@ -38,18 +38,10 @@ has an issue number or URL.
 ## 让研究证据支撑研究型任务的 PRD、Spec 和 Plan
 
 - ID: TF-20261201-d3ab22
-- Status: in_progress
-- Priority: normal
-- Owner: Unknown
-- Source: 用户反馈 2026-12-01，规划长期研究后续时提出
-- Kind: capability
-- Added: 2026-12-01
-- Updated: 2026-12-01
+- Status: done
 - Goal: 让研究型任务的 PRD、Spec 和 Plan 使用可核对的研究证据，并说明证据实际改变了哪些问题、方法、决策和验收
-- Task: `TaskFlowDocs/2026-12-01-research-evidence/`
-- Initial files: plan.md=e8622400e86885f9af5e24897526f30e4ef8088b1befe96f55adfcdc4ef2b610 prd.md=e7eff6153e7410460049d03174c9bdaab6dfcfa21d4ecd2c1b651bb7a5941853 spec.md=cabd33c8ea39fba3d5e4c1fe0cfa781daf7b01bd39c3c45459c92ca381e3dd94
-- Next action: 本地功能和真实批准入口回归已通过。独立提交研究证据 PR 后核对三平台 CI。
-- Notes: PRD 说明研究问题、已知事实、证据限制和判断标准。Spec 说明数据来源、样本和比较方法、无法验证的范围。Plan 写出可执行的采集、分析、复核和中止条件。评估如何复用实际来源、仓库文件、计算结果、图表或外部研究产物，例如 Web、MCP、Python 和研究 Skill 的输出。验收要能指明哪些证据影响了哪个决定、如何复核，允许无专用 Skill 的研究用本地或既有证据完成。
+- Task: `TaskFlowDocs/achieved/2026-12-01-research-evidence/`
+- Next action: None — completed and archived.
 
 ## 修复工作树写入口：重新领取已释放会话的占用，首次规划
 

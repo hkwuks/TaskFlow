@@ -1,6 +1,6 @@
 # Plan — 研究证据进入 PRD、Spec 和 Plan
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Spec Pointers
 
@@ -95,9 +95,11 @@
 - [x] 核对工具观察、来源记录和阶段用途可分别阅读，检查共享证据定位无隐私内容。
 - Acceptance: 两个样例均由读者复核得到同样的结论边界。保留未知时有可执行的验证步骤。
 - Verification: 记录真实样例审阅结果、结构校验、聚焦回归和三平台 CI。
-- Status: in_progress
+- Status: done
 
 ## Verification / Review
+
+- 2026-12-02 Step 4: PR #162 的提交 43d0f34 已通过三平台 Hooks CI。用户要求通过验证后分别归档合并。[CI](https://github.com/hkwuks/TaskFlow/actions/runs/46843290895)
 
 - 2026-12-02：用户确认保留当前 main 的有效检查与本任务研究行为，测试保留双方用例。
 
@@ -127,3 +129,11 @@
 - TaskFlow traceability: TF-20261201-d3ab22，当前任务代码、文档和回归，目标 hkwuks/TaskFlow 的 main。
 - Verification: 记录定向回归、差异检查、宿主覆盖及 GitHub CI。
 - Review boundaries: 单独交付当前已批准范围，明确实际宿主覆盖边界。
+
+## Todo Record
+
+Moved verbatim from the TODO entry by `hooks/archive`, grouped by the field each block followed.
+
+### `- Notes:`
+
+- PRD 说明研究问题、已知事实、证据限制和判断标准。Spec 说明数据来源、样本和比较方法、无法验证的范围。Plan 写出可执行的采集、分析、复核和中止条件。评估如何复用实际来源、仓库文件、计算结果、图表或外部研究产物，例如 Web、MCP、Python 和研究 Skill 的输出。验收要能指明哪些证据影响了哪个决定、如何复核，允许无专用 Skill 的研究用本地或既有证据完成。
