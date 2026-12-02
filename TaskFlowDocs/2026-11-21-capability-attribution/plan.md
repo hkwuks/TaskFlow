@@ -201,6 +201,7 @@
 - v2：按用户要求在同一工作区加入 WSL / Windows worktree 路径错配提示。
 - 工作修订：核对 Claude Code 官方 hook 字段，修正 External Facts 为 yes；不改变已批准的身份绑定契约。
 - v3：PR #150 中的 v2 实现和 WSL 诊断见 `old/v2`。用户确认按实际贡献和产物定位校验，并可审计更正草稿的登记。
+- v3 PR #159 首轮 Ubuntu 冒烟报告技能文档遗漏了能力记录的固定说明。恢复原句并保留产物定位和纠正流程。
 
 ## Pull request
 
