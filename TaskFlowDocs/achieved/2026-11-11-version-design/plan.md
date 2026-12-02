@@ -1,6 +1,6 @@
 # Plan — 升版时逐项核对有效设计
 > Task version: v2
-> Status: checking
+> Status: completed
 
 ## Spec Pointers
 
@@ -92,15 +92,17 @@
 - Acceptance: 优先级可以改变，未交代的旧项会被发现。五宿主结果均有证据或限制说明。
 - Verification: 定向回归、三系统冒烟和跨宿主记录。
 - Rollback: 回退夹具和新规则说明，保留任务历史。
-- Status: in_progress
+- Status: done
 
 ## Checkpoints
 
 ## Verification / Review
 
+- 2026-12-02 Step 3: PR #160 修复提交 9901f90 在 Ubuntu、macOS 和 Windows 全部通过。隔离回归的 v1、v2 批准以 Unaided 记录，均通过。用户确认四项按验证结果分别合并。[CI](https://github.com/hkwuks/TaskFlow/actions/runs/46835025336)
+
 - PR #160 第一轮 Ubuntu、Windows 通过。macOS 自带 awk 拒绝 printf 参数中的无括号条件表达式。在原表达式外加括号，保留回归并重新跑三平台。
 
-- 2026-12-02 Step 3: GoGo 合成案例及五宿主启动器复核通过。运行 hooks/smoke-test-windows.ps1，完整套件退出 0，末项记录 WINDOWS OPEN STDIN PASSED in 122s。Ubuntu 和 macOS 待 CI。
+- 2026-12-02 Step 3: GoGo 合成案例及五宿主启动器复核通过。运行 hooks/smoke-test-windows.ps1，完整套件退出 0，末项记录 WINDOWS OPEN STDIN PASSED in 122s。完整三平台结果见本节 CI 记录。
 
 - 2026-12-02 Step 2: 真实批准拒绝未对照、缺项、错误目标和无理由废止。逐项映射后获批，换方向的结构也通过检查。
 
@@ -121,7 +123,7 @@
 
 ## Follow-ups
 
-- 候选改动待 Ubuntu 和 macOS CI。五宿主的实际会话覆盖限制见 reference/host-checks.md。
+- 五宿主的实际会话覆盖限制见 reference/host-checks.md。
 
 ## Version History
 
