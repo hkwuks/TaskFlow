@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Read exactly one document metadata field outside fenced Markdown examples.
 set -euo pipefail
-[ "$#" -eq 2 ] || { echo 'usage: markdown-field <Task version|Status|Todo Record|Todo entry|Check> <file>' >&2; exit 1; }
-case "$1" in 'Task version'|Status|'Todo Record'|'Todo entry'|Check) ;; *) echo 'unsupported metadata field' >&2; exit 1 ;; esac
+[ "$#" -eq 2 ] || { echo 'usage: markdown-field <Task version|Status|Todo Record|Todo entry|Check|Content> <file>' >&2; exit 1; }
+case "$1" in 'Task version'|Status|'Todo Record'|'Todo entry'|Check|Content) ;; *) echo 'unsupported metadata field' >&2; exit 1 ;; esac
 awk -v field="$1" '
   {
-    text = $0; sub(/\r$/, "", text)
+    raw = $0; sub(/\r$/, "", raw); text = raw
     for (indent = 0; indent < 3 && substr(text, 1, 1) == " "; indent++) text = substr(text, 2)
     marker = substr(text, 1, 1); run = 0
     if (marker == "`" || marker == "~") while (substr(text, run + 1, 1) == marker) run++
@@ -17,6 +17,7 @@ awk -v field="$1" '
       fence = marker; fence_len = run; next
     }
     if (field == "Check") next
+    if (field == "Content") { print raw; next }
     if (field == "Todo Record") { if ($0 == "## Todo Record") count++; next }
     if (field == "Todo entry") {
       if ($0 ~ /^## /) { inside = 1; id = task = 0 }
@@ -31,6 +32,7 @@ awk -v field="$1" '
   END {
     if (fence != "") { print "unclosed Markdown fence" > "/dev/stderr"; exit 1 }
     if (field == "Check") { print "ok"; exit 0 }
+    if (field == "Content") exit 0
     if (field == "Todo Record") { if (count > 1) { print "ambiguous Todo Record" > "/dev/stderr"; exit 1 } print count + 0; exit 0 }
     if (field == "Todo entry") { print found + 0; exit 0 }
     if (count != 1 || value == "") { print "missing or ambiguous " field > "/dev/stderr"; exit 1 }

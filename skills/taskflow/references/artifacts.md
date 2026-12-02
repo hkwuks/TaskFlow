@@ -325,6 +325,39 @@ Put lightweight dependency links in `plan.md`:
 
 `Parent` and `Children` carry direction; `Related` is symmetric and covers tasks with neither. `Parent` names the Task version the link was planned against, because that is the version the relationship was reasoned from — the coordination rules that use it are in `SKILL.md` (Existing-task-first selection). Do not create a global task index solely for these links.
 
+## Research evidence in planning
+
+Propose this workflow when research or data analysis informs a material decision in a TaskFlow task. The selected task declares the workflow in its PRD.
+
+```markdown
+## Research Evidence
+
+- Mode: required
+```
+
+Record one entry per reviewed finding in `reference/evidence.md`. Keep the reference to a public source, tracked repository material, or shareable output. Adopt useful findings from external or local tools after review. Keep raw private data at its existing location and use a shareable result or a redacted reference.
+
+```markdown
+## E-01
+
+- Source: the public URL, repository file and revision, or shared result
+- Finding: the claim the source supports
+- Verify: the section, command, or method a reader can use to check it
+- Limitation: the evidence boundary that matters to the decision
+```
+
+In each of the PRD, Spec, and Plan, add one `## Evidence Use` section. One entry can inform different decisions across documents. Link its ID with `- E-01: <the decision or step it informs>`. In the PRD explain its effect on a question or acceptance criterion. In the Spec explain its effect on a method, design, or limitation. In the Plan explain its effect on the execution sequence, a verification step, or a stop condition. If the existing small-task route omits a Spec, record the usual reason under Plan's `## Spec Pointers` and explain the design decision in the Plan.
+
+If an answer depends on evidence that has not arrived, use a group of three lines in that document's Evidence Use section.
+
+```markdown
+- Unknown: which observation remains unresolved
+- Impact: which decision is constrained by this gap
+- Verify: how and when to close it
+```
+
+At least one supported decision or complete Unknown group belongs in each applicable document. An index is required when a document cites an evidence ID. In a marked task, `bash <hooks>/research-evidence <task-directory>` checks the evidence structure used by approval and final completion. Keep the cited material available through archive. Review each underlying source, its limitations, and the decision it informs before approval. Keep the existing `External Facts` and `Skills / Tools Used` records for external lookups and stage activity.
+
 ## Reference index when needed
 
 When `reference/` is large enough to need navigation, add `reference/index.md` and list each item with:
@@ -338,7 +371,7 @@ When `reference/` is large enough to need navigation, add `reference/index.md` a
 - Integrity: file hash or access date when useful
 ```
 
-Do not alter external source files to add status metadata. Update the index or a team-authored note instead.
+Do not alter external source files to add status metadata. Update the index or a team-authored note. When `reference/evidence.md` exists, link to it from the navigation index.
 
 ## Session outline
 

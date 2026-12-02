@@ -35,28 +35,13 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
-## 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准
-
-- ID: TF-20261202-34dd60
-- Status: done
-- Goal: 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准与完成时逐项核查仓库声明的要求
-- Task: `TaskFlowDocs/achieved/2026-12-02-repository-rule-checks/`
-- Next action: None — completed and archived.
-
 ## 让研究证据支撑研究型任务的 PRD、Spec 和 Plan
 
 - ID: TF-20261201-d3ab22
-- Status: inbox
-- Priority: normal
-- Owner: Unknown
-- Source: 用户反馈 2026-12-01，规划长期研究后续时提出
-- Kind: capability
-- Added: 2026-12-01
-- Updated: 2026-12-01
+- Status: done
 - Goal: 让研究型任务的 PRD、Spec 和 Plan 使用可核对的研究证据，并说明证据实际改变了哪些问题、方法、决策和验收
-- Task: Not promoted.
-- Next action: 对照真实研究任务的提问、工具结果与三份文档，定位能力发现、调用归因、证据进入文档和成果复用在哪一步断开。用公开资料调研和仓库内数据分析各做一个对照样例。
-- Notes: PRD 说明研究问题、已知事实、证据限制和判断标准。Spec 说明数据来源、样本和比较方法、无法验证的范围。Plan 写出可执行的采集、分析、复核和中止条件。评估如何复用实际来源、仓库文件、计算结果、图表或外部研究产物，例如 Web、MCP、Python 和研究 Skill 的输出。验收要能指明哪些证据影响了哪个决定、如何复核，允许无专用 Skill 的研究用本地或既有证据完成。
+- Task: `TaskFlowDocs/achieved/2026-12-01-research-evidence/`
+- Next action: None — completed and archived.
 
 ## 修复工作树写入口：重新领取已释放会话的占用，首次规划
 
@@ -1457,4 +1442,12 @@ has an issue number or URL.
 - Goal: Replace the untranslated Chinese Trae UI switch name in the English docs with its documented English label (Import Hook configuration in CLAUDE), verified against docs.trae.ai
 - Task: None — direct docs change in `docs/trae-lang`; the English text now cites the English doc set and its labels, `README.zh-CN.md` keeps the Chinese pair.
 - Next action: None — completed.
+
+## 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准
+
+- ID: TF-20261202-34dd60
+- Status: done
+- Goal: 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准与完成时逐项核查仓库声明的要求
+- Task: `TaskFlowDocs/achieved/2026-12-02-repository-rule-checks/`
+- Next action: None — completed and archived.
 

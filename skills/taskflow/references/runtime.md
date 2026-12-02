@@ -436,6 +436,7 @@ repo-root/
         ├── repository-rule-checks # checks declared targets and evidence before approval and completion
         ├── version-inheritance # checks prior scope and planned dispositions before approval
         ├── markdown-field      # read task metadata outside fenced examples
+        ├── research-evidence   # check evidence references for marked research tasks
         ├── version-baseline             # verify each task version has a Git rollback point
         ├── task                         # explicit intake/promote/state/progress/unaided/complete
         ├── research-planning # checks research and decision planning before approval
@@ -452,6 +453,7 @@ repo-root/
         ├── todo-check                   # no merge in a commit or rev range dropped a Todo entry
         ├── test-capability-attribution  # task and stage attribution regression
         ├── test-capability-context      # invocation context regression
+        ├── test-research-evidence       # evidence structure and approval regression
         ├── test-capability-contribution # approval and scoped stage correction fixture
         ├── test-host-parity             # synthetic host event and declaration fixture
         ├── smoke-test-windows.ps1       # PowerShell/cmd full lifecycle regression
