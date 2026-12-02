@@ -155,7 +155,7 @@
 - Acceptance: 工具只有实际贡献并定位产物才计阶段，兜底仍能通过审批。
 - Verification: 定向与平台冒烟，按宿主逐项记录结果及限制。
 - Rollback: 回退 v3 新增行为和相应夹具。
-- Status: in_progress
+- Status: done
 
 ## Checkpoints
 
@@ -163,7 +163,9 @@
 
 ## Verification / Review
 
-- 2026-12-02 Step 7: Windows 完整冒烟退出 0，末项 WINDOWS OPEN STDIN PASSED in 151s。五宿主配置的首个匹配调用、同名重复忽略和研究兜底集成回归均通过。Ubuntu 和 macOS 待 CI。
+- 2026-12-02 Step 7: GitHub Hooks 验证提交 257a330：Ubuntu、macOS、Windows 冒烟、评估、发布检查和 Todo 合并审计均通过。五宿主为配置与合成事件覆盖。[CI](https://github.com/hkwuks/TaskFlow/actions/runs/46825407330)
+
+- 2026-12-02 Step 7 本地验证：Windows 完整冒烟退出 0，末项 WINDOWS OPEN STDIN PASSED in 151s。五宿主配置的首个匹配调用、同名重复忽略和研究兜底集成回归均通过。
 
 - 2026-12-02 Step 3: 中英文 README、Skill 和运行时说明已对齐。五宿主事件入口和真实会话的覆盖限制记录在 reference/stage-host-wiring.md。
 
@@ -213,7 +215,7 @@
 
 ## Follow-ups
 
-- v3 等待 Ubuntu 和 macOS CI。各宿主真实会话的端到端证据独立于合成验证。
+- 在实际宿主会话中补齐阶段能力归属的端到端证据。
 
 - 真实 Claude Code 宿主首写事件需要在目标机器验证。
 
