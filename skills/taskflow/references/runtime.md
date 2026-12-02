@@ -100,9 +100,13 @@ Codex and Claude Code run `base-status-reminder` asynchronously after shell call
 
 ## Pre-write capability gate
 
-Before a phase invocation, select the task, stage and session using `bash <installed-taskflow>/hooks/capability-context stage <worktree> <task-id> <PRD|Spec|Plan|Test> <session-id>`. SessionStart supplies the current session ID when the host provides it. The PreToolUse hook captures the phase at call start; PostToolUse records a successful call against that snapshot. Evidence rows include capability, task, version, stage and session. A gate release must match all of them and cannot reuse a line already spent. Older unbound evidence is preserved and cannot release a new stage. The Test stage has no document gate; release its matching invocation with `capability-context release-test <worktree> <task-id> <session-id>`.
+Before a phase invocation, run `bash <installed-taskflow>/hooks/capability-context stage <worktree> <task-id> <PRD|Spec|Plan|Test> <session-id> <selected-capability>`. SessionStart supplies the current session ID when the host provides it. Supply the actual skill name, Agent type or MCP tool identifier. PreToolUse captures the selection at call start. PostToolUse records the call only when its capability matches that selection. A gate release must match the task, version, stage and session and consumes an eligible call once. For Test, use `capability-context release-test <worktree> <task-id> <session-id>`.
 
-A host that does not expose a matching session ID and tool-call ID cannot supply independently observed evidence through this path. If a capability was actually used but could not be observed, use `hooks/task declared <stage> --capability <name>`; if no capability applies, `hooks/task unaided <stage> --considered "<concept class>"` records that decision. These are explicit statements, not independent proof of a call. Worktree handoff snapshots the evidence, release, declaration, context and pending-call ledgers. Existing ledgers are retained; do not delete them to satisfy a gate.
+The first matching PreToolUse consumes the selection. Select again before a new invocation, including a retry after a failed call. A later lookup using the same tool gets its stage attribution only if independently selected.
+
+A host that does not expose a matching session ID and tool-call ID cannot supply independently observed evidence through this path. Use `hooks/task declared <stage> --capability <name>` for an actual unobserved invocation, or `hooks/task unaided <stage> --considered "<concept class>"` when none applies. Before approval, observed and declared stage choices have a contribution and a current artifact location in `## Capability Contributions`.
+
+`hooks/task correct-stage <stage> --reason "<reason>"` requires exclusive worktree ownership and a current Plan awaiting approval. It records the reason and retires earlier records from the active stage view, preserving the original files. A pending call from before correction cannot reactivate the stage. Make a new selection or record Unaided before approving. Worktree handoff snapshots the correction ledger alongside existing capability ledgers.
 
 The gate only sees supported file-edit events, not shell writes. It resolves paths from the event and denies rather than grants access. On Windows it normalizes path separators. A release ledger whose highest sequence exceeds the evidence length is refused; `hooks/task recover` preserves recoverable rows and records discarded rows. A length check cannot prove that unconsumed rows were not altered. Events reporting a subagent `agent_id` are not attributed, because the selected context belongs to the parent session; a real unobservable use can be declared explicitly. The ledger lock is nonblocking: a concurrent hook may fail to record a call rather than delay it; use `declared` only when the call actually happened. Host event shapes and real-session behavior still need verification; synthetic tests alone do not establish it.
 
@@ -250,6 +254,21 @@ A hook MUST NOT:
 
 If a hook fails (nonzero exit or stderr), it must fail safe: no partial core writes. The host surfaces the error as a reminder; the Agent recovers.
 
+## Repository rule routing
+
+SessionStart routes the authoritative repository document paths. If the phase is
+unclear, it still names an existing `CONTRIBUTING.md`. Review routes include
+that file alongside review-specific sources. The shared prompt reminder points
+at contribution rules during task entry, planning, and active review so a
+long-lived session has the current checkout's path. A host without a working
+hook can run `bash hooks/repository-docs-context` in the selected checkout.
+
+Rule routing and enforcement share the same source. The shell approval and
+completion gates read declared checks from `CONTRIBUTING.md`. The five existing
+host integrations use the same hooks and CLI checks. A delivered reminder is
+evidence of routing. Review the Plan and recorded target results to see where
+the rules were applied.
+
 ## SessionStart state summary
 
 Purpose: on session start or resume, maintain the repository-document routing record and give the Agent compact derived routes/state. The index is authoritative for routing/check metadata; routed source documents remain authoritative for policy content.
@@ -384,17 +403,23 @@ repo-root/
         ├── test-write-entry           # resumed writers and external first planning
         ├── reuse-worktree             # journaled reuse and evidence restoration
         ├── test-task-integrity       # planning draft and task layout regression fixture
+        ├── test-repository-rule-checks # rule routing, approval and archive regression fixture
         ├── task-run                  # claim, checkpoint and resume approved research windows
         ├── task-run-context          # resolve Todo records and read window checkpoints
         ├── run-intervals.awk         # merge verified dates and compute remaining gaps
+        ├── run-schedule              # read approved research rules and project due windows
+        ├── run-schedule.awk          # calculate calendar-week and calendar-month windows
         ├── task-children             # read child status and outstanding observations
         ├── task-dispatch             # deliver a scheduled observation to its designated checkout
         ├── test-recurring-tasks      # exercise manual, parent and scheduled entry points
+        ├── test-recurring-schedule   # exercise due work, parent versions and host closeout
         ├── test-ledger-lock           # concurrent handoff guard fixture
         ├── test-worktree-candidates    # archived worktree discovery fixture
         ├── test-reuse-worktree        # archived worktree reuse fixture
         ├── capability-context           # capture task, stage, session and invocation context
         ├── capability-valid             # validate attributed stage releases
+        ├── capability-records           # read effective stage records and corrections
+        ├── capability-contribution      # check contribution and artifact before approval
         ├── capability-evidence          # records real invocations in the worktree store
         ├── external-evidence            # records outside URLs from any tool event, in a separate store
         ├── capability-gate              # refuses a stage document's first body write
@@ -406,6 +431,7 @@ repo-root/
         ├── task-id                      # the one rule for a legal task name
         ├── approval-check               # the one rule for whether a Plan's version is approved
         ├── completion-gate              # the one rule for an approved, finished Plan
+        ├── repository-rule-checks # checks declared targets and evidence before approval and completion
         ├── markdown-field      # read task metadata outside fenced examples
         ├── research-evidence   # check evidence references for marked research tasks
         ├── version-baseline             # verify each task version has a Git rollback point
@@ -424,6 +450,7 @@ repo-root/
         ├── test-capability-attribution  # task and stage attribution regression
         ├── test-capability-context      # invocation context regression
         ├── test-research-evidence       # evidence structure and approval regression
+        ├── test-capability-contribution # approval and scoped stage correction fixture
         ├── test-host-parity             # synthetic host event and declaration fixture
         ├── smoke-test-windows.ps1       # PowerShell/cmd full lifecycle regression
         ├── test-multi-todo              # shared task and per-item lifecycle regression

@@ -1,0 +1,178 @@
+# Read opt-in schedule rules and project their due windows.
+schedule_read() {
+  local plan="$1" row
+  row="$(awk '
+    BEGIN { split("First day|Last day|Frequency|Time zone|Close time|Execution checkout|Dispatch target|Research entry|History|Week ends",keys,"[|]") }
+    { sub(/\r$/,""); s=$0; sub(/^ ? ? ?/,"",s); mark=substr(s,1,1); n=0
+      if (mark=="~" || mark==sprintf("%c",96)) while (substr(s,n+1,1)==mark) n++
+      if (fence!="") {
+        if (mark==fence && n>=width && substr(s,n+1) ~ /^[[:space:]]*$/) fence=""
+        next
+      }
+      if (n>=3 && (mark=="~" || index(substr(s,n+1),mark)==0)) {fence=mark; width=n; next}
+    }
+    /^## / { inside=($0=="## Research Schedule"); if (inside) count++; next }
+    inside && /^- / {
+      for (i=1;i<=10;i++) {
+        prefix="- " keys[i] ": "
+        if (index($0,prefix)!=1) continue
+        values[i]=substr($0,length(prefix)+1)
+        if (seen[i]++ || values[i]=="" || values[i] ~ /[[:cntrl:]]/) bad=1
+      }
+    }
+    END {
+      if (fence!="" || count>1 || bad) exit 3
+      if (!count) { print "absent"; exit }
+      for (i=1;i<=9;i++) if (!seen[i]) exit 3
+      for (i=1;i<=10;i++) printf "%s%s", values[i], (i<10 ? "\t" : "\n")
+    }
+  ' "$plan")" || blocked 'Invalid Research Schedule. Check the required fields and duplicates.'
+  scheduled=no
+  [ "$row" != absent ] || return 0
+  scheduled=yes
+  IFS=$'\t' read -r schedule_first schedule_last schedule_frequency schedule_zone schedule_close \
+    schedule_checkout schedule_target schedule_entry schedule_history schedule_week_ends <<< "$row"
+  [[ "$schedule_zone" =~ ^(UTC|[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)+)$ ]] ||
+    blocked 'Use the approved IANA time zone or UTC.'
+  case "$schedule_checkout" in /*|[A-Za-z]:/*) ;; *) blocked 'Use an absolute execution checkout.' ;; esac
+  [[ "$schedule_target" =~ ^(manual|[a-z][a-z0-9-]*:[A-Za-z0-9._-]+)$ ]] ||
+    blocked 'Supply manual or a bound host target such as codex:research-example.'
+  case "$schedule_history" in
+    review|recompute) ;;
+    carry\ *)
+      [[ "$schedule_history" =~ ^carry\ v[1-9][0-9]*$ ]] || blocked 'Use History: carry vN.'
+      ;;
+    *) blocked 'Use History: review, recompute, or carry vN.' ;;
+  esac
+  schedule_calendar validate-schedule '' >/dev/null ||
+    blocked 'Check inclusive dates, weekly or monthly frequency, optional Week ends (friday or sunday), and local HH:MM close time.'
+}
+schedule_calendar() {
+  awk -v operation="$1" -v asof="$2" -v from="$schedule_first" -v until="$schedule_last" \
+    -v frequency="$schedule_frequency" -v close_time="$schedule_close" -v week_end="$schedule_week_ends" \
+    -f "$HERE/run-intervals.awk" -f "$HERE/run-schedule.awk" </dev/null
+}
+schedule_windows() {
+  [ "$2" = "$schedule_zone" ] || invalid "Use the Plan time zone: $schedule_zone"
+  schedule_calendar schedule "$1" || invalid 'Use YYYY-MM-DDTHH:MM in the Plan time zone.'
+}
+schedule_period_ended() {
+  local day="${1%%T*}" current="${1#*T}"
+  [[ "$day" > "$schedule_last" || ( "$day" = "$schedule_last" && ! "$current" < "$schedule_close" ) ]]
+}
+schedule_checkout_check() {
+  local configured prefix
+  configured="$(git -C "$schedule_checkout" rev-parse --show-toplevel 2>/dev/null)" ||
+    blocked 'The designated execution checkout is unavailable.'
+  prefix="$(git -C "$schedule_checkout" rev-parse --show-prefix)" ||
+    blocked 'Cannot verify the designated execution checkout.'
+  [ -z "$prefix" ] && [ "$configured" = "$1" ] ||
+    blocked "Select the designated execution checkout root: $schedule_checkout"
+}
+schedule_host_state() {
+  local dir="$1" version="$2" file
+  direct_path "$dir" runs "$version" closeout || blocked 'Indirect closeout path.'
+  file="$dir/runs/$version/closeout"
+  host_state=pending; host_evidence=''
+  [ -e "$file" ] || return 0
+  [ -f "$file" ] && IFS=$'\t' read -r host_state host_evidence < "$file" &&
+    [ -n "$host_evidence" ] || blocked 'Invalid closeout receipt.'
+  case "$host_state" in paused|ended|failed) ;; *) blocked 'Invalid closeout state.' ;; esac
+}
+schedule_dispatch_check() {
+  local dir="$1" version="$2" root="$3" target="$4"
+  [ "$scheduled" = yes ] || blocked 'No Research Schedule is recorded for this task.'
+  [ "$schedule_target" = "$target" ] || blocked 'The wake-up target does not match the approved binding.'
+  schedule_checkout_check "$root"
+  parent_current "$dir" "$root"
+  schedule_host_state "$dir" "$version"
+  case "$host_state" in paused|ended) blocked 'The host ended or paused this schedule. Continue any outstanding work manually.' ;; esac
+}
+# Return the checkpoint to continue for a canonical window. Older records require
+# an explicit approved disposition before a new result can be published.
+schedule_checkpoint() {
+  local dir="$1" version="$2" window="$3" older name
+  checkpoint="$dir/runs/$version/$window.tsv"; history=current
+  direct_path "$dir" runs "$version" "$window.tsv" || blocked 'Indirect checkpoint path.'
+  [ -e "$checkpoint" ] && return 0
+  history=new
+  [ "$scheduled" = yes ] || return 0
+  case "$schedule_history" in
+    recompute) return 0 ;;
+    carry\ *)
+      older="${schedule_history#carry }"
+      [ "${older#v}" -lt "${version#v}" ] || blocked 'Carry forward must name an earlier task version.'
+      direct_path "$dir" runs "$older" "$window.tsv" || blocked 'Indirect historical checkpoint path.'
+      if [ -e "$dir/runs/$older/$window.tsv" ]; then
+        checkpoint="$dir/runs/$older/$window.tsv"; history=carried; return 0
+      fi
+      ;;
+  esac
+  for older in "$dir/runs/"v*; do
+    name="${older##*/}"
+    [[ "$name" =~ ^v[1-9][0-9]*$ ]] && [ "${name#v}" -lt "${version#v}" ] || continue
+    direct_path "$dir" runs "$name" "$window.tsv" || blocked 'Indirect historical checkpoint path.'
+    if [ -e "$older/$window.tsv" ]; then history=review; return 0; fi
+  done
+}
+read_window_checkpoint() {
+  local dir="$1" version="$2" window="$3" saved_version saved_window expected
+  schedule_checkpoint "$dir" "$version" "$window"
+  last=''; run_state=new; covered=-; gaps="$window"; digest=new
+  [ -e "$checkpoint" ] || return 0
+  [ -f "$checkpoint" ] || blocked 'Invalid checkpoint file.'
+  last="$(tail -n 1 "$checkpoint")"; last="${last%$'\r'}"
+  expected="${checkpoint%/*}"; expected="${expected##*/}"
+  IFS=$'\t' read -r saved_version saved_window run_state covered gaps summary_saved evidence_saved <<< "$last"
+  [ "$saved_version" = "$expected" ] && [ "$saved_window" = "$window" ] &&
+    [[ "$run_state" =~ ^(partial|complete)$ ]] && [ -n "$evidence_saved" ] ||
+    blocked 'Invalid checkpoint; inspect before continuing.'
+  digest="$(git hash-object --no-filters "$checkpoint")"
+}
+read_window_lease() {
+  local gitdir="$1" task="$2" version="$3" window="$4" before=''
+  leases="$gitdir/taskflow/run-claims/$task/$version"
+  direct_path "$gitdir" taskflow run-claims "$task" "$version" "$window" || blocked 'Indirect claim path.'
+  lease="$leases/$window"; holder=''; claim_id=''; claimed_parent=''
+  [ -f "$lease" ] || return 0
+  IFS=$'\t' read -r holder claim_id before claimed_parent < "$lease" || blocked 'Invalid claim; inspect before recovery.'
+  [ -n "$holder" ] && [ -n "$claim_id" ] && [ -n "$before" ] || blocked 'Invalid claim.'
+  # An atomically published newer checkpoint wins over a leftover lease.
+  if [ "$before" != "$digest" ]; then claim_id=''; holder=''; fi
+}
+schedule_view() (
+  local dir="$1" version="$2" task="$3" gitdir="$4" at="$5" zone="$6" windows window state
+  local last run_state covered gaps digest holder claim_id leases lease history checkpoint summary_saved evidence_saved
+  local partial='' missing='' latest_window='' latest_report='' settled='' report phase
+  schedule_read "$dir/plan.md"
+  [ "$scheduled" = yes ] || blocked 'No Research Schedule is recorded for this task.'
+  windows="$(schedule_windows "$at" "$zone")" || exit $?
+  if [ -n "$windows" ]; then
+    latest_window="${windows##*$'\n'}"
+    while IFS= read -r window; do
+      read_window_checkpoint "$dir" "$version" "$window"
+      read_window_lease "$gitdir" "$task" "$version" "$window"
+      state="$run_state"
+      if [ "$history" = review ]; then state=review
+      elif [ "$run_state" != complete ] && [ -n "$claim_id" ]; then state=occupied
+      elif [ "$run_state" = new ]; then
+        if [ "$window" = "$latest_window" ]; then state=due; else state=missed; fi
+      fi
+      printf -v report '%s\t%s\t%s\t%s\t%s' "$state" "$window" "$gaps" "$history" "${holder:--}"
+      case "$state" in
+        complete) settled="$settled$report"$'\n' ;;
+        due) latest_report="$report"$'\n' ;;
+        missed) missing="$missing$report"$'\n' ;;
+        *) partial="$partial$report"$'\n' ;;
+      esac
+    done <<< "$windows"
+  fi
+  printf '%s' "$partial$missing$latest_report$settled"
+  phase="$(bash "$HERE/markdown-field" Status "$dir/plan.md")" || blocked 'Cannot read the study phase.'
+  if [ "$phase" = completed ]; then echo $'study\taccepted'
+  elif ! schedule_period_ended "$at"; then echo $'study\tobserving'
+  elif [ -n "$partial$missing$latest_report" ]; then echo $'study\tended-with-outstanding'
+  else echo $'study\tready-for-review'; fi
+  schedule_host_state "$dir" "$version"
+  printf 'host\t%s\t%s\n' "$host_state" "${host_evidence:--}"
+)

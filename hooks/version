@@ -89,6 +89,15 @@ archdir="$docs/$task/old/$oldv"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 bash "$HERE/version-baseline" check "$root" "$task" "$oldv" || exit 1
 bash "$HERE/version-baseline" init "$root" "$task" "$newv" || exit 1
+# Research children hold this same guard while claiming or publishing against us.
+if [ -e "$root/.git" ]; then
+  source "$HERE/ledger-lock"
+  version_gitdir="$(git -C "$root" rev-parse --absolute-git-dir)" || exit 1
+  taskflow_ledger_acquire "$version_gitdir" || { echo 'Task version is busy; retry the transition.' >&2; exit 3; }
+  trap taskflow_ledger_release EXIT
+  [ "$(bash "$HERE/markdown-field" 'Task version' "$plan")" = "$oldv" ] && [ ! -e "$archdir" ] ||
+    { echo 'Task version changed during preparation; inspect the current Plan.' >&2; exit 3; }
+fi
 mkdir -p "$archdir"
 
 # version.md (always)

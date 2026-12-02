@@ -114,16 +114,10 @@ has an issue number or URL.
 ## Prevent capability evidence crossing task and stage boundaries while preserving
 
 - ID: TF-20261121-1cee4b
-- Status: in_progress
-- Priority: normal
-- Owner: Unknown
-- Source: user:2026-11-21
-- Kind: defect
-- Added: 2026-11-21
-- Updated: 2026-11-21
+- Status: done
 - Goal: Prevent capability evidence crossing task and stage boundaries while preserving legacy ledgers and unaided declarations
-- Task: `TaskFlowDocs/2026-11-21-capability-attribution/`
-- Next action: Complete PRD / Spec / Plan and request approval.
+- Task: `TaskFlowDocs/achieved/2026-11-21-capability-attribution/`
+- Next action: None — completed and archived.
 
 ## 修复新任务未发现并优先复用符合条件的已归档工作树
 
@@ -674,10 +668,11 @@ has an issue number or URL.
 ## 长期研究的分阶段执行、父子任务协调与自动化派发
 
 - ID: TF-20261008-ca2fce
-- Status: done
+- Status: in_progress
 - Goal: 让同一长期研究任务可由不同会话或外部调度反复驱动，保存部分进展并安全续跑，复用父子任务关系汇总结果，按阶段交付手动执行、父任务复核和自动化派发。
-- Task: `TaskFlowDocs/achieved/2026-12-01-recurring-tasks/`
-- Next action: None — completed and archived.
+- Task: `TaskFlowDocs/2026-12-01-recurring-tasks/`
+- Next action: v2 已通过本机检查和真实 Codex 合成日程验收。提交 PR 后核对 Linux、macOS 和 Windows CI，再完成第 8 步的验收记录。
+- Updated: 2026-12-01
 
 ## Add a brainstorming and idea-refinement concept class to the phase-to-capability
 
@@ -1461,4 +1456,12 @@ has an issue number or URL.
 - Goal: Replace the untranslated Chinese Trae UI switch name in the English docs with its documented English label (Import Hook configuration in CLAUDE), verified against docs.trae.ai
 - Task: None — direct docs change in `docs/trae-lang`; the English text now cites the English doc set and its labels, `README.zh-CN.md` keeps the Chinese pair.
 - Next action: None — completed.
+
+## 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准
+
+- ID: TF-20261202-34dd60
+- Status: done
+- Goal: 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准与完成时逐项核查仓库声明的要求
+- Task: `TaskFlowDocs/achieved/2026-12-02-repository-rule-checks/`
+- Next action: None — completed and archived.
 
