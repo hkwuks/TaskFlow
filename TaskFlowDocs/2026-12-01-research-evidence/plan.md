@@ -22,6 +22,12 @@
 - [Plan] Declared `agent-skills:planning-and-task-breakdown` — purpose: 将工作分拆为可验证的流程和门。outcome: 先跑文档样例，再接批准并复测。incorporated: Steps 1–4。
 - [Test] Unaided — no capability applied to this phase; considered: testing strategy
 
+## Capability Contributions
+
+- [PRD] `agent-skills:spec-driven-development` | prd.md#Acceptance Criteria | 将证据索引、阶段用途和未知处理写成可复核的验收。
+- [Spec] `agent-skills:spec-driven-development` | spec.md#Interfaces, Data Flow, and Contracts | 明确一个证据索引对应三份文档中的不同决策。
+- [Plan] `agent-skills:planning-and-task-breakdown` | plan.md#Step 2 — 检查证据索引与阶段引用 | 把索引结构校验与批准入口验证分成可独立复核的步骤。
+
 ## Evidence Use
 
 - E-01: 用公开来源验证 PRD、Spec、Plan 三种引用会分别检查什么。样例公开说明只支撑能力边界，真实执行另验。
@@ -43,9 +49,19 @@
 
 - Status: approved
 - Approved by: user
-- Approved at: 2026-12-01 22:10 +0800
+- Approved at: 2026-12-02 16:38 +0800
 - Approved version: v1
 - Approved scope: PRD / Spec / Plan
+- Approved repository checks: cbe12f7ab1ee448533ea6de068b6724fc89ad2dd
+
+## Repository Rule Checks
+
+- host-coverage: applies
+- host-coverage/claude-code: Step 4 | 核对 Windows Bash 转发和共享证据校验。
+- host-coverage/codex: Step 4 | 核对 Windows 启动器和共享证据校验。
+- host-coverage/codebuddy: Step 4 | 核对 Bash 入口和共享证据校验。
+- host-coverage/dsh: Step 4 | 核对 dsh 使用的 Bash 入口和共享证据校验。
+- host-coverage/trae: Step 4 | 核对 Trae 手动选择工作树后可运行的 Bash 校验。
 
 ## Steps
 
@@ -84,6 +100,12 @@
 ## Verification / Review
 
 - 2026-12-02：用户确认保留当前 main 的有效检查与本任务研究行为，测试保留双方用例。
+
+- host-coverage/claude-code: verified | reference/host-checks.md
+- host-coverage/codex: verified | reference/host-checks.md
+- host-coverage/codebuddy: verified | reference/host-checks.md
+- host-coverage/dsh: verified | reference/host-checks.md
+- host-coverage/trae: verified | reference/host-checks.md
 
 - 公开来源和 Git 基线已核对。E-01 区分了宿主提供的调度能力与候选分支实际执行。E-02 说明为什么已存在的窗口文件无法发现整周漏跑。PRD、Spec 和 Plan 各自引用证据支持不同判断。
 - 新 fixture 通过 Windows 启动器验证，夹具路径含中文和空格。只读校验覆盖围栏、缺索引、缺复核方法、私有路径、重复与悬空 ID、占位文字和未知的验证步骤。
