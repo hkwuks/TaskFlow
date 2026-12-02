@@ -115,7 +115,7 @@ TaskFlow 从不在 base 工作区里写任务文档：每个任务使用独立�
 
 创建或更新 Pull Request 前，TaskFlow 必须读取适用的 `.github/pull_request_template.md`，完成每个必填项，在 `plan.md` 中记录字段映射和验证结果；必填项缺失或有歧义时禁止修改 PR。
 
-可以运行 `bash hooks/repository-check [repo-root]` 获取可选的只读检查摘要。它会把缺失的基础治理文档和不明确的分支/远端信息标记为 `needs-user-input`，并列出该 checkout 里未提交的任务产物——未提交的任务目录会跟着你进入下一个 `git checkout` 的分支，于是被下一个任务接手。任务产物这一段不影响退出码，也不会挂到自动 hook 上。`bash hooks/release-check [repo-root]` 是同一类面向发布的报告：比对四个插件 manifest、`CHANGELOG.md` 最新的版本段落、两份 README 的 `claude plugin list` 示例中的版本号，并确认 marketplace 的 `ref` 与它声明的 `sha` 指向同一个提交。版本不一致时退出 `2`，manifest 缺失时退出 `3`；CI 在每次改动上都会运行它。
+可以运行 `bash hooks/repository-check [repo-root]` 获取可选的只读检查摘要。它会把缺失的基础治理文档和不明确的分支/远端信息标记为 `needs-user-input`，并列出该 checkout 里未提交的任务产物——未提交的任务目录会跟着你进入下一个 `git checkout` 的分支，于是被下一个任务接手。任务产物这一段不影响退出码，也不会挂到自动 hook 上。`bash hooks/release-check [repo-root]` 是同一类面向发布的报告：比对四个插件 manifest、`CHANGELOG.md` 最新的版本段落、两份 README 的 `claude plugin list` 示例中的版本号，并检查市场目录和标签内的插件版本一致。版本不一致时退出 `2`，manifest 缺失时退出 `3`；CI 在每次改动上都会运行它。
 
 用户对已批准任务提出修正或新增要求时，TaskFlow 必须先分类再修改文档：只改措辞或实现路径的澄清属于工作修订，仅更新受影响记录并在 Plan 变更日志记一行；改动已批准的目标、需求、验收、范围或契约才创建新 Task version 并回到批准门禁。不得带着过期 Plan 继续实施。
 
@@ -205,6 +205,28 @@ stateDiagram-v2
 ## 快速开始
 
 TaskFlow 以插件形式分发（Claude Code / Codex / CodeBuddy 同一套市场，dsh 为独立插件包，Trae 为 Trae 自有格式的 hooks 文件）：`hooks/`、技能与安装配置都在一个仓库里，无需手动复制文件或手改 `settings.json`。
+
+## 安装指定版本
+
+从 `v1.3.1` 起，一个发布标签包含对应版本的市场目录和插件内容。
+
+```bash
+claude plugin marketplace add 'https://github.com/hkwuks/TaskFlow.git#v1.3.1'
+claude plugin install taskflow@taskflow
+codex plugin marketplace add hkwuks/TaskFlow --ref v1.3.1
+codex plugin add taskflow@taskflow
+```
+
+CodeBuddy、dsh 和 Trae 可以通过检出指定标签选择版本：
+
+```bash
+git clone --branch v1.3.1 https://github.com/hkwuks/TaskFlow.git taskflow-v1.3.1
+codebuddy plugin marketplace add ./taskflow-v1.3.1
+codebuddy plugin install taskflow@taskflow
+dsh plugin --profile web add ./taskflow-v1.3.1
+```
+
+Trae 从这个检出目录复制下文列出的文件。如果 hook 配置引用了该目录，请保留它。
 
 ### 用 Claude Code 安装
 
@@ -298,26 +320,7 @@ CodeBuddy 通过 `/reload-plugins` 重新加载 hooks、技能和代理，无需
 
 ### 用 dsh 安装
 
-TaskFlow 的仓库根目录本身就是一个 dsh 插件包。dsh 没有插件市场，这个包也不在任何
-registry 上，所以安装命令直接指向 Git 仓库并钉住 commit——就是发布 tag 所指向的那个：
-
-```bash
-dsh plugin --profile web add github:hkwuks/TaskFlow#<40 位 sha>
-```
-
-sha 从你要运行的版本取。每个发布 tag 指向一个 commit，而它也正是其它宿主的 marketplace
-catalog 所钉的那个，所以这是一个已经公开的值，不需要自己推算：
-
-```bash
-git ls-remote https://github.com/hkwuks/TaskFlow.git 'refs/tags/v1.1.15^{}'
-# 或在本地检出中：  git rev-parse v1.1.15^{commit}
-```
-
-钉满 40 位不是形式：`dsh plugin add` 经由 pnpm 解析，写成 `github:hkwuks/TaskFlow`
-会跟随 `main`，于是之后任何一次推送都会悄悄改变实际运行的代码。
-
-从本地检出目录安装则直接指向该目录，适合在开发 TaskFlow 自身时使用——它跟随工作树
-而不是某个 commit：
+TaskFlow 仓库的根目录就是 dsh 插件包。固定版本时使用上文的标签检出。开发时直接指向本地检出目录。
 
 ```bash
 dsh plugin --profile web add <仓库根目录>
@@ -339,8 +342,7 @@ dsh 通过 `hooks/hooks-dsh.json` 和 dsh 自带的 Claude Code hook 桥接，�
 dsh 的 SessionStart 来源是 `startup`、`resume`、`clear`、`compact`，没有 `fork`，
 因此 dsh 的 matcher 不含它。
 
-升级到新版本时，用新版本的 sha 重新 add——`dsh plugin --profile web update` 会刷新依赖，
-但真正决定 profile 运行哪个 commit 的是那个 pin，所以换版本意味着换 pin。
+升级时，在新目录检出目标标签，再把该目录添加到 profile。
 
 ### 用 Trae 安装
 
@@ -417,7 +419,7 @@ dsh plugin --profile web add <仓库根目录>
 | --- | --- |
 | `bash hooks/smoke-test` | 构造临时 `TaskFlowDocs` 夹具，通过 hook 跑完整生命周期。`hooks/smoke-test-windows.ps1` 是 Windows 上的等价实现（PowerShell 5.1 + `run-hook.cmd`）。 |
 | `bash hooks/repository-check .` | 只读的仓库就绪度检查：缺失的基础治理文档、不明确的分支/远端信息，标记为 `needs-user-input`。 |
-| `bash hooks/release-check .` | 一次发布要改动的所有版本字面量是否一致，以及每个 marketplace pin 是否解析到它 `sha` 声明的那个提交。不一致退出 `2`，manifest 缺失退出 `3`。 |
+| `bash hooks/release-check .` | 一次发布要改动的所有版本字面量是否一致，以及两份市场目录是否选择同版标签的插件。不一致退出 `2`，manifest 缺失退出 `3`。 |
 | `python3 evals/runner.py` | 针对不可变示例任务树的离线路由评测。runner 属于仓库工具链，是这里唯一需要 Python 的东西。 |
 
 `.github/workflows/hooks.yml` 在每次推送 `main` 和每个 Pull Request 上跑四个作业：`smoke`（Ubuntu / macOS / Windows 矩阵）、`release`、`todo-merge-audit`（推送范围内没有 merge 丢掉 Todo 条目）、`evals`。smoke 作业刻意不安装任何语言运行时——hook 本身不依赖运行时，所以一旦某个 hook 长出解释器依赖，会在这里失败，而不是等到用户会话里才暴露。

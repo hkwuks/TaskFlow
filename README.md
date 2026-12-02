@@ -148,7 +148,7 @@ Because local tasks and promoted remote tasks may share `TaskFlowDocs/todo.md`, 
 
 Before creating or updating a pull request, TaskFlow reads the applicable `.github/pull_request_template.md`, satisfies every required item, records the field mapping and verification in `plan.md`, and blocks PR mutation when a required item is missing or ambiguous.
 
-Run `bash hooks/repository-check [repo-root]` for an opt-in, read-only readiness summary. It reports missing baseline governance and ambiguous branch/remote information as `needs-user-input`, and names any task artifact left uncommitted in the checkout — an uncommitted task directory follows you to whatever branch you check out next, so the next task inherits it. The task-artifact report never changes the exit code; it is not attached to automatic hooks. `bash hooks/release-check [repo-root]` is the same kind of report for a release: it compares the version literals in all four plugin manifests, the newest `CHANGELOG.md` section, and each README's `claude plugin list` sample, and confirms each marketplace `ref` resolves to the commit its `sha` names. It exits `2` on a mismatch and `3` when a manifest is missing; CI runs it on every change.
+Run `bash hooks/repository-check [repo-root]` for an opt-in, read-only readiness summary. It reports missing baseline governance and ambiguous branch/remote information as `needs-user-input`, and names any task artifact left uncommitted in the checkout — an uncommitted task directory follows you to whatever branch you check out next, so the next task inherits it. The task-artifact report never changes the exit code; it is not attached to automatic hooks. `bash hooks/release-check [repo-root]` is the same kind of report for a release: it compares the version literals in all four plugin manifests, the newest `CHANGELOG.md` section, and each README's `claude plugin list` sample, and checks that the marketplace entries and the tagged plugin agree. It exits `2` on a mismatch and `3` when a manifest is missing; CI runs it on every change.
 
 Any user correction or addition to an approved task is classified before documents change: wording or approach clarifications are work revisions that update only affected records and the Plan change log; changes to an approved goal, requirement, acceptance criterion, scope, or contract create a Task version and return to approval. TaskFlow never continues implementation using an outdated plan.
 
@@ -239,6 +239,28 @@ stateDiagram-v2
 ## Get started
 
 TaskFlow ships as a Claude Code / Codex / CodeBuddy / dsh plugin: the `hooks/`, skill, and install wiring are all in one marketplace. No copying files or editing `settings.json` by hand. Trae has no such marketplace, so it is the one host whose install is a documented copy — see [Install with Trae](#install-with-trae).
+
+## Install a specific version
+
+Starting with `v1.3.1`, one release tag contains both the marketplace catalog and the same plugin version.
+
+```bash
+claude plugin marketplace add 'https://github.com/hkwuks/TaskFlow.git#v1.3.1'
+claude plugin install taskflow@taskflow
+codex plugin marketplace add hkwuks/TaskFlow --ref v1.3.1
+codex plugin add taskflow@taskflow
+```
+
+For CodeBuddy, dsh, or Trae, select the version with a Git checkout:
+
+```bash
+git clone --branch v1.3.1 https://github.com/hkwuks/TaskFlow.git taskflow-v1.3.1
+codebuddy plugin marketplace add ./taskflow-v1.3.1
+codebuddy plugin install taskflow@taskflow
+dsh plugin --profile web add ./taskflow-v1.3.1
+```
+
+For Trae, use that checkout when copying the files described below. Keep the checkout if its path is used by your hook configuration.
 
 ### Install with Claude Code
 
@@ -333,29 +355,7 @@ CodeBuddy reloads hooks, skills, and agents on `/reload-plugins` without a resta
 
 ### Install with dsh
 
-TaskFlow's repository root is a dsh plugin package. dsh has no marketplace and the
-package is not on a registry, so the install names the Git repository and pins the
-commit — the same commit the release tag names:
-
-```bash
-dsh plugin --profile web add github:hkwuks/TaskFlow#<40-character-sha>
-```
-
-Take the sha from the release you intend to run. Every release tag names one
-commit, and it is the commit the marketplace catalogs pin for the other hosts, so
-the value is already published rather than something to work out:
-
-```bash
-git ls-remote https://github.com/hkwuks/TaskFlow.git 'refs/tags/v1.1.15^{}'
-# or, in a checkout:  git rev-parse v1.1.15^{commit}
-```
-
-Pinning the full 40 characters is the point, not a formality: `dsh plugin add`
-resolves through pnpm, and a bare `github:hkwuks/TaskFlow` would follow `main`, so a
-later push would silently change what runs.
-
-Installed from a local checkout instead, point at the directory — useful while
-developing TaskFlow itself, and it tracks the working tree rather than a commit:
+TaskFlow's repository root is a dsh plugin package. To install a specific version, use the tagged checkout above. For a development checkout, point at its root:
 
 ```bash
 dsh plugin --profile web add <repo-root>
@@ -380,9 +380,7 @@ its output shape from the environment.
 dsh's SessionStart sources are `startup`, `resume`, `clear`, and `compact`; there
 is no `fork`, so the dsh matcher omits it.
 
-To move to a newer release, re-add with that release's sha — `dsh plugin --profile web
-update` refreshes dependencies, but the pin is what decides which commit the profile
-runs, so a new release means a new pin.
+To upgrade, check out the new release tag in its own directory and add that checkout to the profile.
 
 ### Install with Trae
 
@@ -468,7 +466,7 @@ Every check is a plain script at the repository root — no service, no test fra
 | --- | --- |
 | `bash hooks/smoke-test` | Builds temporary `TaskFlowDocs` fixtures and drives the full lifecycle through the hooks. `hooks/smoke-test-windows.ps1` is the Windows equivalent over PowerShell 5.1 and `run-hook.cmd`. |
 | `bash hooks/repository-check .` | Read-only repository readiness: missing baseline governance and ambiguous branch/remote information, reported as `needs-user-input`. |
-| `bash hooks/release-check .` | Every version literal a release has to move agrees, and each marketplace pin resolves to the commit its `sha` names. Exits `2` on a mismatch, `3` on a missing manifest. |
+| `bash hooks/release-check .` | Every version literal a release has to move agrees, and both marketplace entries select the tagged plugin. Exits `2` on a mismatch, `3` on a missing manifest. |
 | `python3 evals/runner.py` | Offline routing evals against immutable sample task trees. The runner is repository tooling, so it is the one thing here that does need Python. |
 
 `.github/workflows/hooks.yml` runs four jobs on every push to `main` and every pull request: `smoke` on an Ubuntu / macOS / Windows matrix, `release`, `todo-merge-audit` (no merge in the pushed range dropped a Todo entry), and `evals`. The smoke job deliberately installs no language runtime — the hooks carry none, so a hook that ever grew an interpreter dependency fails there rather than in a user's session.
