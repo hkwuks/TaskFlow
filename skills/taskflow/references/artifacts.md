@@ -233,6 +233,36 @@ The second is the one that does the work. Mark what breaks quietly and forgets i
 
 **When the material goes wrong.** A path that no longer resolves prints as `MISSING: <path>` in the same line rather than disappearing — material vanishing is exactly what this list exists to surface. A pointer whose content contradicts the implementation is a work revision: fix the affected documents and add one change-log line, keeping the Task version. Only if the material overturns an approved requirement does it become a Task-version material change, per the User-change trigger in `SKILL.md`. Whether a *repository* document is wrong is a separate deliverable, not something this list judges.
 
+## Research, decision and experiment plans
+
+Discuss the profile when an admitted TaskFlow task delivers research, a decision or an experiment. Mark the PRD with `## Planning Profile` and one `- Type: research`, `- Type: decision`, or `- Type: experiment`. Work through the plans below with suitable tools or unaided. Use the same criteria for judging the plan in either case.
+
+1. Frame the decision as a question with a supported audience and outcome. If meaningful choices are open, draft distinct options, surface assumptions, and try a counterexample for each. Narrow the options using the evidence that can actually be collected.
+2. List admissible evidence, units, scope, comparability, and exclusions before choosing a winner. Write a decision rule that permits keeping the baseline or leaving the question unresolved. Record the evidence in the existing task index where available.
+3. Divide the work into steps with an observable artifact and criteria for moving forward. Put the earliest check for a material unknown in one of those steps. For experiments, define the baseline, versioned input freeze, scoring, and stop or rerun conditions before looking at results.
+
+For example, a decision about selecting a team for an isolated trial can use:
+
+```markdown
+## Planning Method
+
+- Question: Which candidate team can begin independently with the recorded input and permissions?
+- Evidence: pending | Step 1 | Collect two pre-dispatch manifests and their permission and attachment records.
+- Eligibility: Compare teams that received the same goal and can retrieve the same inputs. Exclude demos with manual corrections before the first dispatch.
+- Decision rule: Prefer a team only if it passes all three independent trials and its first dispatch preserves every required input and permission. Keep the baseline on a tie or missing evidence.
+- Method: Compare independent routing, team composition and permission failures separately. Record which tested assumption changes the shortlist.
+- Unknowns: pending | Step 1 | Missing attachment records prevent an independence conclusion. Verify their availability in the manifest audit.
+
+## Steps
+
+### Step 1 — Compare pre-dispatch manifests
+
+- Deliverable: A table of accessed inputs, permissions and attachments for each candidate, with missing records marked.
+- Next condition: Start candidate trials only if the pairs are comparable. Pause the affected trial if a required record is missing.
+```
+
+Add `Baseline`, `Data freeze`, `Scoring` and `Stop or rerun` to the experiment's `## Planning Method`. Keep the same structured fields if a tool supplies a result. In `Method`, say what changed because of that result, or document the concrete method followed unaided. For `Evidence`, use a nonempty Markdown file under `reference/`, a public URL, or `pending | Step N | evidence to collect`. Use `none` for evaluated unknowns when there are none, or `pending | Step N | impact and verification`. Every numbered Step under `## Steps` states its `Deliverable` and `Next condition` along with the ordinary execution fields. `task approve` checks these fields for marked tasks. Review the evidence and decision rule before requesting approval.
+
 ## Release task documents
 
 A release does not use task documents at all. It runs `RELEASE.md` directly, on the base checkout, with no Todo item, no task directory, no branch, and no PRD, Spec, or Plan — so there is nothing here to restate a procedure or to drift from one. The record of a release is its `CHANGELOG.md` section and its GitHub Release body; `RELEASE.md` names what they carry, and this reference does not repeat it.

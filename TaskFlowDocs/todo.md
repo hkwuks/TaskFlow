@@ -35,6 +35,14 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准
+
+- ID: TF-20261202-34dd60
+- Status: done
+- Goal: 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准与完成时逐项核查仓库声明的要求
+- Task: `TaskFlowDocs/achieved/2026-12-02-repository-rule-checks/`
+- Next action: None — completed and archived.
+
 ## 让研究证据支撑研究型任务的 PRD、Spec 和 Plan
 
 - ID: TF-20261201-d3ab22
@@ -478,7 +486,7 @@ has an issue number or URL.
 ## When a phase has no capability worth invoking, the fallback is the model's own a
 
 - ID: TF-20261024-b48e56
-- Status: promoted
+- Status: in_progress
 - Priority: normal
 - Owner: Claude
 - Source: user request 2026-10-24
@@ -1462,12 +1470,4 @@ has an issue number or URL.
 - Goal: Replace the untranslated Chinese Trae UI switch name in the English docs with its documented English label (Import Hook configuration in CLAUDE), verified against docs.trae.ai
 - Task: None — direct docs change in `docs/trae-lang`; the English text now cites the English doc set and its labels, `README.zh-CN.md` keeps the Chinese pair.
 - Next action: None — completed.
-
-## 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准
-
-- ID: TF-20261202-34dd60
-- Status: done
-- Goal: 确保 TaskFlow 在开工与评审时提醒适用的仓库规则，并在批准与完成时逐项核查仓库声明的要求
-- Task: `TaskFlowDocs/achieved/2026-12-02-repository-rule-checks/`
-- Next action: None — completed and archived.
 

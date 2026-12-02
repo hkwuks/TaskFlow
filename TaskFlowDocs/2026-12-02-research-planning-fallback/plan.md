@@ -1,6 +1,6 @@
 # Plan — 让研究和决策计划在无专用工具时也可执行
 > Task version: v1
-> Status: ready
+> Status: in_progress
 
 ## Spec Pointers
 
@@ -25,7 +25,7 @@
 
 ## Preconditions
 
-- 用户已同意整体方向。当前计划待批准后才实施。
+- 用户已经批准本版计划，批准项见下方记录。
 - 当前分支源于已核对的远端 main。如开始编码前 main 包含相关规则改动，先同步并按仓库规定核对五宿主要求。
 
 ## Plan Review
@@ -37,11 +37,12 @@
 
 ## Approval
 
-- Status: requested
-- Approved by: pending
-- Approved at: pending
-- Approved version: pending
-- Approved scope: pending
+- Status: approved
+- Approved by: user
+- Approved at: 2026-12-02 11:14 +0800
+- Approved version: v1
+- Approved scope: PRD / Spec / Plan
+- Approved repository checks: d0ebadf0983514265833068caba341750f33b347
 
 ## Repository Rule Checks
 
@@ -60,12 +61,12 @@
 - Dependencies: 用户批准 v1。
 - Files: 项目内 TaskFlow Skill 的能力路由、工件参考。
 - Implementation checklist:
-  - [ ] 显示发散能力适用条件和实际用法。方向、方法及验收已定时直接进入计划。
-  - [ ] 在计划说明哪项取舍、问题或验收因工具输出改变。没有可用结果时进入兜底。
+  - [x] 显示发散能力适用条件和实际用法。方向、方法及验收已定时直接进入计划。
+  - [x] 在计划说明哪项取舍、问题或验收因工具输出改变。没有可用结果时进入兜底。
 - Acceptance: 对 GoGo 未定范围的案例，能说明为什么必须分开组队、路由和自主首派。对已明确范围的例子可直接规划。
 - Verification: 复查路由说明和合成案例记录，区分考虑、调用、采用。
 - Rollback: 回退新增的发散路由与引用规则。
-- Status: pending
+- Status: done
 
 ### Step 2 — 实现同一质量标准下的内置兜底
 
@@ -73,13 +74,13 @@
 - Dependencies: Step 1 判明发散和收敛边界。
 - Files: 工件参考、可复用示例、共享批准检查。
 - Implementation checklist:
-  - [ ] 已进入 TaskFlow 且以调研、方案决策或实验为交付的任务可显式采用研究计划要求。既有 Unaided 登记形状继续可用。
-  - [ ] 核对问题、证据准入、比较或判定标准、阶段产物及放行条件。实验另列基线、数据冻结、计分、停止或复跑条件。
-  - [ ] 复用已有研究证据索引。未知需要指出影响和最先验证的步骤，允许证据不足时延期作结论。
+  - [x] 已进入 TaskFlow 且以调研、方案决策或实验为交付的任务可显式采用研究计划要求。既有 Unaided 登记形状继续可用。
+  - [x] 核对问题、证据准入、比较或判定标准、阶段产物及放行条件。实验另列基线、数据冻结、计分、停止或复跑条件。
+  - [x] 复用已有研究证据索引。未知需要指出影响和最先验证的步骤，允许证据不足时延期作结论。
 - Acceptance: 同一个案例用工具或自带方法都能批准。仅填工具名、空泛步骤或没有可判定的验收都要返回缺项。
 - Verification: 在两条路径的夹具中对照 Plan 产物和真实批准输出。
 - Rollback: 回退特定计划类型的结构校验，保留既有能力登记。
-- Status: pending
+- Status: done
 
 ### Step 3 — 以研究案例和宿主验证可执行性
 
@@ -98,7 +99,18 @@
 
 ## Verification / Review
 
-- 已对照原仓库规则与实际 GoGo 案例的完成和待验证步骤。当前仅为待审设计。
+- 2026-12-02 Step 2: 真实批准验证工具声明、Unaided 和带证据索引的决策三条通过路径，同时拦截缺失方法、证据、数据冻结或放行条件的计划。
+
+- 2026-12-02 Step 1: GoGo 合成案例对照发散输出和兜底方法。两条路线都区分组队、路由和第一次独立派发。
+
+- `test-research-planning` 定向回归通过。同一 GoGo 合成实验通过已声明工具及 Unaided 两条批准路径。输入清单固定候选、原始权限和附件，计分区分首派和修订。缺数据冻结、证据文件、合法待补步骤、具体方法或放行条件时拒绝批准。非开发决策用现有证据索引并通过。
+- 五个 Agent 的配置和启动器已通过合成事件复核，详见 `reference/host-checks.md`。
+
+- host-coverage/claude-code: verified | reference/host-checks.md
+- host-coverage/codex: verified | reference/host-checks.md
+- host-coverage/codebuddy: verified | reference/host-checks.md
+- host-coverage/dsh: verified | reference/host-checks.md
+- host-coverage/trae: verified | reference/host-checks.md
 
 ## Change Log
 

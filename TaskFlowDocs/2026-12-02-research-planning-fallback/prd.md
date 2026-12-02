@@ -1,6 +1,6 @@
 # 让研究和决策计划在无专用工具时也可执行
 > Task version: v1
-> Status: ready
+> Status: in_progress
 
 ## Goal
 

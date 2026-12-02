@@ -415,6 +415,7 @@ repo-root/
         ├── capability-context           # capture task, stage, session and invocation context
         ├── capability-valid             # validate attributed stage releases
         ├── capability-evidence          # records real invocations in the worktree store
+        ├── test-research-planning # research and decision planning regression fixture
         ├── external-evidence            # records outside URLs from any tool event, in a separate store
         ├── capability-gate              # refuses a stage document's first body write
         ├── test-base-document-permit    # scoped permit regression
@@ -429,6 +430,7 @@ repo-root/
         ├── markdown-field      # read task metadata outside fenced examples
         ├── version-baseline             # verify each task version has a Git rollback point
         ├── task                         # explicit intake/promote/state/progress/unaided/complete
+        ├── research-planning # checks research and decision planning before approval
         ├── summarize-state              # shared state-summary generator
         ├── archive                      # full archive transaction (incl. Todo update)
         ├── version                      # archive changed docs + version bump

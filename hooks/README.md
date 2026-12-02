@@ -48,6 +48,7 @@ taskflow/hooks/
 ├── capability-context           # capture task, stage, session and invocation context
 ├── capability-valid             # validate attributed stage releases
 ├── capability-evidence # records observable capability invocations
+├── test-research-planning # research and decision planning regression fixture
 ├── external-evidence   # records outside URLs from tool events
 ├── capability-gate     # refuses a stage document's first body write
 ├── test-base-document-permit # scoped permit regression
@@ -62,6 +63,7 @@ taskflow/hooks/
 ├── markdown-field      # read task metadata outside fenced examples
 ├── version-baseline             # verify each task version has a Git rollback point
 ├── task                # explicit intake/promote/unpromote/state/progress/unaided/recover/complete edits
+├── research-planning # checks research and decision planning before approval
 ├── archive             # full archive transaction (incl. Todo update)
 ├── version             # atomic version transition (changed docs only)
 ├── reopen              # retrieve an achieved task

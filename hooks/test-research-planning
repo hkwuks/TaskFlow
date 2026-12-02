@@ -1,0 +1,196 @@
+#!/usr/bin/env bash
+# Exercise the research planning profile through the shared task approval command.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+mkdir -p "$1"
+fixture="$(cd "$1" && pwd)"
+unset TASKFLOW_TASK_ID TASKFLOW_PHASE
+export TASKFLOW_SESSION_ID=research-fixture
+task=2026-12-02-research-fixture
+
+expect_refusal() {
+  local expected="$1"; shift
+  cp "$plan" "$fixture/before"
+  if "$@" > "$fixture/output" 2>&1; then
+    printf 'Unexpected success: %s\n' "$*" >&2
+    exit 1
+  fi
+  grep -Fq -- "$expected" "$fixture/output" || { cat "$fixture/output" >&2; exit 1; }
+  cmp -s "$plan" "$fixture/before"
+}
+
+setup_task() {
+  local name="$1" size="$2"
+  unset TASKFLOW_TASK_ID
+  repo="$fixture/$name-base"
+  checkout="$fixture/$name checkout"
+  git -c init.defaultBranch=main init -q "$repo"
+  printf '# Fixture\n' > "$repo/README.md"
+  git -C "$repo" add README.md
+  commit_fixture "$repo" base
+  git -C "$repo" worktree add -qb "fix/$task" "$checkout"
+  cd "$checkout"
+  bash "$HERE/task" intake 'Evaluate independent team selection on synthetic inputs' fixture --local --kind capability >/dev/null
+  local entry
+  entry="$(awk '/^- ID: TF-/{print $3; exit}' TaskFlowDocs/todo.md)"
+  bash "$HERE/task" promote "$entry" "$task" "$size" --kind capability >/dev/null
+  export TASKFLOW_TASK_ID="$task"
+  dir="TaskFlowDocs/$task"
+  plan="$dir/plan.md"
+  bash "$HERE/task" unaided PRD --considered 'requirements elicitation' >/dev/null
+  bash "$HERE/task" unaided Test --considered 'testing strategy' >/dev/null
+}
+
+commit_fixture() {
+  git -C "$1" -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false commit -qm "$2"
+}
+
+approve() {
+  bash "$HERE/task" approve "$task" fixture
+}
+
+write_prd() {
+  cat <<'PRD'
+# PRD
+> Task version: v1
+> Status: planning
+
+## Goal
+
+Evaluate independent dispatch using comparable inputs.
+
+## Task Kind
+
+- Kind: capability
+
+## External Facts
+
+- Depends on external facts: no
+- Why not: The synthetic input is defined in `README.md`.
+
+PRD
+}
+
+write_plan_header() {
+  cat <<'PLAN'
+# Plan
+> Task version: v1
+> Status: planning
+
+## Skills / Tools Used
+
+- [PRD] Unaided — considered: requirements elicitation.
+- [Test] Unaided — considered: testing strategy.
+PLAN
+}
+
+write_approval() {
+  cat <<'PLAN'
+
+## Plan Review
+
+- Verdict: sound
+- Coverage: The manifest comparison and dispatch trial cover the synthetic work.
+- Verifiability: Compare the measured initial dispatch with the recorded manifest.
+- Layer ownership: The execution record supplies evidence for the result.
+
+## Approval
+
+- Status: requested
+- Approved by: pending
+- Approved at: pending
+- Approved version: pending
+- Approved scope: pending
+
+PLAN
+}
+
+write_profile() {
+  write_prd
+  printf '## Planning Profile\n\n- Type: %s\n' "$1"
+}
+
+write_case() {
+  local path="$1"
+  write_plan_header
+  if [ "$path" = declared ]; then
+    printf '%s\n' '- [Plan] Declared `fixture:idea-refine` — simulated option review split team choice from dispatch.'
+  else
+    printf '%s\n' '- [Plan] Unaided — considered: experiment breakdown and divergent exploration.'
+  fi
+  write_approval
+  cat <<'PLAN'
+## Planning Method
+
+- Question: Which team can carry out the first dispatch independently on the same permissions and inputs?
+- Evidence: pending | Step 1 | Capture the pre-dispatch goal, actual input manifest and permission receipts.
+- Eligibility: Compare teams that receive the same goal, permissions and attachment set. Exclude runs with manual repair before the first dispatch.
+- Decision rule: Promote a candidate only if it passes all three trials and matches every required input. Keep the baseline on a tie or an evidence gap.
+- Unknowns: pending | Step 1 | An absent attachment receipt prevents an independence finding. Check the captured manifest before queuing the matching trial.
+PLAN
+  if [ "$path" = declared ]; then
+    printf '%s\n' '- Method: The option review split team selection, routing and independent dispatch into separate comparisons.'
+  else
+    printf '%s\n' '- Method: List alternative teams, vary one routing assumption at a time, and test permission and failure repair independently.'
+  fi
+  cat <<'PLAN'
+- Baseline: Replay direct dispatch with the approved reference team.
+- Data freeze: Hash the pre-dispatch manifest and preserve the raw input receipt before comparing candidates.
+- Scoring: Score each candidate on three first attempts. Count a pass only when every required input and permission is present.
+- Stop or rerun: Stop a run on missing input proof. Rerun only after the manifest is corrected, and record the difference.
+
+## Steps
+
+### Step 1 — Audit GoGo input and shortlist candidate teams
+
+- Deliverable: A frozen manifest, baseline receipt and table of comparable candidate inputs and exclusions.
+- Next condition: Start dispatch trials only when there are comparable receipts for the baseline and shortlisted candidates.
+- Status: pending
+
+### Step 2 — Score independently dispatched trials
+
+- Deliverable: A table of first-attempt results, failure repairs and the selection verdict against the baseline.
+- Next condition: Select a team only when all three attempts meet the decision rule. Record unresolved evidence gaps.
+- Status: pending
+PLAN
+}
+
+setup_task unaided small
+write_profile experiment > "$dir/prd.md"
+bash "$HERE/task" unaided Plan --considered 'experiment breakdown and divergent exploration' >/dev/null
+write_case unaided > "$fixture/experiment"
+sed '/^- Data freeze:/d' "$fixture/experiment" > "$plan"
+expect_refusal 'Fill in Data freeze' approve
+sed 's/Unknowns: pending | Step 1/Unknowns: pending | Step 99/' "$fixture/experiment" > "$plan"
+expect_refusal 'Unknowns must be none or pending' approve
+sed 's/^- Evidence: .*/- Evidence: reference\/evidence.md/' "$fixture/experiment" > "$plan"
+expect_refusal 'Evidence reference is missing or empty' approve
+sed 's/^- Next condition: Start dispatch .*/- Next condition: TBD/' "$fixture/experiment" > "$plan"
+expect_refusal 'Step 1 needs a Deliverable and Next condition' approve
+cp "$fixture/experiment" "$plan"
+approve | grep -F 'approve OK'
+grep -Fq -- '- Approved version: v1' "$plan"
+
+setup_task declared small
+write_profile experiment > "$dir/prd.md"
+bash "$HERE/task" declared Plan --capability fixture:idea-refine >/dev/null
+write_case declared > "$fixture/with-tool"
+sed 's/^- Method: .*/- Method: TBD/' "$fixture/with-tool" > "$plan"
+expect_refusal 'Fill in Method' approve
+cp "$fixture/with-tool" "$plan"
+approve | grep -F 'approve OK'
+grep -Fq -- '- Approved version: v1' "$plan"
+
+write_profile decision > "$dir/prd.md"
+mkdir -p "$dir/reference"
+printf '# Evidence\n\nTwo audited manifests are comparable.\n' > "$dir/reference/evidence.md"
+sed -e '/^- Baseline:/d' -e '/^- Data freeze:/d' -e '/^- Scoring:/d' -e '/^- Stop or rerun:/d' \
+    -e 's/^- Evidence: .*/- Evidence: reference\/evidence.md/' "$fixture/with-tool" > "$plan"
+approve | grep -F 'approve OK'
+
+{
+  write_prd
+  printf '%s\n' '~~~markdown' '## Planning Profile' '- Type: experiment' '~~~'
+} > "$dir/prd.md"
+printf '%s\n' '## Planning Method' '- Method: duplicate' '- Method: duplicate' > "$plan"
+bash "$HERE/research-planning" "$dir"
