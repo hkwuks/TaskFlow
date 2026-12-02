@@ -211,6 +211,8 @@ List a capability only after an actual invocation attempt. Discovery or selectio
 
 `## Skills / Tools Used` is required, not optional, and reports actual stage-tagged invocations, declarations or unaided decisions. Observed calls are bound to the task, version, stage and session selected before the call. For Test, use `capability-context release-test` to release a matching observed call; `task unaided Test` records an unaided decision. Unbound legacy evidence cannot release a new stage. See `SKILL.md` for commands. An unaided example is `Unaided — no capability applied to this phase; considered: <concept class>`.
 
+For a version transition with an inheritance baseline, keep the exact `## Version Inheritance` heading and the disposition fields defined in [Versioning and recovery](versioning-and-recovery.md). Use current headings for retained and revised destinations.
+
 `task approve` requires `[PRD]`, `[Plan]`, and `[Test]`, plus `[Spec]` when present. It reconciles each line against that stage’s release or explicit declaration. An unaided line must carry the declared concept class. A mismatched or missing record blocks approval; a store whose releases outrun its evidence is also refused. Fold reviewed capability output into the appropriate task artifact.
 
 For an observed or declared stage capability, write one line for its effective choice under `## Capability Contributions`. Give the exact name, a current task artifact and heading, and the change the capability helped make.

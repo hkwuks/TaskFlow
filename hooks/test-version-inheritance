@@ -1,0 +1,230 @@
+#!/usr/bin/env bash
+# Exercise version inheritance through the shared task approval command.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+mkdir -p "$1"
+fixture="$(cd "$1" && pwd)"
+unset TASKFLOW_TASK_ID TASKFLOW_PHASE
+export TASKFLOW_SESSION_ID=inheritance-fixture
+task=2026-12-02-inheritance-fixture
+
+expect_refusal() {
+  local expected="$1"; shift
+  cp "$plan" "$fixture/before"
+  if "$@" > "$fixture/output" 2>&1; then
+    printf 'Unexpected success: %s\n' "$*" >&2
+    exit 1
+  fi
+  grep -Fq -- "$expected" "$fixture/output" || { cat "$fixture/output" >&2; exit 1; }
+  cmp -s "$plan" "$fixture/before"
+}
+
+setup_task() {
+  local name="$1" size="$2"
+  unset TASKFLOW_TASK_ID
+  repo="$fixture/$name-base"
+  checkout="$fixture/$name checkout"
+  git -c init.defaultBranch=main init -q "$repo"
+  printf '# Fixture\n' > "$repo/README.md"
+  git -C "$repo" add README.md
+  commit_fixture "$repo" base
+  git -C "$repo" worktree add -qb "fix/$task" "$checkout"
+  cd "$checkout"
+  bash "$HERE/task" intake 'Evaluate independent team selection on synthetic inputs' fixture --local --kind capability >/dev/null
+  local entry
+  entry="$(awk '/^- ID: TF-/{print $3; exit}' TaskFlowDocs/todo.md)"
+  bash "$HERE/task" promote "$entry" "$task" "$size" --kind capability >/dev/null
+  export TASKFLOW_TASK_ID="$task"
+  dir="TaskFlowDocs/$task"
+  plan="$dir/plan.md"
+  bash "$HERE/task" unaided PRD --considered 'requirements elicitation' >/dev/null
+  bash "$HERE/task" unaided Test --considered 'testing strategy' >/dev/null
+}
+
+commit_fixture() {
+  git -C "$1" -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false commit -qm "$2"
+}
+
+approve() {
+  bash "$HERE/task" approve "$task" fixture
+}
+
+write_prd() {
+  cat <<'PRD'
+# PRD
+> Task version: v1
+> Status: planning
+
+## Goal
+
+Evaluate independent dispatch using comparable inputs.
+
+## Task Kind
+
+- Kind: capability
+
+## External Facts
+
+- Depends on external facts: no
+- Why not: The synthetic input is defined in `README.md`.
+
+PRD
+}
+
+write_plan_header() {
+  cat <<'PLAN'
+# Plan
+> Task version: v1
+> Status: planning
+
+## Skills / Tools Used
+
+- [PRD] Unaided — considered: requirements elicitation.
+- [Test] Unaided — considered: testing strategy.
+PLAN
+}
+
+write_approval() {
+  cat <<'PLAN'
+
+## Plan Review
+
+- Verdict: sound
+- Coverage: The manifest comparison and dispatch trial cover the synthetic work.
+- Verifiability: Compare the measured initial dispatch with the recorded manifest.
+- Layer ownership: The execution record supplies evidence for the result.
+
+## Approval
+
+- Status: requested
+- Approved by: pending
+- Approved at: pending
+- Approved version: pending
+- Approved scope: pending
+
+PLAN
+}
+
+setup_task gogo large
+bash "$HERE/task" unaided Spec --considered 'architecture and design' >/dev/null
+bash "$HERE/task" unaided Plan --considered 'work breakdown' >/dev/null
+
+{
+  write_prd
+  cat <<'PRD'
+## Requirements
+
+- First dispatch is autonomous.
+- Preserve original permissions and attachments.
+
+## Acceptance
+
+- Compare first attempt and failure repair separately.
+PRD
+} > "$dir/prd.md"
+cat > "$dir/spec.md" <<'SPEC'
+# Spec
+> Task version: v1
+> Status: planning
+
+## Dispatch Rules
+
+- Use the original attachment manifest.
+The trial must retain every failure repair record.
+SPEC
+{
+  write_plan_header
+  printf '%s\n' '- [Spec] Unaided — considered: architecture and design.' '- [Plan] Unaided — considered: work breakdown.'
+  write_approval
+  cat <<'PLAN'
+## Steps
+
+### Step 1 — Freeze the original dispatch receipt
+
+- Status: done
+
+### Step 2 — Check failure repair against the initial attempt
+
+- Acceptance: Preserve permissions and score failure repair separately.
+- Status: pending
+PLAN
+} > "$plan"
+approve | grep -F 'approve OK'
+awk '/^- Approved scope:/ { print; print "- Approved repository checks: fixture"; next } { print }' "$plan" > "$fixture/signed"
+cp "$fixture/signed" "$plan"
+git add -- TaskFlowDocs
+commit_fixture . v1
+bash "$HERE/version" "$task" v2 . prd.md spec.md plan.md >/dev/null
+metadata="$dir/old/v1/version.md"
+grep -Fq 'First dispatch is autonomous.' "$metadata"
+grep -Fq 'Freeze the original dispatch receipt [done]' "$metadata"
+grep -Fq 'Check failure repair against the initial attempt [pending]' "$metadata"
+grep -Fq 'Preserve permissions and score failure repair separately.' "$metadata"
+cmp -s "$fixture/signed" "$dir/old/v1/plan.md"
+if grep -q '^- Approved repository checks:' "$plan"; then
+  echo 'V2 retained V1 repository approval.' >&2; exit 1
+fi
+printf '\n## Reference Pointers\n\n- old/v1/plan.md\n' >> "$plan"
+cp "$plan" "$fixture/v2"
+expect_refusal 'Add one ## Version Inheritance' approve
+expect_refusal 'Finish reviewing v2' bash "$HERE/version" "$task" v3 . plan.md
+
+source_id() {
+  awk -v term="$1" 'index($0, term) { print $2; exit }' "$metadata"
+}
+dispatch="$(source_id 'First dispatch is autonomous.')"
+completed="$(source_id 'Freeze the original dispatch receipt')"
+supplemental="$(awk '/retain every failure repair/ { print "spec.md:" NR }' "$dir/old/v1/spec.md")"
+
+awk '
+  /^## Steps$/ {
+    print
+    print "\n### Step 1 — Select the team before running the old trials\n\n- Status: pending"
+    next
+  }
+  /^### Step 1 / { sub(/^### Step 1 /, "### Step 2 ") }
+  /^### Step 2 .*Check failure/ { sub(/^### Step 2 /, "### Step 3 ") }
+  { print }
+' "$fixture/v2" > "$plan"
+cat >> "$plan" <<'PLAN'
+
+## Verification / Review
+
+- The old synthetic receipt remains valid with the same original dispatch input and permissions.
+
+## Version Inheritance
+
+PLAN
+cp "$plan" "$fixture/v2-body"
+write_mapping() {
+  local omit="$1" revised="$2"
+  awk '/^- (prd|spec|plan)\.md:[0-9]+ [|] / { print $2 }' "$metadata" |
+    while IFS= read -r id; do
+      [ "$id" != "$omit" ] || continue
+      case "$id" in
+        "$dispatch") printf -- '- %s | %s\n' "$id" "$revised" ;;
+        "$completed") printf -- '- %s | retained | plan.md#Verification / Review\n' "$id" ;;
+        spec.md:*) printf -- '- %s | retained | spec.md#Dispatch Rules\n' "$id" ;;
+        plan.md:*) printf -- '- %s | retained | plan.md#Step 3 — Check failure repair against the initial attempt\n' "$id" ;;
+        *) printf -- '- %s | retained | prd.md#Requirements\n' "$id" ;;
+      esac
+    done
+}
+write_mapping "$dispatch" '' >> "$plan"
+expect_refusal "Explain what happened to $dispatch" approve
+cp "$fixture/v2-body" "$plan"
+write_mapping '' 'retained | plan.md#This heading is absent' >> "$plan"
+expect_refusal "Point $dispatch to a unique heading" approve
+cp "$fixture/v2-body" "$plan"
+write_mapping '' 'retired | pending' >> "$plan"
+expect_refusal "Give a condition or reason for $dispatch" approve
+cp "$fixture/v2-body" "$plan"
+write_mapping '' 'revised | spec.md#Dispatch Rules | Move team selection first while preserving independent dispatch and its inputs.' >> "$plan"
+printf -- '- %s | retained | spec.md#Dispatch Rules\n' "$supplemental" >> "$plan"
+approve | grep -F 'approve OK'
+grep -Fq -- '- Approved version: v2' "$plan"
+cmp -s "$fixture/signed" "$dir/old/v1/plan.md"
+
+cp "$fixture/v2-body" "$plan"
+printf -- '- Replaced scope: Replace dispatch experiments with a documentary audit because execution permissions have ended.\n' >> "$plan"
+bash "$HERE/version-inheritance" approve "$dir"
