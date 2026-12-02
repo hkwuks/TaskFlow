@@ -128,6 +128,8 @@
 - Verification：本地 Windows 冒烟、定向夹具、五宿主合成事件、Bash 语法、差异和插件检查。GitHub Hooks 结论在实际运行完成后补齐。
 - Review boundaries：提交仅含本任务改动。未包含凭据或外部原始请求。Codex 和 Claude Code 的认证问题及其余宿主的实测边界保存在 reference/host-rule-checks.md。等待任务验收，先提交 Draft。
 
+- 首轮 GitHub Hooks 中 Ubuntu 和 macOS 的新增规则回归均通过。旧回滚夹具漏复制 repository-rule-checks，未能进入预期的归档失败路径。补齐夹具依赖后，用独立 Bash 运行确认归档错误及状态回滚断言通过。
+
 ## Change Log
 
 - 2026-12-02：用户确认三项设计，登记独立缺陷任务。
