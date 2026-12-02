@@ -130,6 +130,8 @@
 
 - 首轮 GitHub Hooks 中 Ubuntu 和 macOS 的新增规则回归均通过。旧回滚夹具漏复制 repository-rule-checks，未能进入预期的归档失败路径。补齐夹具依赖后，用独立 Bash 运行确认归档错误及状态回滚断言通过。
 
+- 第二轮 Ubuntu 和 macOS 通过回滚用例，发现 hooks/README.md 和 runtime.md 的清单尚未收录两个新脚本。两处清单已补齐。
+
 ## Change Log
 
 - 2026-12-02：用户确认三项设计，登记独立缺陷任务。

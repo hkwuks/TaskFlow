@@ -399,6 +399,7 @@ repo-root/
         ├── test-write-entry           # resumed writers and external first planning
         ├── reuse-worktree             # journaled reuse and evidence restoration
         ├── test-task-integrity       # planning draft and task layout regression fixture
+        ├── test-repository-rule-checks # rule routing, approval and archive regression fixture
         ├── task-run                  # claim, checkpoint and resume approved research windows
         ├── task-run-context          # resolve Todo records and read window checkpoints
         ├── run-intervals.awk         # merge verified dates and compute remaining gaps
@@ -421,6 +422,7 @@ repo-root/
         ├── task-id                      # the one rule for a legal task name
         ├── approval-check               # the one rule for whether a Plan's version is approved
         ├── completion-gate              # the one rule for an approved, finished Plan
+        ├── repository-rule-checks # checks declared targets and evidence before approval and completion
         ├── markdown-field      # read task metadata outside fenced examples
         ├── version-baseline             # verify each task version has a Git rollback point
         ├── task                         # explicit intake/promote/state/progress/unaided/complete
