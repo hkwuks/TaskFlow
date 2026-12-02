@@ -142,7 +142,7 @@ Git 擅长记录机械修改；TaskFlow 增加的是**语义历史**：只有目
 | 状态、批准、交接、回滚和恢复记录 | 替换编辑器、Git、测试工具或其他 Skills |
 | 重大决策的语义版本边界 | 强制 Agent 模型、编程语言、框架或工具链 |
 
-各阶段开始前，Agent 考虑可用能力。需要记录可观察调用时，先用 `hooks/capability-context stage` 选择任务、版本、阶段和会话，再调用能力。门禁只接受身份匹配的调用；旧的无归属证据会保留，但不能释放新阶段。没有合适能力时用 `hooks/task unaided` 记录；实际调用无法观察时用 `hooks/task declared` 如实声明。Test 没有文档门禁，使用 `hooks/capability-context release-test` 释放。不同宿主事件覆盖范围不同，见 [runtime.md](skills/taskflow/references/runtime.md)；shell 写入不受门禁保护。
+各阶段开始前，Agent 考虑可用能力。可观察调用先用 `hooks/capability-context stage` 登记选中的能力，实际调用无法观察时用 `hooks/task declared`。没有合适能力时用 `hooks/task unaided`。借助工具完成的阶段在批准时核对贡献和当前产物位置。待批准的阶段登记可用 `hooks/task correct-stage` 更正，再选择能力或登记 Unaided。Test 使用 `hooks/capability-context release-test`。各宿主和 shell 路径的覆盖范围见 [runtime.md](skills/taskflow/references/runtime.md)。
 
 TaskFlow 还可与宿主/工具链 hook（Claude Code、Codex CLI、CodeBuddy、dsh 与 Trae）协作：会话启动时，hook 只确定性维护 `repository-docs/index.md` 的路由元数据，并注入当前阶段适用的源文档路径和状态。Agent 先读 index，再读取其中导流的权威源文档，并把采用的路径和结论记录进 Plan。在 Claude Code、CodeBuddy 与 Trae 上，hook 还会记录真实的能力调用；在 Claude Code、Codex、CodeBuddy 与 Trae 上，它会在该阶段尚无记录时拒绝阶段文档的首次正文写入——Codex 的事件身份字段尚未经真实宿主验证；实际调用无法观察时使用 `hooks/task declared`。hook 不复制规则正文，不修改源规则、核心任务文档或审批，也不改变 Git 或托管平台状态——写前门只能拒绝，不能批准。
 

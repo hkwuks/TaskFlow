@@ -99,6 +99,8 @@
 
 ## Verification / Review
 
+- 2026-12-02：用户确认保留当前 main 的有效检查与本任务研究行为，测试保留双方用例。
+
 - 2026-12-02 Step 3: GoGo 合成案例及五宿主启动器复核通过。运行 hooks/smoke-test-windows.ps1，完整套件退出 0，末项记录 WINDOWS OPEN STDIN PASSED in 120s。Ubuntu 和 macOS 待 CI。
 
 - 2026-12-02 Step 2: 真实批准验证工具声明、Unaided 和带证据索引的决策三条通过路径，同时拦截缺失方法、证据、数据冻结或放行条件的计划。

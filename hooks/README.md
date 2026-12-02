@@ -47,6 +47,8 @@ taskflow/hooks/
 ├── test-reuse-worktree        # archived worktree reuse fixture
 ├── capability-context           # capture task, stage, session and invocation context
 ├── capability-valid             # validate attributed stage releases
+├── capability-records           # read effective stage records and corrections
+├── capability-contribution      # check contribution and artifact before approval
 ├── capability-evidence # records observable capability invocations
 ├── test-research-planning # research and decision planning regression fixture
 ├── external-evidence   # records outside URLs from tool events
@@ -77,6 +79,7 @@ taskflow/hooks/
 ├── run-hook.cmd        # cross-platform launcher (polyglot batch/bash)
 ├── test-capability-attribution  # task and stage attribution regression
 ├── test-capability-context      # invocation context regression
+├── test-capability-contribution # approval and scoped stage correction fixture
 ├── test-host-parity    # synthetic host event and capability declaration fixture
 ├── smoke-test-windows.ps1 # Windows PowerShell/cmd lifecycle regression
 ├── test-multi-todo              # shared task and per-item lifecycle regression
@@ -310,7 +313,7 @@ above is the one this repository documents.
   Plan — the state line still comes from `summarize-state` — and a Plan that marks
   nothing produces the same three lines it always did.
   `skills/taskflow/references/artifacts.md` states who marks an entry and what earns it.
-- `capability-context`, `capability-evidence`, and `capability-gate` bind observed calls to the selected task, version, stage and session. PreToolUse snapshots the identity and PostToolUse records a successful call; the gate consumes only matching evidence. See `skills/taskflow/references/runtime.md` for the commands and host limitations.
+- `capability-context`, `capability-evidence`, and `capability-gate` bind the selected capability to the task, version, stage and session. PreToolUse snapshots the selection and PostToolUse records its matching successful call. Approval also checks the capability's contribution and current artifact. `task correct-stage` retires an incorrect draft choice and retains its ledger history. See `skills/taskflow/references/runtime.md` for commands and host limitations.
 - The gate needs a supported input shape from a host, not merely a
   deny-capable event: the written file's path under `tool_input.file_path` with a
   tool name the scripts already match, or patch text under
