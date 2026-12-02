@@ -121,6 +121,13 @@
 - 2026-12-02：Windows Git Bash 隔离仓库显示当前 design 路由有 CONTRIBUTING.md，未建计划与 review 没有；违背五宿主规则的单宿主 Plan 获得 approve OK。
 - 已核对当前插件关键脚本和仓库版本 SHA 一致。现有脚本结果不能证明当时具体会话收到提醒。
 
+## Pull request
+
+- 模板：.github/pull_request_template.md。英文标题与 Summary 说明规则提醒、计划批准、完成和直接归档的变更。
+- Traceability：TF-20261202-34dd60 v1，范围为声明校验、共用宿主接线、回归与规则文档。目标 hkwuks/TaskFlow，远端 main 与分支基线均为 92b10c6，已用 git ls-remote 核对。
+- Verification：本地 Windows 冒烟、定向夹具、五宿主合成事件、Bash 语法、差异和插件检查。GitHub Hooks 结论在实际运行完成后补齐。
+- Review boundaries：提交仅含本任务改动。未包含凭据或外部原始请求。Codex 和 Claude Code 的认证问题及其余宿主的实测边界保存在 reference/host-rule-checks.md。等待任务验收，先提交 Draft。
+
 ## Change Log
 
 - 2026-12-02：用户确认三项设计，登记独立缺陷任务。
