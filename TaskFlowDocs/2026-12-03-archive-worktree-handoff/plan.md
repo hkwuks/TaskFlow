@@ -1,0 +1,138 @@
+# Plan — 已归档工作树的安全复用与快照恢复
+> Task version: v1
+> Status: ready
+
+## Spec Pointers
+
+- `spec.md` 的架构职责、接口、验证和 Git 状态不变量。
+
+## Reference Pointers
+
+- `TaskFlowDocs/repository-docs/index.md` 指向贡献规范及代码约定。
+- `skills/taskflow/references/runtime.md` 给出五宿主的共享模式、命令和挂钩入口。
+- `hooks/test-reuse-worktree` 包含现有 Windows 可运行的 Git 夹具及故障注入。
+
+## Related Tasks
+
+- `TF-20261202-a2ffc4` 的归档任务修复单纯路径移动后的释放。这次处理本地分支清理、归档归属、快照和失败恢复。
+- `TF-20261201-643914` 定义了逐会话领取、释放和人工核实。
+
+## Skills / Tools Used
+
+- [PRD] Declared `agent-skills:debugging-and-error-recovery` — 用于将四个现象定位到候选归属、实际交接和恢复断点。
+- [Spec] Declared `agent-skills:spec-driven-development` — 用于明确归档证明、新任务基线和恢复快照的职责与校验。
+- [Plan] Declared `agent-skills:planning-and-task-breakdown` — 用于按照依赖顺序分成三个可独立验收的步骤。
+- [Test] Declared `agent-skills:test-driven-development` — 用于先复现失败，再验证 Git 提交、数据与释放状态。
+
+## Capability Contributions
+
+- [PRD] `agent-skills:debugging-and-error-recovery` | prd.md#Acceptance Criteria | 指定被错误接受的任务 A 为反例，并要求拒绝前后 Git 和证据不变。
+- [Spec] `agent-skills:spec-driven-development` | spec.md#Interfaces, Data Flow, and Contracts | 把历史归属与新任务起点分开核实，约束原分支重建和回滚。
+- [Plan] `agent-skills:planning-and-task-breakdown` | plan.md#Steps | 先交付共同归属校验，再连接清理和恢复，最后回归已发布入口。
+- [Test] `agent-skills:test-driven-development` | plan.md#Test Design | 用夹具比较确切 Git 管理目录、证据字节、快照分支与所有权状态。
+
+## Preconditions
+
+- [x] 目标为 `hkwuks/TaskFlow` 的 `main`。新分支建立前远端和本地均为 `dc1e0cfe39cb69f326d5647edef9d233c17df952`。
+- [x] 任务隔离在 `.worktrees/2026-12-03-archive-worktree-handoff` 的 `fix/2026-12-03-archive-worktree-handoff` 分支。
+- [x] 按 `TaskFlowDocs/repository-docs/index.md` 读取 `README.md`、`CONTRIBUTING.md`、`CODE_STYLE.md` 和运行时宿主矩阵。此克隆无本地 `personal.md`。插件行为属贡献规范中的第一行，项目内命令指引随同它使用同一入口。
+- [x] 已确认补认旧 detached 的证据门槛、显式受管理切换及旧快照原分支重建。
+- [ ] 取得用户对 v1 的批准。未来如用户要求提 PR，再核对 PR 模板和 GitHub 目标。
+
+## Repository Rule Checks
+
+- host-coverage: applies
+- host-coverage/claude-code: Step 3 | 审查 `hooks/hooks.json` 的命令入口和统一 Skill，由隔离仓库实跑共享命令，并注明宿主验证等级。
+- host-coverage/codex: Step 3 | 核对 `.codex-plugin/plugin.json`、`hooks/hooks-codex.json` 和 Windows 命令，通过当前 Codex 会话运行共享命令并记录实际结果。
+- host-coverage/codebuddy: Step 3 | 核对 `.codebuddy-plugin/plugin.json`、`hooks/hooks-codebuddy.json` 与共享命令，运行可用的宿主夹具并注明证据来源。
+- host-coverage/dsh: Step 3 | 核对 `dsh/index.js`、`hooks/hooks-dsh.json` 以及共享命令路径，跑既有 dsh 事件夹具并注明证据来源。
+- host-coverage/trae: Step 3 | 核对安装引用和 `hooks/hooks-trae.json` 到共享命令的入口，以可用宿主夹具和共同命令验证，注明证据来源。
+
+## Plan Review
+
+- Verdict: sound
+- Coverage: A1 对应 Step 1，A2 对应 Step 1 和 2，A3/A4 对应 Step 2，A5 对应 Step 3。
+- Verifiability: 检查已归属的归档和证据字节，而非只检查退出码。检查新 HEAD 等于核实的基线、实际复用同一个 Git 管理目录以及快照恢复后确实可查到旧提交。
+- Layer ownership: 在归档和 Git 占用层修复事实，在各入口共用其验证。测试固定实际前置条件，日志和手工确认仅用于真实不确定状态。
+
+## Approval
+
+- Status: requested
+- Approved by: pending
+- Approved at: pending
+- Approved version: pending
+- Approved scope: pending
+
+## Steps
+
+先证明归档属于哪棵工作树，再用这份证明保障清理和恢复，最后核对五宿主实际使用的入口。
+
+### Step 1 — 统一归档归属与候选校验
+
+- Goal: 防止扫描从基线猜测任务和命令把旧证据存进错误快照。
+- Dependencies: 使用用户已确认的归属和历史记录边界。
+- Files: `hooks/archive`、`hooks/worktree-owner`、`hooks/start-worktree`、`hooks/reuse-worktree`、`hooks/repository-check`、相关 Git 夹具。
+- Implementation checklist:
+  - [ ] 先写串任务及逾越基线两条最小回归。
+  - [ ] 建立归档到工作树的可核实关联，让三个入口共用，并在交接锁内重验。
+- Acceptance: 仓库包含多个归档时仍能判定实际归属。不同归属及含糊旧记录不会启动交接。
+- Verification: 在夹具中添加 A 后让 B 成为实际归档。比较候选输出、拒绝前后 HEAD、证据和值班状态。保留既有正常分支交接断言。
+- Rollback: 回退本步代码和测试，保留源工作树与归档证据。
+- Status: pending
+
+### Step 2 — 连接分支清理、快照保护和失败恢复
+
+- Goal: 受管理切换能保住释放记录，本地旧提交得到 Git 可达性保护。
+- Dependencies: Step 1 的归属校验可用。清理与恢复边界已由用户确认。
+- Files: `hooks/reuse-worktree`、`hooks/worktree-owner`、`hooks/test-reuse-worktree`、`hooks/test-worktree-ownership`。
+- Implementation checklist:
+  - [ ] 按确认方案实现安全切换和本地存档保护，测试已合并、仅本地归档和多会话场景。
+  - [ ] 让恢复路径核对快照原分支与提交。验证同名冲突、路径和忽略文件安全。
+  - [ ] 回滚时仅在记录和现场均匹配的情况下恢复原可信释放。
+- Acceptance: 清理后能复用同一 Git 工作树，历史本地归档和快照仍可访问。恢复不会接管有持有者的工作树。
+- Verification: 分别测试已合入并删分支、独立本地归档、新基线推进、同名目标冲突和注入中断。检查每个状态的完整 Git 对象、目录及会话记录。
+- Rollback: 沿现有交接日志恢复原路径、分支/HEAD、证据和释放状态，保留已创建的本地归档引用。
+- Status: pending
+
+### Step 3 — 验证宿主入口并更新用法
+
+- Goal: 五个 Agent 可使用同一交接路径，诊断会说明无法复用的原因。
+- Dependencies: Step 1 和 2 完成。
+- Files: `skills/taskflow/SKILL.md`、`skills/taskflow/references/runtime.md`、`hooks/README.md`、适用的贡献规范和既有 smoke 测试。
+- Implementation checklist:
+  - [ ] 记录归档、释放、清理、复用和恢复的调用顺序。
+  - [ ] 验证五宿主入口、运行可用的事件夹具，分别记录限制。新回归纳入既有 smoke 路径。
+  - [ ] 按贡献规范执行适用本地检查，记录尚需 CI 的项。
+- Acceptance: 五行宿主检查都有可追溯证据，流程文档和命令一致。
+- Verification: `hooks/test-reuse-worktree`、`hooks/test-worktree-ownership`、宿主配置检查、适用的宿主夹具、Skill 定义检查和 `git diff --check`。
+- Rollback: 回退对应指引及接入变更，通过保留的 Git 引用和交接日志继续访问旧任务。
+- Status: pending
+
+## Test Design
+
+- A 和 B 都已归档时，证明误选 A 不改 B 的现场，也不创建错误快照。
+- 同一 Git 工作树从归档提交切换后，使用管理目录路径和精确提交检查是否实际复用。
+- 快照恢复前后比较旧分支、证据值、忽略文件和引用。用已有故障夹具注入切换失败并检查可信与未知两类结果。
+- 以两个会话分别持有、释放及仍有持有者的场景核对原有多会话限制。
+
+## Checkpoints
+
+- 计划批准后开启回归；先证实原缺陷，再在修复分支记录结果。
+- 每步完成时将实测命令和结果写入当前计划。暂停前提交需保留的工作并释放本会话。
+
+## Verification / Review
+
+- 规划阶段已确认真实工作树的任务误判，并通过隔离 Git 仓库复现手动串任务、旧分支删除后不能恢复、回滚丢失可信释放。修复和宿主验证待执行。
+
+## Change Log
+
+- 2026-12-03 v1 草案，录入工作树归档交接缺陷、现有复现和验证安排。
+- 2026-12-03 v1 工作修订，依据用户确认落实旧记录补认、清理时点与原分支重建的三项边界。
+
+## Follow-ups
+
+- 修复后的正式 PR、CI、验收归档与发布按独立授权执行。
+
+## Version History
+
+- v1 — planning.
