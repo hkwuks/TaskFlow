@@ -64,9 +64,17 @@ fi
 [ "$(cat "$gitdir/taskflow/evidence")" = 'old evidence' ]
 [ ! -e "$gitdir/taskflow/handoff.pending" ]
 [ ! -e "$gitdir/taskflow/handoff-history/$inherited" ]
+# A caller reading Git's worktree list can have its own field separator.
+archive="$(IFS=; source "$HERE/worktree-archive"; worktree_archive_resolve "$wt")"
+[[ "$archive" = "$task|$old|feature/old" ]] ||
+  { echo 'FAIL archive lookup changed with the caller field separator'; exit 1; }
 diagnosis="$(bash "$HERE/repository-check" "$repo" || true)"
-grep -Fq "archive $task (" <<< "$diagnosis" ||
-  { echo 'FAIL diagnostic did not identify the worktree archive'; printf '%s\n' "$diagnosis"; exit 1; }
+if ! grep -Fq "archive $task (" <<< "$diagnosis"; then
+  echo 'FAIL diagnostic did not identify the worktree archive'
+  printf '%s\n' "$diagnosis"
+  bash -x -c 'HERE=$1; source "$HERE/worktree-archive"; worktree_archive_resolve "$2"' _ "$HERE" "$wt" || true
+  exit 1
+fi
 if grep -Fq "archive $inherited (" <<< "$diagnosis"; then
   echo 'FAIL diagnostic associated inherited archive with the worktree'; exit 1
 fi

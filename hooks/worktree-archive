@@ -94,7 +94,7 @@ worktree_archive_resolve() {
       (commit in owned) && /^TaskFlowDocs\/achieved\/[^/]+\/plan\.md$/ {split($0, path, "/"); print commit, path[3]}
     ')" || return 1
     archive_task='' archive_commit=''
-    while read -r candidate path; do
+    while IFS=' ' read -r candidate path; do
       bash "$HERE/task-id" "$path" >/dev/null 2>&1 || continue
       if [ -n "$archive_task" ]; then
         [ "$candidate" != "$archive_commit" ] && break

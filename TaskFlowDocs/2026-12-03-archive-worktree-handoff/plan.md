@@ -141,6 +141,7 @@
 - `hooks/test-reuse-worktree` 在 Windows Git Bash 通过。覆盖归档 B 拒绝 A、原分支删除后的快照重建、同名不同提交拒绝、恢复时保留占用、受管理停放和清理、仅本地归档的复用，以及 reflog 过期后的正式归档复用。修复前增加的串任务测试能触发明确失败。
 - `hooks/test-worktree-ownership`、`hooks/test-worktree-candidates`、`hooks/test-ledger-lock`、`hooks/test-task-integrity` 和 `hooks/test-write-entry` 均通过。宿主 parity 夹具、Skill 定义和 Bash 语法检查通过。
 - 真实基金估值工作树仅做只读检查，确认归档关联和可信释放。没有在该仓库执行交接。其本地 `main` 有未提交改动，并与本地记录的 `origin/main` 分叉。
+- 重跑的 Ubuntu smoke 通过。macOS 夹具报出归档诊断将实际归档识别为未知。本机复现了调用者字段分隔符为空时旧归档解析失败，为解析器显式指定分隔符并加入对应回归。若诊断仍失败，夹具输出合成工作树的解析路径供定位。
 - host-coverage/claude-code: verified | reference/verification.md
 - host-coverage/codex: verified | reference/verification.md
 - host-coverage/codebuddy: verified | reference/verification.md
