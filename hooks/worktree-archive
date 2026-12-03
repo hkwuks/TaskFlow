@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# The worktree ledger records the task that archived here, independently of HEAD.
+worktree_archive_read() {
+  local file="$1/taskflow/archived-worktree" extra
+  [ -f "$file" ] && [ ! -L "$file" ] && [ ! -L "$1/taskflow" ] || return 1
+  {
+    IFS= read -r archive_task && IFS= read -r archive_branch &&
+    IFS= read -r archive_sha && IFS= read -r archive_mode &&
+    ! IFS= read -r extra && [ -z "$extra" ]
+  } < "$file" || return 1
+  bash "$(dirname "${BASH_SOURCE[0]}")/task-id" "$archive_task" >/dev/null 2>&1 &&
+    git check-ref-format "refs/heads/$archive_branch" &&
+    [[ "$archive_sha" =~ ^[0-9a-f]{40,64}$ ]]
+}
+
+worktree_archive_write() {
+  local file="$1/taskflow/archived-worktree" tmp
+  [ ! -L "$file" ] && { [ ! -e "$file" ] || [ -f "$file" ]; } || return 1
+  tmp="$(mktemp "$1/taskflow/archive.XXXXXXXX")" || return 1
+  printf '%s\n' "$2" "$3" "$4" "$5" > "$tmp" && mv -f "$tmp" "$file" ||
+    { rm -f "$tmp"; return 1; }
+}
+
+worktree_archive_retained() {
+  local refs
+  refs="$(git -C "$1" for-each-ref --points-at "$2" --format='%(refname) %(symref)' refs/archive/taskflow)" || return 1
+  awk 'NF == 1 {found=1} END {exit !found}' <<< "$refs"
+}
+
+worktree_archive_protect() {
+  worktree_archive_retained "$1" "$2" ||
+    git -C "$1" update-ref --no-deref "refs/archive/taskflow/commits/$2" "$2" '' ||
+    worktree_archive_retained "$1" "$2"
+}
+
+worktree_archive_park_matches() {
+  local archive_task archive_branch archive_sha archive_mode
+  worktree_archive_read "$1" && [ "$archive_mode" = parked ] &&
+    [ "refs/heads/$archive_branch" = "$2" ] && [ "$archive_sha" = "$3" ]
+}
+
+worktree_archive_resolve() {
+  local tree="$1" dir current tip archive_task archive_branch archive_sha archive_mode path
+  dir="$(git -C "$tree" rev-parse --absolute-git-dir)" || return 1
+  tip="$(git -C "$tree" rev-parse --verify 'HEAD^{commit}')" || return 1
+  current="$(git -C "$tree" symbolic-ref --quiet HEAD)" || current=@detached
+  current="${current#refs/heads/}"
+  if [ -e "$dir/taskflow/archived-worktree" ] || [ -L "$dir/taskflow/archived-worktree" ]; then
+    worktree_archive_read "$dir" || return 1
+    case "$archive_mode" in
+      pending)
+        [ "$current" = "$archive_branch" ] &&
+          git -C "$tree" merge-base --is-ancestor "$archive_sha" "$tip" || return 1
+        path="TaskFlowDocs/achieved/$archive_task/plan.md"
+        # The archive must have been committed after its worktree association.
+        [ "$(git -C "$tree" log -1 --format=%H --diff-filter=A --no-renames "$archive_sha..$tip" -- "$path")" != '' ] || return 1
+        archive_sha="$tip"
+        ;;
+      parked|attached)
+        [ "$tip" = "$archive_sha" ] || return 1
+        [ "$current" = "$archive_branch" ] || { [ "$current" = @detached ] && [ "$archive_mode" = parked ]; } || return 1
+        ;;
+      *) return 1 ;;
+    esac
+  else
+    local commits branch_commits reflog transition previous introduced archive_commit candidate
+    reflog="$(git -C "$tree" reflog show --format='%H %gs' HEAD)" || return 1
+    commits="$(awk '$2 == "commit:" || $2 == "commit" && $3 == "(initial):" {print $1}' <<< "$reflog")"
+    archive_branch="$current"
+    if [ "$current" = @detached ]; then
+      # Older detached archives can be identified only with a surviving exact
+      # archive ref and this worktree's recorded checkout from the old branch.
+      worktree_archive_retained "$tree" "$tip" || return 1
+      transition="$(sed -n '1p' <<< "$reflog")"
+      previous="$(sed -n '2p' <<< "$reflog")"
+      [[ "$transition" = "$tip checkout: moving from "* && "$previous" = "$tip "* ]] || return 1
+      archive_branch="${transition#"$tip checkout: moving from "}"
+      archive_branch="${archive_branch% to *}"
+      git check-ref-format "refs/heads/$archive_branch" || return 1
+    else
+      branch_commits="$(git -C "$tree" reflog show --format='%H %gs' "refs/heads/$current")" || return 1
+      commits="$(awk 'NR==FNR {seen[$1]; next} $2=="commit:" && $1 in seen {print $1}' <(printf '%s\n' "$commits") - <<< "$branch_commits")"
+    fi
+    [ -n "$commits" ] || return 1
+    introduced="$(git -C "$tree" log --format='commit %H' --name-only --no-renames --diff-filter=A "$tip" -- TaskFlowDocs/achieved)" || return 1
+    archive_task='' archive_commit=''
+    while read -r candidate path; do
+      bash "$HERE/task-id" "$path" >/dev/null 2>&1 || continue
+      if [ -n "$archive_task" ]; then
+        [ "$candidate" != "$archive_commit" ] && break
+        [ "$path" = "$archive_task" ] || return 1
+      fi
+      archive_task="$path" archive_commit="$candidate"
+    done < <(awk '
+      NR == FNR {owned[$1]; next}
+      $1 == "commit" {commit = $2; next}
+      commit in owned && /^TaskFlowDocs\/achieved\/[^/]+\/plan\.md$/ {split($0, path, "/"); print commit, path[3]}
+    ' <(printf '%s\n' "$commits") - <<< "$introduced")
+    [ -n "$archive_task" ] || return 1
+    archive_sha="$tip"
+  fi
+  git -C "$tree" cat-file -e "$archive_sha:TaskFlowDocs/achieved/$archive_task/plan.md" 2>/dev/null || return 1
+  printf '%s|%s|%s\n' "$archive_task" "$archive_sha" "$archive_branch"
+}

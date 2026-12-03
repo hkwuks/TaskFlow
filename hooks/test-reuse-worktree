@@ -17,6 +17,13 @@ printf 'main content\n' > "$repo/main.txt"
 printf 'tracked in main\n' > "$repo/blocked.txt"
 git -C "$repo" add .gitignore main.txt
 git -C "$repo" add -f blocked.txt
+inherited=2025-12-31-inherited
+mkdir -p "$repo/TaskFlowDocs/achieved/$inherited"
+for doc in prd plan; do
+  printf '# Archive\n> Task version: v1\n> Status: completed\n' > "$repo/TaskFlowDocs/achieved/$inherited/$doc.md"
+done
+printf '## Inherited\n- Status: done\n- Task: \x60TaskFlowDocs/achieved/%s/\x60\n' "$inherited" > "$repo/TaskFlowDocs/todo.md"
+git -C "$repo" add TaskFlowDocs
 git -C "$repo" commit -qm initial
 base="$(git -C "$repo" rev-parse HEAD)"
 git -C "$repo" worktree add -q -b feature/old "$wt" main
@@ -24,7 +31,7 @@ git -C "$wt" rm -q blocked.txt
 mkdir -p "$wt/TaskFlowDocs/achieved/$task"
 printf '# PRD\n> Task version: v1\n> Status: completed\n' > "$wt/TaskFlowDocs/achieved/$task/prd.md"
 printf '# Plan\n> Task version: v1\n> Status: completed\n' > "$wt/TaskFlowDocs/achieved/$task/plan.md"
-printf '## Old\n- ID: TF-20260101-aaaaaa\n- Status: done\n- Task: `TaskFlowDocs/achieved/%s/`\n' "$task" > "$wt/TaskFlowDocs/todo.md"
+printf '## Old\n- ID: TF-20260101-aaaaaa\n- Status: done\n- Task: `TaskFlowDocs/achieved/%s/`\n' "$task" >> "$wt/TaskFlowDocs/todo.md"
 printf 'old branch only\n' > "$wt/old.txt"
 printf '## Second\n- ID: TF-20260101-bbbbbb\n- Status: done\n- Task: `TaskFlowDocs/achieved/%s/`\n' "$task" >> "$wt/TaskFlowDocs/todo.md"
 git -C "$wt" add TaskFlowDocs old.txt
@@ -49,6 +56,21 @@ if bash "$HERE/reuse-worktree" start "$task" feature/new main "$base" --confirme
 rmdir "$repo/.worktrees/new"
 if bash "$HERE/reuse-worktree" start 2026-01-02-missing feature/new main "$base" --confirmed-idle --root "$wt" > "$fixture/missing-out" 2>&1; then echo 'FAIL unarchived task reused'; exit 1; fi
 [ "$(git -C "$wt" rev-parse HEAD)" = "$old" ] || exit 1
+if bash "$HERE/reuse-worktree" start "$inherited" feature/wrong-archive main "$base" --confirmed-idle --root "$wt" > "$fixture/wrong-archive" 2>&1; then
+  echo 'FAIL inherited archive accepted as the worktree task'; exit 1
+fi
+[ "$(git -C "$wt" rev-parse HEAD)" = "$old" ]
+[ "$(cat "$gitdir/taskflow/evidence")" = 'old evidence' ]
+[ ! -e "$gitdir/taskflow/handoff.pending" ]
+[ ! -e "$gitdir/taskflow/handoff-history/$inherited" ]
+diagnosis="$(bash "$HERE/repository-check" "$repo" || true)"
+grep -Fq "archive $task (" <<< "$diagnosis"
+if grep -Fq "archive $inherited (" <<< "$diagnosis"; then
+  echo 'FAIL diagnostic associated inherited archive with the worktree'; exit 1
+fi
+owner() { bash "$HERE/worktree-owner" "$@" --root "$wt"; }
+owner claim --confirmed-idle
+owner release
 printf 'ignored user data\n' > "$wt/blocked.txt"
 if bash "$HERE/reuse-worktree" start "$task" feature/new main "$base" --confirmed-idle --root "$wt" > "$fixture/collision-out" 2>&1; then echo 'FAIL ignored collision overwritten'; exit 1; fi
 [ "$(cat "$wt/blocked.txt")" = 'ignored user data' ] || { echo 'FAIL ignored collision lost'; exit 1; }
@@ -57,10 +79,19 @@ if bash "$HERE/task" approve "$task" --root "$wt" > "$fixture/pending-out" 2>&1;
 grep -q 'handoff' "$fixture/pending-out" || { cat "$fixture/pending-out"; exit 1; }
 # Older handoff records predate directory moves and contain no path fields.
 rm "$gitdir/taskflow/handoff.pending/old-root" "$gitdir/taskflow/handoff.pending/target-root"
+cp "$gitdir/taskflow/ownership" "$fixture/original-ownership"
+awk '/^=end$/ {print "new-holder"} {print}' "$fixture/original-ownership" > "$gitdir/taskflow/ownership"
+if bash "$HERE/reuse-worktree" recover --confirmed-idle --root "$wt" > "$fixture/recover-owner-changed" 2>&1; then
+  echo 'FAIL recovery dropped an unexpected owner'; exit 1
+fi
+grep -Fxq 'new-holder' "$gitdir/taskflow/ownership"
+[ -d "$gitdir/taskflow/handoff.pending" ]
+cp "$fixture/original-ownership" "$gitdir/taskflow/ownership"
 bash "$HERE/reuse-worktree" recover --confirmed-idle --root "$wt" > "$fixture/recover-out"
 [ "$(git -C "$wt" symbolic-ref --short HEAD)" = feature/old ] || { echo 'FAIL recovery branch'; exit 1; }
 [ "$(cat "$gitdir/taskflow/evidence")" = 'old evidence' ] || { echo 'FAIL recovery ledger'; exit 1; }
 [ ! -e "$gitdir/taskflow/handoff.pending" ] || { echo 'FAIL recovery journal not closed'; exit 1; }
+[[ "$(owner status)" = 'released '* ]] || { echo 'FAIL original trusted release was lost on rollback'; exit 1; }
 rm "$wt/blocked.txt"
 # Simulate Git reporting an error immediately after each checkout boundary.
 mkdir -p "$fixture/bin"
@@ -93,6 +124,7 @@ chmod +x "$fixture/bin/mv"
 if PATH="$fixture/bin:$PATH" REAL_GIT="$real_git" REAL_MV="$real_mv" FAIL_BOUNDARY=prepare bash "$HERE/reuse-worktree" start "$task" feature/fault-prepare main "$base" --confirmed-idle --root "$wt" > "$fixture/fault-prepare" 2>&1; then echo 'FAIL prepare fault not injected'; exit 1; fi
 [ ! -e "$gitdir/taskflow/handoff.pending" ] && [ "$(cat "$gitdir/taskflow/evidence")" = 'old evidence' ] && [ "$(git -C "$wt" symbolic-ref --short HEAD)" = feature/old ] || { echo 'FAIL prepare fault changed original state'; exit 1; }
 for boundary in save detach switch move-before move-after; do
+  if [ "$boundary" = save ]; then mv "$gitdir/taskflow/ownership" "$fixture/release-before-save"; fi
   if PATH="$fixture/bin:$PATH" REAL_GIT="$real_git" REAL_MV="$real_mv" FAIL_BOUNDARY="$boundary" bash "$HERE/reuse-worktree" start "$task" "feature/fault-$boundary" main "$base" --confirmed-idle --root "$wt" > "$fixture/fault-$boundary" 2>&1; then echo "FAIL $boundary fault not injected"; exit 1; fi
   [ -d "$gitdir/taskflow/handoff.pending" ] || { echo "FAIL $boundary journal missing"; exit 1; }
   recovery_root="$wt"
@@ -106,10 +138,14 @@ for boundary in save detach switch move-before move-after; do
   bash "$HERE/reuse-worktree" recover --confirmed-idle --root "$recovery_root" > "$fixture/recover-$boundary"
   [ "$(git -C "$wt" symbolic-ref --short HEAD)" = feature/old ] || { echo "FAIL $boundary recovery branch"; exit 1; }
   [ "$(cat "$gitdir/taskflow/evidence")" = 'old evidence' ] || { echo "FAIL $boundary recovery evidence"; exit 1; }
+  if [ "$boundary" = save ]; then
+    [[ "$(owner status)" = 'unknown '* ]] || { echo 'FAIL recovery inferred release without a record'; exit 1; }
+    owner claim --confirmed-idle
+    owner release
+  fi
   [ "$(git -C "$repo" rev-parse main)" = "$base" ] && [ "$(git -C "$repo" rev-parse feature/old)" = "$old" ] || { echo "FAIL $boundary changed old refs"; exit 1; }
 done
 # Ownership and base failures must precede any new branch, archive journal or plan.
-owner() { bash "$HERE/worktree-owner" "$@" --root "$wt"; }
 owner claim --confirmed-idle
 TASKFLOW_SESSION_ID=peer owner claim
 owner release
@@ -155,7 +191,7 @@ next_task=2026-01-02-next
 mkdir -p "$wt/TaskFlowDocs/achieved/$next_task"
 printf '# PRD\n> Task version: v1\n> Status: completed\n' > "$wt/TaskFlowDocs/achieved/$next_task/prd.md"
 printf '# Plan\n> Task version: v1\n> Status: completed\n' > "$wt/TaskFlowDocs/achieved/$next_task/plan.md"
-printf '## Next\n- ID: TF-20260102-bbbbbb\n- Status: done\n- Task: `TaskFlowDocs/achieved/%s/`\n' "$next_task" > "$wt/TaskFlowDocs/todo.md"
+printf '## Next\n- ID: TF-20260102-bbbbbb\n- Status: done\n- Task: `TaskFlowDocs/achieved/%s/`\n' "$next_task" >> "$wt/TaskFlowDocs/todo.md"
 git -C "$wt" add TaskFlowDocs
 printf 'new task edit\n' > "$wt/main.txt"
 git -C "$wt" add main.txt
@@ -181,7 +217,17 @@ chmod +x "$fixture/bin/cp"
 if PATH="$fixture/bin:$PATH" REAL_GIT="$real_git" REAL_MV="$real_mv" REAL_CP="$real_cp" FAIL_BOUNDARY=restore bash "$HERE/reuse-worktree" resume "$next_task" "$task" feature/old "$snapshot_id" --confirmed-idle --root "$wt" > "$fixture/fault-restore" 2>&1; then echo 'FAIL restore fault not injected'; exit 1; fi
 bash "$HERE/reuse-worktree" recover --confirmed-idle --root "$wt" > "$fixture/recover-restore"
 [ "$(git -C "$wt" symbolic-ref --short HEAD)" = feature/new ] && [ "$(cat "$gitdir/taskflow/evidence")" = 'next evidence' ] || { echo 'FAIL restore fault recovery'; exit 1; }
-bash "$HERE/reuse-worktree" resume "$next_task" "$task" feature/old "$snapshot_id" --confirmed-idle --root "$wt" > "$fixture/resume-out"
+git -C "$repo" merge --no-ff --no-edit feature/old
+git -C "$repo" branch -d feature/old
+git -C "$repo" branch feature/old main
+if bash "$HERE/reuse-worktree" resume "$next_task" "$task" feature/old "$snapshot_id" --root "$wt" > "$fixture/conflict-resume" 2>&1; then
+  echo 'FAIL conflicting existing branch was accepted'; exit 1
+fi
+grep -q 'differs from its snapshot commit' "$fixture/conflict-resume"
+[ "$(git -C "$wt" rev-parse HEAD)" = "$new_tip" ]
+[ "$(cat "$gitdir/taskflow/evidence")" = 'next evidence' ]
+git -C "$repo" branch -d feature/old
+bash "$HERE/reuse-worktree" resume "$next_task" "$task" feature/old "$snapshot_id" --root "$wt" > "$fixture/resume-out"
 wt="$repo/.worktrees/old"
 [ -d "$wt" ] && [ ! -e "$repo/.worktrees/new" ] || { echo 'FAIL resumed worktree not renamed'; exit 1; }
 [ "$(git -C "$wt" symbolic-ref --short HEAD)" = feature/old ] || { echo 'FAIL original branch not restored'; exit 1; }
@@ -204,6 +250,17 @@ mkdir "$previous"
 rmdir "$previous"
 [[ "$(owner status)" = 'released '* ]] || { echo 'FAIL same-worktree move lost trusted release'; exit 1; }
 [ "$(git -C "$wt" hash-object --no-filters "$gitdir/taskflow/ownership")" = "$receipt_before" ]
+TASKFLOW_SESSION_ID=peer owner claim
+if bash "$HERE/reuse-worktree" park "$task" main --root "$wt" > "$fixture/park-held" 2>&1; then
+  echo 'FAIL parking while another session holds the worktree'; exit 1
+fi
+TASKFLOW_SESSION_ID=peer owner release
+bash "$HERE/reuse-worktree" park "$task" main --root "$wt"
+[[ "$(owner status)" = 'released '* ]] || { echo 'FAIL parked release'; exit 1; }
+if git -C "$wt" symbolic-ref --quiet HEAD; then echo 'FAIL parked worktree is still attached'; exit 1; fi
+[ "$(git -C "$wt" rev-parse HEAD)" = "$old" ]
+git -C "$repo" branch -d feature/old
+[ "$(git -C "$repo" rev-parse "refs/archive/taskflow/commits/$old")" = "$old" ]
 (cd "$repo" && bash "$HERE/task-workspace" start feature/automatic main) > "$fixture/auto"
 grep -q 'Handoff start:' "$fixture/auto"
 automatic="$repo/.worktree/automatic"
@@ -212,4 +269,75 @@ grep -Fq "Task workspace: $(git -C "$repo" rev-parse --show-toplevel)/.worktree/
 [ "$(git -C "$automatic" rev-parse --absolute-git-dir)" = "$gitdir" ]
 wt="$automatic"
 [[ "$(owner status)" = 'occupied '*session=fixture-owner ]]
+[ "$(git -C "$wt" rev-parse HEAD)" = "$(git -C "$repo" rev-parse main)" ]
+# Model a previously released detached archive whose only branch-independent
+# ref is the existing local archive ref and whose commit is outside main.
+local_task=2026-01-03-local
+mkdir -p "$wt/TaskFlowDocs/achieved/$local_task"
+for doc in prd plan; do
+  printf '# Local archive\n> Task version: v1\n> Status: completed\n' > "$wt/TaskFlowDocs/achieved/$local_task/$doc.md"
+done
+printf '## Local archive\n- Status: done\n- Task: \x60TaskFlowDocs/achieved/%s/\x60\n' "$local_task" >> "$wt/TaskFlowDocs/todo.md"
+printf 'local branch only\n' > "$wt/local-only.txt"
+git -C "$wt" add TaskFlowDocs local-only.txt
+git -C "$wt" commit -qm 'archive local task'
+local_sha="$(git -C "$wt" rev-parse HEAD)"
+local_ref=refs/archive/taskflow/local-task-20260103
+git -C "$wt" update-ref "$local_ref" "$local_sha"
+owner release
+git -C "$wt" checkout --detach "$local_sha"
+git -C "$repo" update-ref -d refs/heads/feature/automatic "$local_sha"
+if git -C "$repo" merge-base --is-ancestor "$local_sha" main; then echo 'FAIL local archive unexpectedly merged'; exit 1; fi
+owner claim --confirmed-idle
+owner release
+printf 'local evidence\n' > "$gitdir/taskflow/evidence"
+(cd "$repo" && bash "$HERE/task-workspace" start feature/reuse-local main) > "$fixture/auto-local"
+grep -q 'Handoff start:' "$fixture/auto-local"
+wt="$repo/.worktree/reuse-local"
+[ "$(git -C "$wt" rev-parse --absolute-git-dir)" = "$gitdir" ]
+[ "$(git -C "$wt" rev-parse HEAD)" = "$(git -C "$repo" rev-parse main)" ]
+[ ! -e "$wt/local-only.txt" ]
+[ "$(git -C "$repo" rev-parse "$local_ref")" = "$local_sha" ]
+saved_local="$(find "$gitdir/taskflow/handoff-history/$local_task" -name evidence -type f)"
+[ "$(cat "$saved_local")" = 'local evidence' ]
+
+# Use the ordinary archive command, then expire reflogs to prove the
+# committed association is sufficient for a later handoff.
+managed_task=2026-01-04-managed
+managed_docs="$wt/TaskFlowDocs/$managed_task"
+mkdir -p "$managed_docs"
+printf '# PRD\n> Task version: v1\n> Status: completed\n' > "$managed_docs/prd.md"
+cat > "$managed_docs/plan.md" <<'EOF'
+# Plan
+> Task version: v1
+> Status: completed
+
+## Approval
+- Status: approved
+- Approved by: fixture
+- Approved at: 2026-01-04 00:00 +0000
+- Approved version: v1
+- Approved scope: PRD / Plan
+
+## Steps
+
+### Step 1 — Verify
+- Status: done
+EOF
+printf '## Managed archive\n- ID: TF-20260104-cccccc\n- Status: in_progress\n- Task: \x60TaskFlowDocs/%s/\x60\n' "$managed_task" >> "$wt/TaskFlowDocs/todo.md"
+bash "$HERE/version-baseline" init "$wt" "$managed_task" v1
+bash "$HERE/archive" "$managed_task" "$wt"
+test -f "$gitdir/taskflow/archived-worktree"
+owner release
+if bash "$HERE/reuse-worktree" start "$managed_task" feature/managed-next main auto --root "$wt" > "$fixture/uncommitted-managed" 2>&1; then
+  echo 'FAIL an uncommitted archive became eligible'; exit 1
+fi
+owner claim
+git -C "$wt" add TaskFlowDocs
+git -C "$wt" commit -qm 'commit managed archive'
+owner release
+git -C "$wt" reflog expire --expire=all HEAD refs/heads/feature/reuse-local
+(cd "$repo" && bash "$HERE/task-workspace" start feature/managed-next main) > "$fixture/managed-next"
+grep -q 'Handoff start:' "$fixture/managed-next"
+[ "$(git -C "$repo/.worktree/managed-next" rev-parse --absolute-git-dir)" = "$gitdir" ]
 echo 'PASS archived worktree reuse preserves Git and evidence'

@@ -6,8 +6,8 @@
 #   active path absent | achieved path exists | achieved root PRD+Plan completed
 # Approval is never touched. On any failure the directory move and the Todo
 # rewrite are undone when they had already started; exit 1.
-# Git is never invoked: on success the script prints the exact stage lines and
-# states that the archive commit belongs on the current branch.
+# On success the script records the linked worktree association and prints the
+# exact stage lines. The archive commit belongs on the current branch.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 task="$1"; root="${2:-$(git rev-parse --show-toplevel 2>/dev/null || echo "$PWD")}"
@@ -16,6 +16,20 @@ task="$1"; root="${2:-$(git rev-parse --show-toplevel 2>/dev/null || echo "$PWD"
 # by this script. The `mv` at the end is the one that can carry a directory from
 # outside this repository into `achieved/`.
 bash "$HERE/task-id" "$task" || exit 1
+git_dir="$(git -C "$root" rev-parse --absolute-git-dir 2>/dev/null || true)"
+if [ -n "$git_dir" ] && [ -f "$git_dir/commondir" ]; then
+  source "$HERE/ledger-lock"
+  source "$HERE/worktree-archive"
+  token="${TASKFLOW_WRITER_TOKEN:-}"
+  if [ "${token%/*}" != "$git_dir/taskflow/.ledger-lock" ] ||
+    [[ "${token##*/}" != writer.* ]] || [ ! -f "$token" ] || [ -L "$token" ]; then
+    taskflow_ledger_acquire "$git_dir" || { echo 'Worktree busy or handoff pending.' >&2; exit 1; }
+    trap 'if [ -n "$token" ]; then rm -f "$token"; fi; taskflow_ledger_release' EXIT
+    token=''
+    token="$(mktemp "$TASKFLOW_LEDGER_LOCK/writer.XXXXXXXX")" || exit 1
+    export TASKFLOW_WRITER_TOKEN="$token"
+  fi
+fi
 bash "$HERE/worktree-entry" write "$root" || exit 1
 docs="$root/TaskFlowDocs"
 [ -d "$docs/$task" ] || { echo "no active task $docs/$task"; exit 1; }
@@ -349,6 +363,12 @@ if [ "$fail" = "0" ]; then
   s2="$(printf '%s\n' "$entry" | grep -v -e '^- ID: ' -e '^- Status: ' -e '^- Goal: ' -e '^- Task: ' -e '^- Next action: ' || true)"
   [ -z "$s2" ] || { echo "FAIL: compacted entry kept fields it should have moved:"; printf '%s\n' "$s2"; fail=1; }
 fi
+if [ "$fail" = "0" ] && [ -n "$git_dir" ] && [ -f "$git_dir/commondir" ]; then
+  branch="$(git -C "$root" symbolic-ref --quiet HEAD)" &&
+    head="$(git -C "$root" rev-parse --verify 'HEAD^{commit}')" &&
+    worktree_archive_write "$git_dir" "$task" "${branch#refs/heads/}" "$head" pending ||
+    { echo 'FAIL: could not record the worktree archive association'; fail=1; }
+fi
 if [ "$fail" != "0" ]; then
   rollback "$moved" "$todo_bak" "$plan_bak"
   echo "archive FAILED"
@@ -356,7 +376,7 @@ if [ "$fail" != "0" ]; then
 fi
 rm -f "$todo_bak" "$plan_bak"
 echo "archive OK: $task -> achieved, Todo done"
-# The hook does not touch Git (design boundary). Print the exact stage so the
+# The hook does not stage or commit. Print the exact stage so the
 # Agent cannot miss the deletion half of the mv, and pin the branch rule: the
 # archive commit belongs on the current worktree branch, not on main.
 printf '%s\n' \
@@ -369,5 +389,5 @@ if [ -n "$git_dir" ] && [ -f "$git_dir/commondir" ]; then
   [ -n "$branch" ] || branch="<branch>"
   printf '%s\n' \
     "After the archive is committed, release your session with worktree-owner release. After all sessions release, retain this clean, idle worktree for an explicit reuse handoff." \
-    "Local branch cleanup is separate: after verifying '$branch' is included in the current remote base and switching away, use git branch -d '$branch' only with cleanup authorization. Retain it if Git refuses."
+    "For authorized local branch cleanup, first run reuse-worktree park '$task' <base-branch> --root <worktree>, then use git branch -d '$branch'. Retain the branch if either check refuses."
 fi

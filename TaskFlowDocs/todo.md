@@ -38,7 +38,7 @@ has an issue number or URL.
 ## 修复已归档工作树清理分支后的安全复用、任务证据归属和
 
 - ID: TF-20261203-cd3970
-- Status: promoted
+- Status: in_progress
 - Priority: normal
 - Owner: Unknown
 - Source: user
@@ -48,7 +48,7 @@ has an issue number or URL.
 - Goal: 修复已归档工作树清理分支后的安全复用、任务证据归属和快照恢复
 - Task: `TaskFlowDocs/2026-12-03-archive-worktree-handoff/`
 - Initial files: plan.md=53055a269be27b78d4a4a3033f021436d511437a45cbe5371dd8cddfb72f92ae prd.md=170f16fa89c86751043e9eeedf794def5c2ae1e4c617667a9ae029f9549fb7d6 spec.md=4e64cebdcd4ddf19a0fd0d547d5e7ba9e45331ad2422703af231db1138f81861
-- Next action: 等待 v1 计划批准后开始按三个步骤实施和验证。
+- Next action: 修复和本地验证通过，待用户验收。
 
 ## 修复已归档工作树的空闲识别和复用，保留多会话占用与安
 
