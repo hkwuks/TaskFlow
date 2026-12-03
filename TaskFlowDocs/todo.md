@@ -35,6 +35,14 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 修复已归档工作树清理分支后的安全复用、任务证据归属和
+
+- ID: TF-20261203-cd3970
+- Status: done
+- Goal: 修复已归档工作树清理分支后的安全复用、任务证据归属和快照恢复
+- Task: `TaskFlowDocs/achieved/2026-12-03-archive-worktree-handoff/`
+- Next action: None — completed and archived.
+
 ## 修复已归档工作树的空闲识别和复用，保留多会话占用与安
 
 - ID: TF-20261202-a2ffc4

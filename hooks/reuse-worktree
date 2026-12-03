@@ -7,7 +7,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/ledger-lock"
 source "$HERE/worktree-owner"
 source "$HERE/worktree-entry"
-usage() { echo 'usage: reuse-worktree start <archived-task> <new-branch> <base-branch> <auto|verified-base-sha> [--confirmed-idle] [--root <worktree>] | resume <archived-current-task> <target-task> <target-branch> <snapshot-id> [--confirmed-idle] [--root <worktree>] | recover --confirmed-idle [--root <worktree>]' >&2; exit 2; }
+source "$HERE/worktree-archive"
+usage() { echo 'usage: reuse-worktree start <archived-task> <new-branch> <base-branch> <auto|verified-base-sha> [--confirmed-idle] [--root <worktree>] | resume <archived-current-task> <target-task> <target-branch> <snapshot-id> [--confirmed-idle] [--root <worktree>] | park <archived-task> <base-branch> [--root <worktree>] | recover --confirmed-idle [--root <worktree>]' >&2; exit 2; }
 failure_status=1
 fail() { echo "$*" >&2; exit "$failure_status"; }
 [ "$#" -ge 1 ] || usage
@@ -26,6 +27,7 @@ case "$command" in
     if [ "${#args[@]}" -eq 5 ] && [ "${args[4]}" = --confirmed-idle ]; then confirmed=yes
     elif [ "${#args[@]}" -ne 4 ]; then usage; fi
     owner_identity || exit 1 ;;
+  park) [ "${#args[@]}" -eq 2 ] || usage ;;
   recover) [ "${#args[@]}" -eq 1 ] && [ "${args[0]}" = --confirmed-idle ] || usage ;;
   *) usage ;;
 esac
@@ -39,7 +41,7 @@ mainroot="$(git -C "$mainroot" rev-parse --show-toplevel 2>/dev/null)" || fail '
 maingit="$(git -C "$mainroot" rev-parse --absolute-git-dir 2>/dev/null)" || fail 'Cannot resolve the main Git directory.'
 [ "$maingit" = "$mainroot/.git" ] && [ ! -L "$mainroot/.git" ] && [ ! -L "$gitdir" ] || fail 'Git metadata is outside the project or uses an unsupported layout.'
 case "$gitdir" in "$maingit"/worktrees/*) ;; *) fail 'Worktree metadata is outside the project.' ;; esac
-if [ "$failure_status" -eq 4 ] && awk -v path="$root" '/^worktree / {current=substr($0,10)} /^locked($| )/ && current == path {found=1} END {exit !found}' <<< "$trees"; then
+if { [ "$failure_status" -eq 4 ] || [ "$command" = park ]; } && awk -v path="$root" '/^worktree / {current=substr($0,10)} /^locked($| )/ && current == path {found=1} END {exit !found}' <<< "$trees"; then
   fail 'Git worktree is locked; preserve it.'
 fi
 case "$root$gitdir" in *$'\n'*|*$'\r'*) fail 'Worktree paths with newlines require manual handling.' ;; esac
@@ -47,7 +49,7 @@ taskflow_ledger_acquire "$gitdir" allow-pending || fail 'Ledger lock is busy or 
 trap taskflow_ledger_release EXIT
 [ "$(git -C "$root" rev-parse --absolute-git-dir)" = "$gitdir" ] || fail 'Worktree identity changed before handoff.'
 store="$gitdir/taskflow"; journal="$store/handoff.pending"
-ledgers='evidence released declarations external released.discarded capability-contexts capability-pending capability-revisions'
+ledgers='evidence released declarations external released.discarded capability-contexts capability-pending capability-revisions archived-worktree'
 read_field() { [ -f "$journal/$1" ] && [ ! -L "$journal/$1" ] || fail "Invalid handoff record: $1"; cat "$journal/$1"; }
 write_field() { printf '%s\n' "$2" > "$journal/$1.tmp"; mv "$journal/$1.tmp" "$journal/$1"; }
 if [ "$command" = recover ]; then
@@ -91,6 +93,21 @@ if [ "$command" = recover ]; then
       grep -qxF "$digest $name" "$journal/checksums" || fail "Original $name changed; inspect before recovery."
     fi
   done
+  restore_release=no
+  if [ -e "$journal/old-owner-hash" ] || [ -L "$journal/old-owner-hash" ]; then
+    old_owner_hash="$(read_field old-owner-hash)"
+    { [ "$old_owner_hash" = absent ] || [[ "$old_owner_hash" =~ ^[0-9a-f]{40,64}$ ]]; } || fail 'Invalid original ownership hash.'
+    owner_load || fail 'Live ownership record is invalid.'
+    live_owner_hash="$observed"
+    if [ "$live_owner_hash" != "$old_owner_hash" ]; then
+      [ "$live_owner_hash" = "$(read_field target-owner-hash)" ] || fail 'Live ownership changed during handoff; inspect before recovery.'
+    fi
+    if [ -e "$journal/old-ownership" ] || [ -L "$journal/old-ownership" ]; then
+      [ -f "$journal/old-ownership" ] && [ ! -L "$journal/old-ownership" ] || fail 'Invalid original ownership record.'
+      [ "$(git -C "$root" hash-object --no-filters "$journal/old-ownership")" = "$old_owner_hash" ] || fail 'Original ownership record changed.'
+      restore_release=yes
+    fi
+  fi
   if [ "$mode" = resume ]; then
     for name in $ledgers; do
       if [ -e "$store/$name" ] || [ -L "$store/$name" ]; then
@@ -115,7 +132,7 @@ if [ "$command" = recover ]; then
     git -C "$root" checkout --no-overwrite-ignore "$old_branch" || fail 'Could not restore original branch.'
   fi
   for name in $ledgers; do
-    case "$name" in evidence|released|declarations|external|released.discarded|capability-contexts|capability-pending|capability-revisions) ;; *) fail 'Invalid ledger name.' ;; esac
+
     if grep -qxF "$name" "$journal/files"; then
       if [ -f "$snapshot/$name" ] && [ ! -L "$snapshot/$name" ]; then
         if [ -e "$store/$name" ] || [ -L "$store/$name" ]; then
@@ -136,9 +153,16 @@ if [ "$command" = recover ]; then
     root="$old_root"
   fi
   [ ! -e "$snapshot/recovered-journal" ] || fail 'Recovery history already exists.'
-  # Recovery has no claim on behalf of a live session. Retain the old receipt
-  # for inspection, but require a fresh idle decision after rollback.
-  if [ -f "$store/ownership" ]; then mv "$store/ownership" "$journal/ownership-at-recovery"; fi
+  if [ "$restore_release" = yes ]; then
+    if [ "$live_owner_hash" != "$old_owner_hash" ]; then
+      cp -p "$store/ownership" "$journal/ownership-at-recovery" || fail 'Could not preserve handoff ownership.'
+      cp -p "$journal/old-ownership" "$journal/restored-ownership" &&
+        mv -f "$journal/restored-ownership" "$store/ownership" || fail 'Could not restore original ownership.'
+    fi
+    owner_load && [ "$state" = released ] || fail 'Original release is no longer verifiable; inspect before recovery.'
+  elif [ -f "$store/ownership" ]; then
+    mv "$store/ownership" "$journal/ownership-at-recovery"
+  fi
   mv "$journal" "$snapshot/recovered-journal" || fail 'Could not preserve recovery journal.'
   printf 'Recovered original task %s; snapshot retained at %s. Any created new branch was retained.\n' "$old_task" "$snapshot"
   exit 0
@@ -153,6 +177,9 @@ if [ "$command" = start ]; then
   git -C "$root" check-ref-format --branch "$new_branch" >/dev/null || fail 'Invalid new branch.'
   git -C "$root" check-ref-format --branch "$base_branch" >/dev/null || fail 'Invalid base branch.'
   [ "$expected" = auto ] || [[ "$expected" =~ ^[0-9a-f]{40,64}$ ]] || fail 'Expected base must be a full verified commit ID.'
+elif [ "$command" = park ]; then
+  base_branch="${args[1]}"
+  git -C "$root" check-ref-format --branch "$base_branch" >/dev/null || fail 'Invalid base branch.'
 else
   target_task="${args[1]}"; new_branch="${args[2]}"; snapshot_id="${args[3]}"
   bash "$HERE/task-id" "$target_task" >/dev/null || exit 2
@@ -167,14 +194,23 @@ else
   [ -f "$target_snapshot/journal/old-sha" ] && [ -f "$target_snapshot/journal/files" ] && [ -f "$target_snapshot/journal/checksums" ] || fail 'Target snapshot metadata is incomplete.'
   expected="$(cat "$target_snapshot/journal/old-sha")"
   [[ "$expected" =~ ^[0-9a-f]{40,64}$ ]] || fail 'Invalid target commit.'
+  saved_branch_file="$target_snapshot/journal/old-branch"
+  if [ -e "$target_snapshot/journal/archive-branch" ] || [ -L "$target_snapshot/journal/archive-branch" ]; then
+    saved_branch_file="$target_snapshot/journal/archive-branch"
+  fi
+  [ -f "$saved_branch_file" ] && [ ! -L "$saved_branch_file" ] &&
+    [ "$(cat "$saved_branch_file")" = "$new_branch" ] || fail 'Target branch differs from the branch recorded for this snapshot.'
   base_branch='@resume'
 fi
-[ "${new_branch#*/}" != "$new_branch" ] || fail 'Target branch must have a type prefix and task slug.'
-slug="${new_branch#*/}"
-[[ "$slug" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || fail 'Target branch task slug must be a single safe directory name.'
-target_root="${root%/*}/$slug"
-if [ "$target_root" != "$root" ]; then
-  [ ! -e "$target_root" ] && [ ! -L "$target_root" ] || fail 'Target worktree path already exists.'
+target_root="$root"
+if [ "$command" != park ]; then
+  slug="${new_branch#*/}"
+  [ "$slug" != "$new_branch" ] || fail 'Target branch must have a type prefix and task slug.'
+  [[ "$slug" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || fail 'Target branch task slug must be a single safe directory name.'
+  target_root="${root%/*}/$slug"
+  if [ "$target_root" != "$root" ]; then
+    [ ! -e "$target_root" ] && [ ! -L "$target_root" ] || fail 'Target worktree path already exists.'
+  fi
 fi
 [ ! -e "$journal" ] && [ ! -L "$journal" ] || fail 'An incomplete handoff needs recovery first.'
 status="$(git -C "$root" status --porcelain --untracked-files=all --ignore-submodules=none)" || fail 'Cannot inspect worktree status.'
@@ -185,18 +221,27 @@ hidden="$(printf '%s\n' "$tracked" | grep -E '^[a-zS] ' || true)"
 staged="$(git -C "$root" ls-files --stage)" || fail 'Cannot inspect submodules.'
 if printf '%s\n' "$staged" | awk '$1 == "160000" { found=1 } END { exit !found }'; then fail 'Submodule worktrees require manual isolation; reuse was not started.'; fi
 old_sha="$(git -C "$root" rev-parse --verify 'HEAD^{commit}')" || fail 'Cannot resolve current HEAD.'
-old_branch="$(git -C "$root" symbolic-ref --quiet --short HEAD || true)"
-[ -n "$old_branch" ] || old_branch='@detached'
-if [ "$command" = start ]; then
+old_branch="$(git -C "$root" symbolic-ref --quiet HEAD)" || old_branch=@detached
+old_branch="${old_branch#refs/heads/}"
+recreate=no
+if [ "$command" = start ] || [ "$command" = park ]; then
   base_sha="$(bash "$HERE/branch-base" "$root" "$base_branch")" || { echo 'Development base is unverified.' >&2; exit 1; }
-  [ "$expected" != auto ] || expected="$base_sha"
-  [ "$base_sha" = "$expected" ] || { echo 'Base branch differs from the verified commit.' >&2; exit 1; }
   [ "$old_branch" != "$base_branch" ] || fail 'The reusable worktree must not be on the base branch.'
-  if [ "$old_branch" = '@detached' ]; then git -C "$root" merge-base --is-ancestor "$old_sha" "$base_sha" || fail 'Detached HEAD is not contained in the verified base.'; fi
-  if git -C "$root" show-ref --verify --quiet "refs/heads/$new_branch"; then fail 'New branch already exists.'; fi
+  if [ "$command" = park ]; then
+    git -C "$root" merge-base --is-ancestor "$old_sha" "$base_sha" || fail 'Archive commit is not contained in the verified base; keep the local branch.'
+  else
+    [ "$expected" != auto ] || expected="$base_sha"
+    [ "$base_sha" = "$expected" ] || { echo 'Base branch differs from the verified commit.' >&2; exit 1; }
+    if git -C "$root" show-ref --verify --quiet "refs/heads/$new_branch"; then fail 'New branch already exists.'; fi
+  fi
 else
-  base_sha="$(git -C "$root" rev-parse --verify "refs/heads/$new_branch^{commit}" 2>/dev/null)" || fail 'Target branch does not exist.'
-  [ "$base_sha" = "$expected" ] || fail 'Target branch differs from its snapshot commit.'
+  base_sha="$expected"
+  git -C "$root" cat-file -e "$base_sha:TaskFlowDocs/achieved/$target_task/plan.md" 2>/dev/null || fail 'Snapshot archive commit or task is unavailable.'
+  if git -C "$root" show-ref --verify --quiet "refs/heads/$new_branch"; then
+    [ "$(git -C "$root" rev-parse --verify "refs/heads/$new_branch^{commit}")" = "$base_sha" ] || fail 'Target branch differs from its snapshot commit.'
+  else
+    recreate=yes
+  fi
   [ "$old_branch" != "$new_branch" ] || fail 'Target branch is already checked out.'
   for name in $ledgers; do
     if grep -qxF "$name" "$target_snapshot/journal/files"; then
@@ -220,6 +265,10 @@ for active in "$root"/TaskFlowDocs/*/plan.md; do
   fork="$(git -C "$root" merge-base "$old_sha" "$base_sha")" || fail 'Cannot verify active tasks against a common base.'
   git -C "$root" diff --quiet "$fork" "$old_sha" -- "TaskFlowDocs/$task_name" || fail "Active task $task_name has branch-specific work; choose another worktree."
 done
+archive="$(worktree_archive_resolve "$root")" || fail 'Cannot verify which task was archived in this worktree.'
+IFS='|' read -r bound_task archive_sha archive_branch <<< "$archive"
+[ "$bound_task" = "$old_task" ] || fail "Worktree archived task is $bound_task, not $old_task."
+[ "$archive_sha" = "$old_sha" ] || fail 'Worktree commit changed before validating the archive.'
 for doc in prd.md plan.md; do
   path="TaskFlowDocs/achieved/$old_task/$doc"
   git -C "$root" cat-file -e "HEAD:$path" 2>/dev/null || fail "Archived $doc is not committed."
@@ -239,15 +288,39 @@ awk -v needle="- Task: \`TaskFlowDocs/achieved/$old_task/\`" '
 for name in $ledgers; do
   if [ -e "$store/$name" ] || [ -L "$store/$name" ]; then [ -f "$store/$name" ] && [ ! -L "$store/$name" ] || fail "Invalid ledger: $name"; fi
 done
+# Status and archive lookup are also used outside this lock for discovery.
+# Recheck after the remote/base and archive validation before changing Git.
+original_branch="refs/heads/$old_branch"
+[ "$old_branch" != '@detached' ] || original_branch=@detached
+original_owner="$observed"
+owner_load && [ "$observed" = "$original_owner" ] && [ "$branch" = "$original_branch" ] &&
+  [ "$head" = "$old_sha" ] || fail 'Worktree or ownership changed before handoff.'
+failure_status=1  # From here on, failures require inspecting this handoff.
+worktree_archive_protect "$root" "$archive_sha" || fail 'Cannot retain the archive commit.'
+if [ "$command" = park ]; then
+  worktree_archive_write "$gitdir" "$old_task" "$archive_branch" "$archive_sha" parked || fail 'Cannot record the parked archive.'
+  # Keep the exact archive checked out until a new task verifies its own base.
+  if [ "$old_branch" != '@detached' ]; then
+    owner_save || fail 'Cannot refresh the release before parking.'
+    git -C "$root" checkout --no-overwrite-ignore --detach "$archive_sha" || fail 'Cannot detach the archived worktree.'
+  fi
+  owner_load && [ "$state" = released ] && [ "$head" = "$archive_sha" ] &&
+    [ "$branch" = '@detached' ] && owner_save || fail 'Cannot verify or record the parked release.'
+  printf 'Parked archived task %s at %s in %s. Apply authorized local branch cleanup separately.\n' "$old_task" "$archive_sha" "$root"
+  exit 0
+fi
+archive_state=attached
+[ "$old_branch" != '@detached' ] || archive_state=parked
+worktree_archive_write "$gitdir" "$old_task" "$archive_branch" "$archive_sha" "$archive_state" || fail 'Cannot record the archived worktree.'
 history="$store/handoff-history"
 [ ! -L "$history" ] || fail 'Invalid handoff history.'
-failure_status=1  # From here on, failures require inspecting this handoff.
 mkdir -p "$history/$old_task" || fail 'Cannot create task history.'
 [ ! -L "$history/$old_task" ] || fail 'Invalid task history.'
 snapshot="$(mktemp -d "$history/$old_task/$old_sha.XXXXXXXX")" || fail 'Cannot reserve snapshot.'
 pending="$journal"
 journal="$(mktemp -d "$store/handoff.prepare.XXXXXXXX")" || fail 'Cannot prepare handoff journal.'
 write_field old-task "$old_task"; write_field old-branch "$old_branch"; write_field old-sha "$old_sha"
+write_field archive-branch "$archive_branch"
 write_field old-root "$root"; write_field target-root "$target_root"
 write_field base-branch "$base_branch"; write_field base-sha "$base_sha"; write_field new-branch "$new_branch"; write_field snapshot "$snapshot"
 write_field mode "$command"
@@ -263,6 +336,11 @@ for name in $ledgers; do
 done
 mv "$journal/files.tmp" "$journal/files"
 mv "$journal/checksums.tmp" "$journal/checksums"
+write_field old-owner-hash "$observed"
+if [ "$state" = released ]; then
+  cp -p "$store/ownership" "$journal/old-ownership" || fail 'Cannot save original ownership.'
+  [ "$(git -C "$root" hash-object --no-filters "$journal/old-ownership")" = "$observed" ] || fail 'Original ownership changed before handoff.'
+fi
 write_field phase prepared
 mv "$journal" "$pending" || fail 'Cannot activate handoff journal.'
 journal="$pending"
@@ -280,13 +358,15 @@ if [ "$command" = start ]; then
   write_field phase detached
   [ "$(git -C "$root" rev-parse --verify "refs/heads/$base_branch^{commit}")" = "$base_sha" ] || fail 'Base changed; recover the handoff.'
   git -C "$root" switch --no-track -c "$new_branch" "$base_sha" || fail 'Branch creation failed; recover the handoff.'
+elif [ "$recreate" = yes ]; then
+  git -C "$root" checkout --no-overwrite-ignore --no-track -b "$new_branch" "$base_sha" || fail 'Could not restore the missing branch; recover the handoff.'
 else
   [ "$(git -C "$root" rev-parse --verify "refs/heads/$new_branch^{commit}")" = "$base_sha" ] || fail 'Target branch changed; recover the handoff.'
   git -C "$root" checkout --no-overwrite-ignore "$new_branch" || fail 'Target checkout failed; recover the handoff.'
 fi
 write_field phase switched
 [ "$(git -C "$root" rev-parse --verify HEAD)" = "$base_sha" ] || fail 'HEAD differs from verified target.'
-[ "$(git -C "$root" symbolic-ref --quiet --short HEAD)" = "$new_branch" ] || fail 'Branch differs from requested branch.'
+[ "$(git -C "$root" symbolic-ref --quiet HEAD)" = "refs/heads/$new_branch" ] || fail 'Branch differs from requested branch.'
 if [ "$command" = start ]; then [ "$(git -C "$root" rev-parse --verify "refs/heads/$base_branch^{commit}")" = "$base_sha" ] || fail 'Base changed during handoff.'; fi
 if [ "$old_branch" != '@detached' ]; then [ "$(git -C "$root" rev-parse --verify "refs/heads/$old_branch^{commit}")" = "$old_sha" ] || fail 'Original branch changed during handoff.'; fi
 for name in $ledgers; do [ ! -e "$store/$name" ] && [ ! -L "$store/$name" ] || fail "Unexpected new ledger $name; inspect journal."; done
@@ -305,6 +385,8 @@ fi
 owner_load || fail 'Could not read ownership at the target; recover the handoff.'
 trusted=yes
 owner_save "$owner_id" || fail 'Could not claim the target; recover the handoff.'
+owner_hash="$(git -C "$root" hash-object --no-filters "$store/ownership")" || fail 'Cannot verify target ownership.'
+write_field target-owner-hash "$owner_hash"
 if [ "$command" = start ]; then entry_record "$base_branch" "$base_sha" || fail 'Cannot record planning base; recover the handoff.'; fi
 write_field phase verified
 mv "$journal" "$snapshot/journal" || fail 'Could not preserve completed handoff journal.'

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Sourced by reuse-worktree while it holds the same per-worktree ledger lock.
+source "$(dirname "${BASH_SOURCE[0]}")/worktree-archive"
 owner_fail() { printf 'TaskFlow ownership: %s\n' "$*" >&2; return 1; }
 owner_identity() {
   owner_id="${TASKFLOW_SESSION_ID:-${CODEX_THREAD_ID:-${CLAUDE_CODE_SESSION_ID:-}}}"
@@ -32,7 +33,12 @@ owner_load() {
   } < "$receipt"
   [ "$observed" = "$(git -C "$root" hash-object --no-filters "$receipt")" ] || return 1
   owner_reason=''
-  if [ "$saved_dir" != "$gitdir" ] || [ "$saved_branch" != "$branch" ]; then
+  if [ "$saved_dir" = "$gitdir" ] && [ "$saved_root" = "$root" ] &&
+    [ "$branch" = @detached ] && [ "$saved_head" = "$head" ] &&
+    [ "$trusted" = yes ] && [ -z "${members[*]-}" ] &&
+    worktree_archive_park_matches "$gitdir" "$saved_branch" "$head"; then
+    state=released
+  elif [ "$saved_dir" != "$gitdir" ] || [ "$saved_branch" != "$branch" ]; then
     state=stale; trusted=no; owner_reason=worktree-identity-changed
   elif [ "$saved_root" != "$root" ]; then
     # A Git move can preserve an existing release, but cannot establish one.

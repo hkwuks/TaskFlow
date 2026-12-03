@@ -1178,12 +1178,9 @@ awk '
   extra && $0 == "tool details" { details = 1 }
   END { exit !(note && details) }
 ' "$gate_sections/TaskFlowDocs/achieved/2026-09-08-gate/plan.md" || { echo 'FAIL archive misplaced Todo Record or changed extra content'; exit 1; }
-echo "== archive names the worktree teardown only from a linked worktree =="
-# The teardown cannot be acted on when it is printed — `complete` runs before the
-# push and the merge — so the instruction carries its own condition and the
-# branch name, and it is printed only where there is a directory to remove.
-# Measured 2026-10-19: nine merged worktrees had accumulated because nothing said
-# this anywhere and nothing ever looked again.
+echo "== archive explains how to prepare a linked worktree for local branch cleanup =="
+# Archive runs before the task's branch is merged. The cleanup guidance must
+# route a linked worktree through the managed switch and preserve its base check.
 tear="$tmp/archive-teardown"
 mkdir -p "$tear/TaskFlowDocs/2026-09-08-tear" "$tear/TaskFlowDocs/achieved"
 cat > "$tear/TaskFlowDocs/2026-09-08-tear/prd.md" <<'EOF'
@@ -1216,6 +1213,8 @@ tear_out="$tmp/archive-teardown-out"
 bash "$HERE/archive" 2026-09-08-tear "$tear/.worktrees/tear-task" > "$tear_out" 2>&1 \
   || { echo "FAIL archive in a linked worktree:"; cat "$tear_out"; exit 1; }
 grep -q 'retain this clean, idle worktree' "$tear_out" || { echo 'FAIL archive did not retain worktree'; cat "$tear_out"; exit 1; }
+grep -Fq "reuse-worktree park '2026-09-08-tear' <base-branch> --root <worktree>" "$tear_out" \
+  || { echo 'FAIL archive did not name the managed switch'; cat "$tear_out"; exit 1; }
 grep -q "git branch -d 'chore/tear-task'" "$tear_out" || { echo 'FAIL archive did not name branch cleanup'; cat "$tear_out"; exit 1; }
 grep -q 'current remote base' "$tear_out" || { echo 'FAIL archive did not require base ancestry'; cat "$tear_out"; exit 1; }
 grep -q 'git branch -D\|git worktree remove' "$tear_out" && { echo 'FAIL archive suggested forced cleanup or worktree deletion'; cat "$tear_out"; exit 1; }
@@ -1239,8 +1238,8 @@ bash "$HERE/version-baseline" init "$tear" 2026-09-08-tear-base v1
 tear_base_out="$tmp/archive-teardown-base-out"
 bash "$HERE/archive" 2026-09-08-tear-base "$tear" > "$tear_base_out" 2>&1 \
   || { echo "FAIL archive from the main working tree:"; cat "$tear_base_out"; exit 1; }
-grep -qi 'worktree remove' "$tear_base_out" \
-  && { echo "FAIL archive told a main working tree to remove itself"; cat "$tear_base_out"; exit 1; }
+grep -Eqi 'worktree remove|reuse-worktree park' "$tear_base_out" \
+  && { echo "FAIL archive suggested linked worktree cleanup in the base checkout"; cat "$tear_base_out"; exit 1; }
 
 echo "== archive carries clone-local files to the base checkout =="
 # `sessions.md` is excluded rather than tracked, so it is not in the commit that

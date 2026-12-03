@@ -27,6 +27,7 @@ taskflow/hooks/
 ├── task-workspace            # resolve a confirmed Todo or start a development workspace
 ├── start-worktree            # reuse a released archive or create and claim the workspace
 ├── worktree-owner            # per-session membership, release and checked takeover
+├── worktree-archive          # shared archive association and local commit retention
 ├── worktree-entry            # reclaim before writing; verify external branch ancestry before planning
 ├── test-worktree-ownership   # session and remote-base integration fixtures
 ├── test-write-entry           # resumed writers and external first planning
@@ -369,7 +370,7 @@ above is the one this repository documents.
   Windows, runs the full lifecycle through PowerShell 5.1 + `run-hook.cmd` in
   a path containing spaces and Chinese characters).
 
-At branch creation, `start-worktree <type>/<slug> [base]` and `reuse-worktree start` check the live target of the selected base. A behind local base must fast-forward before planning. `worktree-owner status` lists holders and explains unknown or stale records. The final release enables handoff if the recorded checkout still matches. Moving a trusted, released worktree can preserve that release when Git registers the new path and the old path is gone, with the Git directory, branch, and commit unchanged. See the skill for the claim and release sequence, manual takeover, and crash recovery.
+At branch creation, `start-worktree <type>/<slug> [base]` and `reuse-worktree start` check the live target of the selected base. A behind local base must fast-forward before planning. `worktree-owner status` lists holders and explains unknown or stale records. The final release enables handoff if the recorded checkout still matches. Moving a trusted, released worktree can preserve that release when Git registers the new path and the old path is gone, with the Git directory, branch, and commit unchanged. Use `reuse-worktree park <archived-task-id> <base-branch> --root <worktree>` to keep the archived commit and idle state while detaching for authorized local branch cleanup. Automatic and explicit handoff check the same archive association. `resume` can restore a deleted original branch from its verified snapshot. See the skill for the claim and release sequence, manual takeover, and crash recovery.
 
 Hosts without hooks run the base flow unchanged; hooks are optional.
 

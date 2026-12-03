@@ -4,6 +4,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/worktree-archive"
 root="${1:-$(git rev-parse --show-toplevel 2>/dev/null || true)}"
 if [ -z "$root" ] || ! git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   echo "STATUS: blocked"
@@ -169,15 +170,15 @@ while IFS= read -r line; do
         candidates=1
         continue
       fi
-      # Most recently changed archived task is only a lead, not proof of ownership.
-      task="$(git -C "$path" log -1 --format= --name-only -- TaskFlowDocs/achieved 2>/dev/null | awk -F/ '$1 == "TaskFlowDocs" && $2 == "achieved" && NF > 3 && !seen { print $3; seen=1 }')" || task=""
+      archive="$(worktree_archive_resolve "$path" 2>/dev/null)" || archive=''
+      task="${archive%%|*}"
       if [ -n "$task" ] && [ -f "$path/TaskFlowDocs/achieved/$task/prd.md" ] && [ -f "$path/TaskFlowDocs/achieved/$task/plan.md" ]; then
         if [ -n "$status" ]; then state='changes present'
         else
           ownership="$(bash "$HERE/worktree-owner" status --root "$path")" || ownership=invalid
           state="clean; idle ${ownership%% *}"
         fi
-        printf '%s\n' "  candidate: $path: recent archive $task ($state)"
+        printf '%s\n' "  candidate: $path: archive $task ($state)"
         candidates=1
       else
         printf '%s\n' "  candidate: $path (current archived task unknown; inspect)"
