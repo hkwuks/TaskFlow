@@ -1,6 +1,6 @@
 # Plan — 已归档工作树的安全复用与快照恢复
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Spec Pointers
 
