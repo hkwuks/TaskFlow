@@ -38,7 +38,15 @@
 - [x] 任务隔离在 `.worktrees/2026-12-03-archive-worktree-handoff` 的 `fix/2026-12-03-archive-worktree-handoff` 分支。
 - [x] 按 `TaskFlowDocs/repository-docs/index.md` 读取 `README.md`、`CONTRIBUTING.md`、`CODE_STYLE.md` 和运行时宿主矩阵。此克隆无本地 `personal.md`。插件行为属贡献规范中的第一行，项目内命令指引随同它使用同一入口。
 - [x] 已确认补认旧 detached 的证据门槛、显式受管理切换及旧快照原分支重建。
-- [x] 用户已批准 v1。未来如用户要求提 PR，再核对 PR 模板和 GitHub 目标。
+- [x] 用户已批准 v1。已核对 PR 模板和 GitHub 目标，字段映射见下。
+
+## Pull request checklist mapping
+
+- 模板：`.github/pull_request_template.md`。标题和 Summary 概述已归档工作树复用、分支清理及快照恢复。
+- TaskFlow traceability：`TF-20261203-cd3970` 和当前任务目录；范围为归档归属、可信释放、交接恢复、共享入口和相应回归。
+- Base branch / Target repository：`hkwuks/TaskFlow` 的 `main`。2026-12-03 提前核对当前远端和本地远端跟踪分支均为 `dc1e0cfe39cb69f326d5647edef9d233c17df952`。GitHub 返回同名目标仓库且默认分支为 `main`，同名 head 没有开放的 PR。
+- Verification：对 `origin/main...HEAD` 的 `git diff --check` 通过；本地工作树回归、五宿主配置入口夹具和 Skill 校验见 Verification / Review。Hooks CI 由 draft PR 触发，结果在拿到运行记录后更新。
+- Review boundaries：变更仅涉及修复和本任务记录；基线与目标已核实；PR 正文记录真实宿主交互和跨平台 CI 的验证范围。正文只包含可公开的归档拓扑与夹具结果。
 
 ## Repository Rule Checks
 
@@ -145,6 +153,8 @@
 - 2026-12-03 v1 草案，录入工作树归档交接缺陷、现有复现和验证安排。
 - 2026-12-03 v1 工作修订，依据用户确认落实旧记录补认、清理时点与原分支重建的三项边界。
 - 2026-12-03 v1 工作修订，归档增加本地归属记录，自动和手动复用共用归属校验，清理和恢复使用可核实的 Git 引用和占用状态。
+
+- 2026-12-03 v1 工作修订，记录草稿 PR 的模板字段与远端核对。
 
 ## Follow-ups
 
