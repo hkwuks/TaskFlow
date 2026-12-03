@@ -143,6 +143,7 @@
 - 真实基金估值工作树仅做只读检查，确认归档关联和可信释放。没有在该仓库执行交接。其本地 `main` 有未提交改动，并与本地记录的 `origin/main` 分叉。
 - 重跑的 Ubuntu smoke 通过。macOS 夹具报出归档诊断将实际归档识别为未知。本机复现了调用者字段分隔符为空时旧归档解析失败，为解析器显式指定分隔符并加入对应回归。若诊断仍失败，夹具输出合成工作树的解析路径供定位。
 - 后续 macOS Hooks 运行记录了确切根因：系统 awk 将路径正则字符类里的斜杠解释为正则结束符。归档索引改用斜杠字段划分，只接受 TaskFlowDocs、achieved、任务名和 plan.md 四个字段，仍要求引入提交出现在所属工作树记录中。
+- GitHub Hooks CI 已通过。代码提交 e7cab33 的 Ubuntu、macOS、Windows smoke 及其余已执行检查均成功。正式 CI 结果见 [Hooks run 47056819155](https://github.com/hkwuks/TaskFlow/actions/runs/47056819155)。
 - host-coverage/claude-code: verified | reference/verification.md
 - host-coverage/codex: verified | reference/verification.md
 - host-coverage/codebuddy: verified | reference/verification.md
