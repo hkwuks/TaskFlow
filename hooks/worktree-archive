@@ -87,11 +87,13 @@ worktree_archive_resolve() {
     fi
     [ -n "$commits" ] || return 1
     introduced="$(git -C "$tree" log --format='commit %H' --name-only --no-renames --diff-filter=A "$tip" -- TaskFlowDocs/achieved)" || return 1
-    matches="$(printf '%s\n--\n%s\n' "$commits" "$introduced" | awk '
+    matches="$(printf '%s\n--\n%s\n' "$commits" "$introduced" | awk -F/ '
       $0 == "--" {history=1; next}
-      !history {owned[$1]; next}
-      $1 == "commit" {commit=$2; next}
-      (commit in owned) && /^TaskFlowDocs\/achieved\/[^/]+\/plan\.md$/ {split($0, path, "/"); print commit, path[3]}
+      !history {owned[$0]; next}
+      /^commit / {commit=substr($0, 8); next}
+      (commit in owned) && NF == 4 && $1 == "TaskFlowDocs" && $2 == "achieved" && $4 == "plan.md" {
+        print commit, $3
+      }
     ')" || return 1
     archive_task='' archive_commit=''
     while IFS=' ' read -r candidate path; do
