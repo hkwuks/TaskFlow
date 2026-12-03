@@ -63,7 +63,7 @@ worktree_archive_resolve() {
       *) return 1 ;;
     esac
   else
-    local commits branch_commits reflog transition previous introduced archive_commit candidate
+    local commits branch_commits reflog transition previous introduced matches archive_commit candidate
     reflog="$(git -C "$tree" reflog show --format='%H %gs' HEAD)" || return 1
     commits="$(awk '$2 == "commit:" || $2 == "commit" && $3 == "(initial):" {print $1}' <<< "$reflog")"
     archive_branch="$current"
@@ -79,10 +79,20 @@ worktree_archive_resolve() {
       git check-ref-format "refs/heads/$archive_branch" || return 1
     else
       branch_commits="$(git -C "$tree" reflog show --format='%H %gs' "refs/heads/$current")" || return 1
-      commits="$(awk 'NR==FNR {seen[$1]; next} $2=="commit:" && $1 in seen {print $1}' <(printf '%s\n' "$commits") - <<< "$branch_commits")"
+      commits="$(printf '%s\n--\n%s\n' "$commits" "$branch_commits" | awk '
+        $0 == "--" {branch=1; next}
+        !branch {seen[$1]; next}
+        $2 == "commit:" && ($1 in seen) {print $1}
+      ')" || return 1
     fi
     [ -n "$commits" ] || return 1
     introduced="$(git -C "$tree" log --format='commit %H' --name-only --no-renames --diff-filter=A "$tip" -- TaskFlowDocs/achieved)" || return 1
+    matches="$(printf '%s\n--\n%s\n' "$commits" "$introduced" | awk '
+      $0 == "--" {history=1; next}
+      !history {owned[$1]; next}
+      $1 == "commit" {commit=$2; next}
+      (commit in owned) && /^TaskFlowDocs\/achieved\/[^/]+\/plan\.md$/ {split($0, path, "/"); print commit, path[3]}
+    ')" || return 1
     archive_task='' archive_commit=''
     while read -r candidate path; do
       bash "$HERE/task-id" "$path" >/dev/null 2>&1 || continue
@@ -91,11 +101,7 @@ worktree_archive_resolve() {
         [ "$path" = "$archive_task" ] || return 1
       fi
       archive_task="$path" archive_commit="$candidate"
-    done < <(awk '
-      NR == FNR {owned[$1]; next}
-      $1 == "commit" {commit = $2; next}
-      commit in owned && /^TaskFlowDocs\/achieved\/[^/]+\/plan\.md$/ {split($0, path, "/"); print commit, path[3]}
-    ' <(printf '%s\n' "$commits") - <<< "$introduced")
+    done <<< "$matches"
     [ -n "$archive_task" ] || return 1
     archive_sha="$tip"
   fi

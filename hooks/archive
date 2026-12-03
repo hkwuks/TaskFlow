@@ -389,5 +389,5 @@ if [ -n "$git_dir" ] && [ -f "$git_dir/commondir" ]; then
   [ -n "$branch" ] || branch="<branch>"
   printf '%s\n' \
     "After the archive is committed, release your session with worktree-owner release. After all sessions release, retain this clean, idle worktree for an explicit reuse handoff." \
-    "For authorized local branch cleanup, first run reuse-worktree park '$task' <base-branch> --root <worktree>, then use git branch -d '$branch'. Retain the branch if either check refuses."
+    "For authorized local branch cleanup, first run reuse-worktree park '$task' <base-branch> --root <worktree>. It verifies containment in the current remote base, or the selected local base in a repository without a remote. Then use git branch -d '$branch'. Retain the branch if either check refuses."
 fi

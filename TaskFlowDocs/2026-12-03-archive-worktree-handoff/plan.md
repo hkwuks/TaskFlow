@@ -146,7 +146,8 @@
 - host-coverage/codebuddy: verified | reference/verification.md
 - host-coverage/dsh: verified | reference/verification.md
 - host-coverage/trae: verified | reference/verification.md
-- 五宿主结果来自各配置入口及 Git 工作树夹具，单独标明宿主真实交互覆盖。正式 PR 的跨操作系统 CI 矩阵尚未运行。
+- 五宿主结果来自各配置入口及 Git 工作树夹具，单独标明宿主真实交互覆盖。
+- PR #165 的首轮 Hooks CI 在 Ubuntu 报告归档清理提示缺少远端基线说明，在 macOS 提前退出工作树复用夹具。已恢复基线说明、核对受管理切换入口，并简化历史归属处理中 Bash 与 awk 的数据传递；为工作树夹具增加失败位置和未合入分支保护断言。Windows Git Bash 重跑归档章节及工作树夹具前段通过，覆盖归属诊断、未合入分支拒绝和失败回滚。
 
 ## Change Log
 
@@ -155,6 +156,8 @@
 - 2026-12-03 v1 工作修订，归档增加本地归属记录，自动和手动复用共用归属校验，清理和恢复使用可核实的 Git 引用和占用状态。
 
 - 2026-12-03 v1 工作修订，记录草稿 PR 的模板字段与远端核对。
+
+- 2026-12-03 v1 工作修订，修复 PR #165 的 smoke 回归并增强失败诊断。
 
 ## Follow-ups
 

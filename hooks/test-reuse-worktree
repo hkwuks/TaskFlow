@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+trap 'printf "FAIL worktree reuse fixture at line %s\n" "$LINENO" >&2' ERR
 [ "$#" -eq 1 ] || exit 2
 export TASKFLOW_SESSION_ID=fixture-owner
 fixture="$1"; [ ! -e "$fixture" ] || exit 2
@@ -22,7 +23,7 @@ mkdir -p "$repo/TaskFlowDocs/achieved/$inherited"
 for doc in prd plan; do
   printf '# Archive\n> Task version: v1\n> Status: completed\n' > "$repo/TaskFlowDocs/achieved/$inherited/$doc.md"
 done
-printf '## Inherited\n- Status: done\n- Task: \x60TaskFlowDocs/achieved/%s/\x60\n' "$inherited" > "$repo/TaskFlowDocs/todo.md"
+printf '## Inherited\n- Status: done\n- Task: `TaskFlowDocs/achieved/%s/`\n' "$inherited" > "$repo/TaskFlowDocs/todo.md"
 git -C "$repo" add TaskFlowDocs
 git -C "$repo" commit -qm initial
 base="$(git -C "$repo" rev-parse HEAD)"
@@ -64,13 +65,18 @@ fi
 [ ! -e "$gitdir/taskflow/handoff.pending" ]
 [ ! -e "$gitdir/taskflow/handoff-history/$inherited" ]
 diagnosis="$(bash "$HERE/repository-check" "$repo" || true)"
-grep -Fq "archive $task (" <<< "$diagnosis"
+grep -Fq "archive $task (" <<< "$diagnosis" ||
+  { echo 'FAIL diagnostic did not identify the worktree archive'; printf '%s\n' "$diagnosis"; exit 1; }
 if grep -Fq "archive $inherited (" <<< "$diagnosis"; then
   echo 'FAIL diagnostic associated inherited archive with the worktree'; exit 1
 fi
 owner() { bash "$HERE/worktree-owner" "$@" --root "$wt"; }
 owner claim --confirmed-idle
 owner release
+if bash "$HERE/reuse-worktree" park "$task" main --root "$wt" > "$fixture/unmerged-park" 2>&1; then
+  echo 'FAIL park allowed cleanup of an unmerged branch'; exit 1
+fi
+grep -Fq 'not contained in the verified base' "$fixture/unmerged-park"
 printf 'ignored user data\n' > "$wt/blocked.txt"
 if bash "$HERE/reuse-worktree" start "$task" feature/new main "$base" --confirmed-idle --root "$wt" > "$fixture/collision-out" 2>&1; then echo 'FAIL ignored collision overwritten'; exit 1; fi
 [ "$(cat "$wt/blocked.txt")" = 'ignored user data' ] || { echo 'FAIL ignored collision lost'; exit 1; }
@@ -277,7 +283,7 @@ mkdir -p "$wt/TaskFlowDocs/achieved/$local_task"
 for doc in prd plan; do
   printf '# Local archive\n> Task version: v1\n> Status: completed\n' > "$wt/TaskFlowDocs/achieved/$local_task/$doc.md"
 done
-printf '## Local archive\n- Status: done\n- Task: \x60TaskFlowDocs/achieved/%s/\x60\n' "$local_task" >> "$wt/TaskFlowDocs/todo.md"
+printf '## Local archive\n- Status: done\n- Task: `TaskFlowDocs/achieved/%s/`\n' "$local_task" >> "$wt/TaskFlowDocs/todo.md"
 printf 'local branch only\n' > "$wt/local-only.txt"
 git -C "$wt" add TaskFlowDocs local-only.txt
 git -C "$wt" commit -qm 'archive local task'
