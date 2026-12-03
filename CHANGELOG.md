@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [1.3.2] — 2026-12-03
+
+### Fixed
+
+- Verify which task was archived in a worktree before automatic discovery or explicit reuse can select it. Repository diagnostics use the same check, so another task's evidence cannot be assigned to an inherited archive. [#165](https://github.com/hkwuks/TaskFlow/pull/165)
+- Retain the archive commit and trusted release when preparing a worktree for authorized local branch cleanup. Reuse a verified detached archive even when its commit is outside the new task's selected base.
+- Restore a deleted original branch from a verified snapshot and refuse a same-name branch at another commit. Restore a trusted idle state after rollback when the original checkout and ownership still match.
+
+### Installation and known limitations
+
+- Both marketplace catalogs use the single annotated `v1.3.2` tag. Refresh the marketplace to update, or use the version-specific installation instructions. For dsh and Trae, use the same tagged checkout.
+- Existing task documents need no migration. Reusing a legacy detached archive requires matching Git history, a surviving local archive ref, and a trusted release. The five Agent entry points were exercised with configuration and event fixtures.
+
+### Verification
+
+- The [main Hooks workflow](https://github.com/hkwuks/TaskFlow/actions/runs/47059406395) passed on merged base `af3d393595099e5b6488ad5799114d4ab58a3825`, including Ubuntu, macOS, and Windows smoke checks.
+- This release commit contains version metadata, installation examples, and this changelog. Local checks cover repository state, version and catalog consistency, Skill metadata, and whitespace.
+
+### Release
+
+- Tag `v1.3.2` selects the same release snapshot in both marketplace catalogs.
+
 ## [1.3.1] — 2026-12-02
 
 ### Added
