@@ -124,7 +124,7 @@ if [ "$command" = recover ]; then
     done
   fi
   if [ "$mode" = start ] && [ -f "$journal/new-project" ] && [ -f "$store/current-project" ] &&
-     [ "$(read_field phase)" = switched ] &&
+     [[ "$(read_field phase)" =~ ^(switched|verified)$ ]] &&
      { [ ! -f "$snapshot/current-project" ] || ! cmp -s "$store/current-project" "$snapshot/current-project"; }; then
     [ "$(taskflow_project_binding "$gitdir")" = "$(read_field new-project)" ] || fail 'Unexpected live project binding.'
     [ ! -e "$journal/target-current-project" ] && [ ! -L "$journal/target-current-project" ] ||

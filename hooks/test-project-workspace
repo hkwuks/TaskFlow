@@ -85,6 +85,24 @@ PLAN
 git -C "$worktree" add -- Alpha/TaskFlowDocs
 git -C "$worktree" commit -qm archive
 bash "$HERE/worktree-owner" release --root "$worktree" >/dev/null
+
+# Fail after both the target project and its new ownership have been recorded,
+# but before the completed journal is moved into immutable history.
+mv() {
+  if [ "${TASKFLOW_TEST_FAIL_PUBLISH:-}" = yes ] && [ "$#" -eq 2 ] &&
+     [[ "$1" = */handoff.pending && "$2" = */journal ]]; then return 1; fi
+  command mv "$@"
+}
+export -f mv
+if TASKFLOW_TEST_FAIL_PUBLISH=yes bash "$HERE/reuse-worktree" start "$task" fix/failed-beta main auto --project Beta --root "$worktree" > "$1/failed.out" 2>&1; then
+  fail 'interruption at the final journal move did not fail'
+fi
+grep -F 'Could not preserve completed handoff journal' "$1/failed.out" >/dev/null || { cat "$1/failed.out"; exit 1; }
+bash "$HERE/reuse-worktree" recover --confirmed-idle --root "$1/failed-beta"
+git_dir="$(git -C "$worktree" rev-parse --absolute-git-dir)"
+[ "$(cat "$git_dir/taskflow/current-project")" = Alpha ] || fail 'recovery lost the original project'
+unset -f mv
+
 bash "$HERE/reuse-worktree" start "$task" fix/next-beta main auto --project Beta --root "$worktree"
 next="$1/next-beta"
 [ -d "$next" ] || fail 'scoped archive handoff did not reuse the expected worktree'
