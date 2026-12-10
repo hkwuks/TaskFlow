@@ -57,14 +57,16 @@ rows="$(awk -v mode="$mode" '
   FNR == 1 {
     if (fence != "") fail("Unclosed Markdown fence in the rule source.")
     section = ""
-    source_sections = 0
   }
 '"$markdown_scan"'
   /^## / {
     section = $0
     if (FILENAME != ARGV[ARGC-1]) {
-      if (section == "## TaskFlow required checks" && ++source_sections > 1)
-        fail("Use one TaskFlow required checks section in CONTRIBUTING.md.")
+      if (section == "## TaskFlow required checks") {
+        if (++source_sections[FILENAME] > 1)
+          fail("Use one TaskFlow required checks section in each CONTRIBUTING.md.")
+        source_count++
+      }
     } else if (section == "## Repository Rule Checks" && ++plan_sections > 1) {
       fail("Use one Repository Rule Checks section in plan.md.")
     }
@@ -117,7 +119,7 @@ rows="$(awk -v mode="$mode" '
   END {
     if (failed) exit 1
     if (fence != "") fail("Unclosed Markdown fence in the Plan.")
-    if (!source_sections) {
+    if (!source_count) {
       if (plan_sections || (mode == "complete" && record_fields))
         fail("The approved declaration is missing from CONTRIBUTING.md. Review the applicable rule checks.")
       exit 0

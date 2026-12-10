@@ -182,7 +182,8 @@ awk -v keep=1 "$fence_guard"'
   approval && /^- Approved at:/ ||
   approval && /^- Approved version:/ ||
   approval && /^- Approved scope:/ ||
-  approval && /^- Approved repository checks:/ {
+  approval && /^- Approved repository checks:/ ||
+  approval && /^- Approved research delivery:/ {
     if (!emitted) flush_five()
     next
   }

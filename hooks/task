@@ -2218,7 +2218,7 @@ STAGE_LINES
     bash "$SCRIPT_DIR/version-inheritance" approve "$base" || exit 1
     repository_checks="$(bash "$SCRIPT_DIR/repository-rule-checks" approve "$root" "$base")" || exit 1
     bash "$SCRIPT_DIR/research-planning" "$base" || exit 1
-    bash "$SCRIPT_DIR/research-delivery" approve "$base" || exit 1
+    research_delivery="$(bash "$SCRIPT_DIR/research-delivery" approve "$base")" || exit 1
     approved_at="$(date '+%Y-%m-%d %H:%M %z')"
     approved_scope=""
     [ -f "$prd" ] && approved_scope="PRD"
@@ -2231,7 +2231,8 @@ STAGE_LINES
     # from the environment (not awk -v) so backslashes are not rewritten.
     if ! TASKFLOW_APPROVER="$approver" TASKFLOW_APPROVED_AT="$approved_at" \
       TASKFLOW_APPROVED_VERSION="$approved_version" TASKFLOW_APPROVED_SCOPE="$approved_scope" \
-      TASKFLOW_APPROVED_REPOSITORY_CHECKS="$repository_checks" awk -v keep=1 "$fence_rules"'
+      TASKFLOW_APPROVED_REPOSITORY_CHECKS="$repository_checks" TASKFLOW_APPROVED_RESEARCH_DELIVERY="$research_delivery" \
+      awk -v keep=1 "$fence_rules"'
         BEGIN {
           t[1] = "- Status: approved"
           t[2] = "- Approved by: " ENVIRON["TASKFLOW_APPROVER"]
@@ -2239,10 +2240,12 @@ STAGE_LINES
           t[4] = "- Approved version: " ENVIRON["TASKFLOW_APPROVED_VERSION"]
           t[5] = "- Approved scope: " ENVIRON["TASKFLOW_APPROVED_SCOPE"]
         }
-        function flush_approval(   i, rules) {
+        function flush_approval(   i, rules, delivery) {
           for (i = 1; i <= 5; i++) print t[i]
           rules = ENVIRON["TASKFLOW_APPROVED_REPOSITORY_CHECKS"]
           if (rules != "") print "- Approved repository checks: " rules
+          delivery = ENVIRON["TASKFLOW_APPROVED_RESEARCH_DELIVERY"]
+          if (delivery != "") print "- Approved research delivery: " delivery
           emitted = 1
         }
         /^## Approval$/ { approval = 1; emitted = 0; print; next }
@@ -2257,7 +2260,8 @@ STAGE_LINES
         approval && /^- Approved at:/ ||
         approval && /^- Approved version:/ ||
         approval && /^- Approved scope:/ ||
-        approval && /^- Approved repository checks:/ {
+        approval && /^- Approved repository checks:/ ||
+        approval && /^- Approved research delivery:/ {
           if (!emitted) flush_approval()
           next
         }

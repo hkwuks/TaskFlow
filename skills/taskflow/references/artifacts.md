@@ -379,7 +379,7 @@ For a marked research plan, give each critical acceptance criterion a stable ID 
 - R2 | unknown | reference/verification.md | Timing cannot be compared for the missing source. | Recheck when the timestamped receipt is available.
 ```
 
-Write the review after opening the actual deliverable and checking a small sample against the source. Record which fields you could locate and classify, and how gaps affect the result. Completion checks that each declared criterion has a review and that the referenced local files exist. For an unknown, the approved delivery must allow it, with the impact and next verification recorded separately.
+Approval records the accepted criteria, delivery paths, verification methods and unknown policy. Write the review after opening the actual deliverable and checking a small sample against the source. Record which fields you could locate and classify, and how gaps affect the result. Completion checks the approved criteria against the current ones, verifies that each has a review, and confirms that the referenced local files exist. For an unknown, the approved delivery must allow it, with the impact and next verification recorded separately.
 
 ## Reference index when needed
 

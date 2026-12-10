@@ -201,6 +201,14 @@ printf '\n## Research Delivery Review\n\n- R1 | verified | reference/evidence.md
 expect_error 1 'missing or empty delivered file: reference/results.md' bash "$HERE/completion-gate" "$task_dir"
 printf '# Results\n\nObserved behavior from the checked input matched the acceptance criterion.\n' > "$task_dir/reference/results.md"
 bash "$HERE/completion-gate" "$task_dir"
+cp "$task_dir/plan.md" "$fixture/verified-delivery"
+sed 's/^- R1 | verified .*/- R1 | unknown | reference\/evidence.md | Cutoff remains uncertain. | Replay a timestamped input./' \
+  "$fixture/verified-delivery" > "$task_dir/plan.md"
+expect_error 1 'required evidence is still unknown for R1' bash "$HERE/completion-gate" "$task_dir"
+sed 's/^- R1 | required /- R1 | allow-unknown /' "$task_dir/plan.md" > "$fixture/optional-delivery"
+cp "$fixture/optional-delivery" "$task_dir/plan.md"
+expect_error 1 'approved research delivery changed' bash "$HERE/completion-gate" "$task_dir"
+cp "$fixture/verified-delivery" "$task_dir/plan.md"
 commit_fixture 'Record sourced research approval'
 
 prepare 2026-12-01-open-research small 'Investigate unresolved local timestamp behavior'
@@ -217,6 +225,12 @@ PRD
 declare_research >> "$task_dir/prd.md"
 unknown_use >> "$task_dir/prd.md"
 unknown_use >> "$task_dir/plan.md"
+sed 's/^- R1 | required /- R1 | allow-unknown /' "$task_dir/plan.md" > "$fixture/open-plan"
+cp "$fixture/open-plan" "$task_dir/plan.md"
 task_command approve "$TASKFLOW_TASK_ID" fixture >/dev/null
 grep -qF -- '- Status: approved' "$task_dir/plan.md"
+mkdir -p "$task_dir/reference"
+printf '# Results\n\nThe local timestamp remains uncertain and changes the comparison window.\n' > "$task_dir/reference/results.md"
+printf '\n## Research Delivery Review\n\n- R1 | unknown | reference/results.md | Cutoff remains uncertain. | Replay a timestamped input.\n' >> "$task_dir/plan.md"
+bash "$HERE/completion-gate" "$task_dir"
 printf '%s\n' 'PASS approval preserves plain tasks, checks sources, and accepts a testable unknown without a Spec'
