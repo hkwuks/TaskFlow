@@ -38,17 +38,10 @@ has an issue number or URL.
 ## 将 TaskFlow 项目声明迁到 .taskflow/projects 并保留历史工作树核
 
 - ID: TF-20261210-7d9319
-- Status: in_progress
-- Priority: normal
-- Owner: Unknown
-- Source: codex:01a22f51-b4fc-7dc1-a920-ec714e326508:taskflow-config-layout
-- Kind: capability
-- Added: 2026-12-10
-- Updated: 2026-12-10
+- Status: done
 - Goal: 将 TaskFlow 项目声明迁到 .taskflow/projects 并保留历史工作树核实
-- Task: `TaskFlowDocs/2026-12-10-taskflow-config-layout/`
-- Initial files: plan.md=f7416402302d1cfcb1e44de55c26128c947760c7553172cee991e41187fe926e prd.md=69c9e632fa8857c05f8b693573c2dd9fc96449e6c654a3a6d91adeeb2a894702
-- Next action: Complete PRD / Spec / Plan and request approval.
+- Task: `TaskFlowDocs/achieved/2026-12-10-taskflow-config-layout/`
+- Next action: None — completed and archived.
 
 ## 修复近期任务中 TaskFlow 的目录识别、工作树释放和首次写入
 

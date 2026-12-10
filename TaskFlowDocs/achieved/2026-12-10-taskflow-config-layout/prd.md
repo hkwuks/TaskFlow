@@ -1,6 +1,6 @@
 # 将 TaskFlow 项目声明迁到 .taskflow/projects
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Goal
 

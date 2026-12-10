@@ -1,6 +1,6 @@
 # Plan — 将 TaskFlow 项目声明迁到 .taskflow/projects
 > Task version: v1
-> Status: checking
+> Status: completed
 
 No spec required — 当前配置和历史核实的合同已在 PRD 中定义，改动集中在共享解析器与归档调用。
 
@@ -144,6 +144,8 @@ No spec required — 当前配置和历史核实的合同已在 PRD 中定义，
 - v1.3.4 在迁移改动合并并验证后，按 RELEASE.md 准备独立发布提交。
 
 ## Pull request
+
+- User acceptance: 2026-12-10，用户确认验收并合并 PR #167。
 
 - PR: [#167](https://github.com/hkwuks/TaskFlow/pull/167)，草稿。
 
