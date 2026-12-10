@@ -11,6 +11,8 @@ source "$HERE/worktree-archive"
 usage() { echo 'usage: reuse-worktree start <archived-task> <new-branch> <base-branch> <auto|verified-base-sha> [--confirmed-idle] [--project <relative-directory>] [--root <worktree>] | resume <archived-current-task> <target-task> <target-branch> <snapshot-id> [--confirmed-idle] [--root <worktree>] | park <archived-task> <base-branch> [--root <worktree>] | recover --confirmed-idle [--root <worktree>]' >&2; exit 2; }
 failure_status=1
 fail() { echo "$*" >&2; exit "$failure_status"; }
+# Open the file through Bash so Git never has to resolve a deep snapshot path.
+hash_file() { git -C "$root" hash-object --no-filters --stdin < "$1"; }
 [ "$#" -ge 1 ] || usage
 command="$1"; shift
 # Automatic selection may skip an ineligible candidate only before handoff.
@@ -91,7 +93,7 @@ if [ "$command" = recover ]; then
       source_file="$store/$name"
       [ ! -f "$snapshot/$name" ] || source_file="$snapshot/$name"
       [ -f "$source_file" ] && [ ! -L "$source_file" ] || fail "Original $name is missing."
-      digest="$(git -C "$root" hash-object --no-filters "$source_file")" || fail "Cannot hash original $name."
+      digest="$(hash_file "$source_file")" || fail "Cannot hash original $name."
       grep -qxF "$digest $name" "$journal/checksums" || fail "Original $name changed; inspect before recovery."
     fi
   done
@@ -106,7 +108,7 @@ if [ "$command" = recover ]; then
     fi
     if [ -e "$journal/old-ownership" ] || [ -L "$journal/old-ownership" ]; then
       [ -f "$journal/old-ownership" ] && [ ! -L "$journal/old-ownership" ] || fail 'Invalid original ownership record.'
-      [ "$(git -C "$root" hash-object --no-filters "$journal/old-ownership")" = "$old_owner_hash" ] || fail 'Original ownership record changed.'
+      [ "$(hash_file "$journal/old-ownership")" = "$old_owner_hash" ] || fail 'Original ownership record changed.'
       restore_release=yes
     fi
   fi
@@ -264,7 +266,7 @@ else
   for name in $ledgers; do
     if grep -qxF "$name" "$target_snapshot/journal/files"; then
       [ -f "$target_snapshot/$name" ] && [ ! -L "$target_snapshot/$name" ] || fail "Target snapshot $name is missing."
-      digest="$(git -C "$root" hash-object --no-filters "$target_snapshot/$name")" || fail "Cannot hash target $name."
+      digest="$(hash_file "$target_snapshot/$name")" || fail "Cannot hash target $name."
       grep -qxF "$digest $name" "$target_snapshot/journal/checksums" || fail "Target snapshot $name changed."
     else
       [ ! -e "$target_snapshot/$name" ] && [ ! -L "$target_snapshot/$name" ] || fail "Unexpected target snapshot $name."
@@ -351,7 +353,7 @@ if [ "$command" = resume ]; then write_field target-task "$target_task"; write_f
 : > "$journal/checksums.tmp"
 for name in $ledgers; do
   if [ -f "$store/$name" ]; then
-    digest="$(git -C "$root" hash-object --no-filters "$store/$name")" || fail "Cannot hash $name."
+    digest="$(hash_file "$store/$name")" || fail "Cannot hash $name."
     printf '%s\n' "$name" >> "$journal/files.tmp"
     printf '%s %s\n' "$digest" "$name" >> "$journal/checksums.tmp"
   fi
@@ -361,7 +363,7 @@ mv "$journal/checksums.tmp" "$journal/checksums"
 write_field old-owner-hash "$observed"
 if [ "$state" = released ]; then
   cp -p "$store/ownership" "$journal/old-ownership" || fail 'Cannot save original ownership.'
-  [ "$(git -C "$root" hash-object --no-filters "$journal/old-ownership")" = "$observed" ] || fail 'Original ownership changed before handoff.'
+  [ "$(hash_file "$journal/old-ownership")" = "$observed" ] || fail 'Original ownership changed before handoff.'
 fi
 write_field phase prepared
 mv "$journal" "$pending" || fail 'Cannot activate handoff journal.'
@@ -369,7 +371,7 @@ journal="$pending"
 for name in $ledgers; do
   if grep -qxF "$name" "$journal/files"; then
     mv "$store/$name" "$snapshot/$name" || fail "Ledger move failed; recover using $journal."
-    digest="$(git -C "$root" hash-object --no-filters "$snapshot/$name")" || fail "Cannot hash saved $name."
+    digest="$(hash_file "$snapshot/$name")" || fail "Cannot hash saved $name."
     grep -qxF "$digest $name" "$journal/checksums" || fail "Saved $name differs; recover using $journal."
   fi
 done
@@ -407,7 +409,7 @@ fi
 owner_load || fail 'Could not read ownership at the target; recover the handoff.'
 trusted=yes
 owner_save "$owner_id" || fail 'Could not claim the target; recover the handoff.'
-owner_hash="$(git -C "$root" hash-object --no-filters "$store/ownership")" || fail 'Cannot verify target ownership.'
+owner_hash="$(hash_file "$store/ownership")" || fail 'Cannot verify target ownership.'
 write_field target-owner-hash "$owner_hash"
 if [ "$command" = start ]; then
   taskflow_project_claim "$gitdir" "$project_relative" || fail 'Cannot record the target project; recover the handoff.'

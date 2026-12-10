@@ -1641,18 +1641,11 @@ echo "== complete rolls back doc status when archive fails =="
 # hooks/ tree with a failing archive exercises the rollback path with no
 # production test flag.
 roll="$tmp/rollback-hooks"
-mkdir -p "$roll"
-cp "$HERE/task" "$roll/task"
 # Use the real completion gate and its dependencies so the archive stub is
 # the only injected failure.
-cp "$HERE/task-id" "$roll/task-id"
-cp "$HERE/completion-gate" "$roll/completion-gate"
-cp "$HERE/approval-check" "$roll/approval-check"
-cp "$HERE/repository-rule-checks" "$roll/repository-rule-checks"
-cp "$HERE/markdown-field" "$roll/markdown-field"
-cp "$HERE/version-baseline" "$roll/version-baseline"
+cp -R "$HERE" "$roll"
 printf '%s\n' '#!/bin/sh' 'echo "archive stub: forced failure"' 'exit 1' > "$roll/archive"
-chmod +x "$roll/archive" "$roll/task-id" "$roll/completion-gate" "$roll/approval-check" "$roll/task"
+chmod +x "$roll/archive"
 rf="$tmp/rollback-root"
 mkdir -p "$rf"
 bash "$roll/task" intake "Rollback smoke goal." "fixture" --root "$rf" >/dev/null
