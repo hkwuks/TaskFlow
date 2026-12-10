@@ -12,7 +12,10 @@ slug="${new_branch#*/}"
 [[ "$slug" != "$new_branch" && "$slug" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || exit 2
 git check-ref-format --branch "$new_branch" >/dev/null || exit 2
 owner_identity
-root="$(git rev-parse --show-toplevel)"
+taskflow_project_resolve "$PWD" || { echo "${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}" >&2; exit 1; }
+root="$TASKFLOW_PROJECT_GIT_ROOT"
+[ -n "$root" ] || { echo 'Choose a Git checkout before starting a worktree.' >&2; exit 1; }
+project_relative="$TASKFLOW_PROJECT_RELATIVE"
 [ ! -f "$(git -C "$root" rev-parse --absolute-git-dir)/commondir" ] || { echo 'Run start-worktree from the base checkout.' >&2; exit 1; }
 if ! git -C "$root" rev-parse --verify "refs/heads/$base^{commit}" >/dev/null 2>&1 && [ -z "$(git -C "$root" rev-list -1 --all)" ]; then
   echo 'No initial Git commit. Confirm which files belong in the baseline before making the first commit.' >&2; exit 3
@@ -27,6 +30,8 @@ fi
 [ ! -L "$root/$parent" ] || { echo "Unexpected symlink at $root/$parent." >&2; exit 1; }
 target="$root/$parent/$slug"
 sha="$(bash "$HERE/branch-base" "$root" "$base")"
+taskflow_project_at_commit "$root" "$sha" "$project_relative" || {
+  echo "Commit the declaration and project directory $project_relative to the selected base before creating a branch." >&2; exit 1; }
 trees="$(git -C "$root" worktree list --porcelain)"
 while IFS= read -r line; do
   case "$line" in 'worktree '*) candidate="${line#worktree }" ;; *) continue ;; esac
@@ -39,9 +44,10 @@ while IFS= read -r line; do
     printf 'Skipping %s: missing or indirect worktree path.\n' "$candidate" >&2; continue
   fi
   ownership="$(bash "$HERE/worktree-owner" status --root "$candidate" 2>/dev/null)" || ownership=invalid
-  read -r ownership_state _ ownership_detail _ <<< "$ownership"
+  read -r ownership_state ownership_observation ownership_detail _ <<< "$ownership"
   if [ "$ownership_state" != released ]; then
     reason=''
+    if [[ "$ownership_observation" = reason=* ]]; then ownership_detail="$ownership_observation"; fi
     if [[ "$ownership_detail" = reason=* ]]; then reason=" (${ownership_detail#reason=})"; fi
     printf 'Skipping %s: ownership %s%s.\n' "$candidate" "$ownership_state" "$reason" >&2
     continue
@@ -51,8 +57,9 @@ while IFS= read -r line; do
   fi
   old_task="${archive%%|*}"
   # Status is a discovery hint. The handoff itself verifies under its lock.
-  if bash "$HERE/reuse-worktree" try-start "$old_task" "$new_branch" "$base" "$sha" --root "$candidate"; then
+  if bash "$HERE/reuse-worktree" try-start "$old_task" "$new_branch" "$base" "$sha" --project "$project_relative" --root "$candidate"; then
     printf 'Task workspace: %s\nBranch: %s\nBase: %s %s\n' "$candidate_dir/$slug" "$new_branch" "$base" "$sha"
+    [ -z "$project_relative" ] || printf 'Task project: %s/%s\n' "$candidate_dir/$slug" "$project_relative"
     exit 0
   else
     result=$?
@@ -68,5 +75,7 @@ gitdir="$(git -C "$root" rev-parse --absolute-git-dir)"
 taskflow_ledger_acquire "$gitdir" || { echo "Created $root; inspect ownership and verify the base before planning." >&2; exit 1; }
 trap taskflow_ledger_release EXIT
 owner_load && [ "$branch" = "refs/heads/$new_branch" ] && [ "$head" = "$sha" ] &&
+  taskflow_project_claim "$gitdir" "$project_relative" &&
   owner_join yes && entry_record "$base" "$sha" || { echo 'Created worktree; could not register its verified start.' >&2; exit 1; }
 printf 'Task workspace: %s\nBranch: %s\nBase: %s %s\n' "$target" "$new_branch" "$base" "$sha"
+[ -z "$project_relative" ] || printf 'Task project: %s/%s\n' "$target" "$project_relative"

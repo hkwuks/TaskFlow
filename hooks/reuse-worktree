@@ -8,7 +8,7 @@ source "$HERE/ledger-lock"
 source "$HERE/worktree-owner"
 source "$HERE/worktree-entry"
 source "$HERE/worktree-archive"
-usage() { echo 'usage: reuse-worktree start <archived-task> <new-branch> <base-branch> <auto|verified-base-sha> [--confirmed-idle] [--root <worktree>] | resume <archived-current-task> <target-task> <target-branch> <snapshot-id> [--confirmed-idle] [--root <worktree>] | park <archived-task> <base-branch> [--root <worktree>] | recover --confirmed-idle [--root <worktree>]' >&2; exit 2; }
+usage() { echo 'usage: reuse-worktree start <archived-task> <new-branch> <base-branch> <auto|verified-base-sha> [--confirmed-idle] [--project <relative-directory>] [--root <worktree>] | resume <archived-current-task> <target-task> <target-branch> <snapshot-id> [--confirmed-idle] [--root <worktree>] | park <archived-task> <base-branch> [--root <worktree>] | recover --confirmed-idle [--root <worktree>]' >&2; exit 2; }
 failure_status=1
 fail() { echo "$*" >&2; exit "$failure_status"; }
 [ "$#" -ge 1 ] || usage
@@ -16,9 +16,11 @@ command="$1"; shift
 # Automatic selection may skip an ineligible candidate only before handoff.
 if [ "$command" = try-start ]; then command=start; failure_status=4; fi
 root='.'
+project_relative=''
 args=()
 while [ "$#" -gt 0 ]; do
   if [ "$1" = --root ]; then [ "$#" -eq 2 ] || usage; root="$2"; shift 2
+  elif [ "$1" = --project ]; then [ "$#" -ge 2 ] && [ "$command" = start ] || usage; project_relative="$2"; shift 2
   else args+=("$1"); shift; fi
 done
 confirmed=no
@@ -45,11 +47,11 @@ if { [ "$failure_status" -eq 4 ] || [ "$command" = park ]; } && awk -v path="$ro
   fail 'Git worktree is locked; preserve it.'
 fi
 case "$root$gitdir" in *$'\n'*|*$'\r'*) fail 'Worktree paths with newlines require manual handling.' ;; esac
-taskflow_ledger_acquire "$gitdir" allow-pending || fail 'Ledger lock is busy or stale; inspect the owner before removing an empty lock directory.'
+taskflow_ledger_acquire "$gitdir" allow-pending || fail "$(taskflow_ledger_message)"
 trap taskflow_ledger_release EXIT
 [ "$(git -C "$root" rev-parse --absolute-git-dir)" = "$gitdir" ] || fail 'Worktree identity changed before handoff.'
 store="$gitdir/taskflow"; journal="$store/handoff.pending"
-ledgers='evidence released declarations external released.discarded capability-contexts capability-pending capability-revisions archived-worktree'
+ledgers='evidence released declarations external released.discarded capability-contexts capability-pending capability-revisions archived-worktree current-project'
 read_field() { [ -f "$journal/$1" ] && [ ! -L "$journal/$1" ] || fail "Invalid handoff record: $1"; cat "$journal/$1"; }
 write_field() { printf '%s\n' "$2" > "$journal/$1.tmp"; mv "$journal/$1.tmp" "$journal/$1"; }
 if [ "$command" = recover ]; then
@@ -120,6 +122,14 @@ if [ "$command" = recover ]; then
         fi
       fi
     done
+  fi
+  if [ "$mode" = start ] && [ -f "$journal/new-project" ] && [ -f "$store/current-project" ] &&
+     [ "$(read_field phase)" = switched ] &&
+     { [ ! -f "$snapshot/current-project" ] || ! cmp -s "$store/current-project" "$snapshot/current-project"; }; then
+    [ "$(taskflow_project_binding "$gitdir")" = "$(read_field new-project)" ] || fail 'Unexpected live project binding.'
+    [ ! -e "$journal/target-current-project" ] && [ ! -L "$journal/target-current-project" ] ||
+      fail 'Recovery copy of the project binding already exists.'
+    mv "$store/current-project" "$journal/target-current-project" || fail 'Cannot preserve the target project binding.'
   fi
   status="$(git -C "$root" status --porcelain --untracked-files=all --ignore-submodules=none)" || fail 'Cannot inspect worktree during recovery.'
   [ -z "$status" ] || fail 'Worktree changed during handoff; inspect before recovery.'
@@ -232,11 +242,19 @@ if [ "$command" = start ] || [ "$command" = park ]; then
   else
     [ "$expected" != auto ] || expected="$base_sha"
     [ "$base_sha" = "$expected" ] || { echo 'Base branch differs from the verified commit.' >&2; exit 1; }
+    taskflow_project_at_commit "$root" "$base_sha" "$project_relative" ||
+      fail 'The selected project is not declared in the verified base.'
     if git -C "$root" show-ref --verify --quiet "refs/heads/$new_branch"; then fail 'New branch already exists.'; fi
   fi
 else
   base_sha="$expected"
-  git -C "$root" cat-file -e "$base_sha:TaskFlowDocs/achieved/$target_task/plan.md" 2>/dev/null || fail 'Snapshot archive commit or task is unavailable.'
+  project_relative="$(taskflow_project_read_binding "$target_snapshot/current-project")" ||
+    fail 'Snapshot project binding is invalid.'
+  if [ "$project_relative" = . ]; then project_relative=''; fi
+  taskflow_project_at_commit "$root" "$base_sha" "$project_relative" ||
+    fail 'Snapshot project is not declared in its archive commit.'
+  git -C "$root" cat-file -e "$base_sha:${project_relative:+$project_relative/}TaskFlowDocs/achieved/$target_task/plan.md" 2>/dev/null ||
+    fail 'Snapshot archive commit or task is unavailable.'
   if git -C "$root" show-ref --verify --quiet "refs/heads/$new_branch"; then
     [ "$(git -C "$root" rev-parse --verify "refs/heads/$new_branch^{commit}")" = "$base_sha" ] || fail 'Target branch differs from its snapshot commit.'
   else
@@ -255,7 +273,10 @@ else
 fi
 # An inherited archive can appear in every branch. A released session on an
 # unfinished branch does not make that archive the current task.
-for active in "$root"/TaskFlowDocs/*/plan.md; do
+archive_project="$(taskflow_project_binding "$gitdir")" || fail 'Archived project binding is invalid.'
+if [ "$archive_project" = . ]; then archive_project=''; fi
+archive_docs="${archive_project:+$archive_project/}TaskFlowDocs"
+for active in "$root/$archive_docs"/*/plan.md; do
   [ -f "$active" ] || continue
   task_path="${active%/plan.md}"; task_name="${task_path##*/}"
   case "$task_name" in achieved|repository-docs) continue ;; esac
@@ -263,28 +284,28 @@ for active in "$root"/TaskFlowDocs/*/plan.md; do
     fail "The current task $task_name is still active; choose another worktree."
   fi
   fork="$(git -C "$root" merge-base "$old_sha" "$base_sha")" || fail 'Cannot verify active tasks against a common base.'
-  git -C "$root" diff --quiet "$fork" "$old_sha" -- "TaskFlowDocs/$task_name" || fail "Active task $task_name has branch-specific work; choose another worktree."
+  git -C "$root" diff --quiet "$fork" "$old_sha" -- ":(literal)$archive_docs/$task_name" || fail "Active task $task_name has branch-specific work; choose another worktree."
 done
 archive="$(worktree_archive_resolve "$root")" || fail 'Cannot verify which task was archived in this worktree.'
 IFS='|' read -r bound_task archive_sha archive_branch <<< "$archive"
 [ "$bound_task" = "$old_task" ] || fail "Worktree archived task is $bound_task, not $old_task."
 [ "$archive_sha" = "$old_sha" ] || fail 'Worktree commit changed before validating the archive.'
 for doc in prd.md plan.md; do
-  path="TaskFlowDocs/achieved/$old_task/$doc"
+  path="$archive_docs/achieved/$old_task/$doc"
   git -C "$root" cat-file -e "HEAD:$path" 2>/dev/null || fail "Archived $doc is not committed."
   [ -f "$root/$path" ] && [ ! -L "$root/$path" ] || fail "Archived $doc is invalid."
   [ "$(bash "$HERE/markdown-field" Status "$root/$path")" = completed ] || fail "Archived $doc is not completed."
 done
-prd_version="$(bash "$HERE/markdown-field" 'Task version' "$root/TaskFlowDocs/achieved/$old_task/prd.md")" || fail 'Cannot read archived PRD version.'
-plan_version="$(bash "$HERE/markdown-field" 'Task version' "$root/TaskFlowDocs/achieved/$old_task/plan.md")" || fail 'Cannot read archived plan version.'
+prd_version="$(bash "$HERE/markdown-field" 'Task version' "$root/$archive_docs/achieved/$old_task/prd.md")" || fail 'Cannot read archived PRD version.'
+plan_version="$(bash "$HERE/markdown-field" 'Task version' "$root/$archive_docs/achieved/$old_task/plan.md")" || fail 'Cannot read archived plan version.'
 [ -n "$prd_version" ] && [ "$prd_version" = "$plan_version" ] || fail 'Archived task versions disagree.'
-git -C "$root" cat-file -e HEAD:TaskFlowDocs/todo.md 2>/dev/null || fail 'Archived Todo is not committed.'
+git -C "$root" cat-file -e "HEAD:$archive_docs/todo.md" 2>/dev/null || fail 'Archived Todo is not committed.'
 awk -v needle="- Task: \`TaskFlowDocs/achieved/$old_task/\`" '
   function flush() { if (link) { count++; if (status == "done") done++ } }
   /^## / { flush(); link=0; status=""; next }
   { sub(/\r$/, ""); if ($0 == needle) link=1; if (/^- Status: /) status=substr($0, 11) }
   END { flush(); exit !(count > 0 && done == count) }
-' "$root/TaskFlowDocs/todo.md" || fail 'Archived Todos are missing or unfinished.'
+' "$root/$archive_docs/todo.md" || fail 'Archived Todos are missing or unfinished.'
 for name in $ledgers; do
   if [ -e "$store/$name" ] || [ -L "$store/$name" ]; then [ -f "$store/$name" ] && [ ! -L "$store/$name" ] || fail "Invalid ledger: $name"; fi
 done
@@ -323,6 +344,7 @@ write_field old-task "$old_task"; write_field old-branch "$old_branch"; write_fi
 write_field archive-branch "$archive_branch"
 write_field old-root "$root"; write_field target-root "$target_root"
 write_field base-branch "$base_branch"; write_field base-sha "$base_sha"; write_field new-branch "$new_branch"; write_field snapshot "$snapshot"
+if [ "$command" = start ]; then write_field new-project "${project_relative:-.}"; fi
 write_field mode "$command"
 if [ "$command" = resume ]; then write_field target-task "$target_task"; write_field target-id "$snapshot_id"; fi
 : > "$journal/files.tmp"
@@ -387,7 +409,10 @@ trusted=yes
 owner_save "$owner_id" || fail 'Could not claim the target; recover the handoff.'
 owner_hash="$(git -C "$root" hash-object --no-filters "$store/ownership")" || fail 'Cannot verify target ownership.'
 write_field target-owner-hash "$owner_hash"
-if [ "$command" = start ]; then entry_record "$base_branch" "$base_sha" || fail 'Cannot record planning base; recover the handoff.'; fi
+if [ "$command" = start ]; then
+  taskflow_project_claim "$gitdir" "$project_relative" || fail 'Cannot record the target project; recover the handoff.'
+  entry_record "$base_branch" "$base_sha" || fail 'Cannot record planning base; recover the handoff.'
+fi
 write_field phase verified
 mv "$journal" "$snapshot/journal" || fail 'Could not preserve completed handoff journal.'
 printf 'Handoff %s: %s on branch %s at %s. Previous ledger snapshot: %s\n' "$command" "$root" "$new_branch" "$base_sha" "$snapshot"

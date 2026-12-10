@@ -9,15 +9,23 @@ mode="$1"; root="$2"; task_dir="$3"
 case "$mode" in approve|complete) ;; *) fail 'Use approve or complete.' ;; esac
 
 plan="$task_dir/plan.md"
-source_file="$root/CONTRIBUTING.md"
-if [ ! -f "$source_file" ] || [ -L "$source_file" ]; then source_file=/dev/null; fi
-if ! grep -Eq '^## TaskFlow required checks[[:space:]]*$' "$source_file" &&
+sources=(/dev/null)
+if [ -f "$root/CONTRIBUTING.md" ]; then sources+=("$root/CONTRIBUTING.md"); fi
+git_root="$(git -C "$root" rev-parse --show-toplevel 2>/dev/null || true)"
+if [ -n "$git_root" ] && [ "$(cd "$git_root" && pwd -P)" != "$(cd "$root" && pwd -P)" ] &&
+   [ -f "$git_root/CONTRIBUTING.md" ]; then
+  sources+=("$git_root/CONTRIBUTING.md")
+fi
+if ! grep -Eq '^## TaskFlow required checks[[:space:]]*$' "${sources[@]}" &&
    ! grep -Eq '^(- Approved repository checks:|## Repository Rule Checks[[:space:]]*$)' "$plan"; then
   exit 0
 fi
 [ ! -L "$root/CONTRIBUTING.md" ] && [ ! -L "$root/TaskFlowDocs" ] &&
   [ ! -L "$task_dir" ] && [ ! -L "$plan" ] ||
   fail 'Use direct paths for the repository rule source and Plan.'
+for source_file in "${sources[@]}"; do
+  [ ! -L "$source_file" ] || fail 'Use a direct path for each repository rule source.'
+done
 
 # Match sections and fields outside fenced examples.
 markdown_scan='
@@ -49,11 +57,12 @@ rows="$(awk -v mode="$mode" '
   FNR == 1 {
     if (fence != "") fail("Unclosed Markdown fence in the rule source.")
     section = ""
+    source_sections = 0
   }
 '"$markdown_scan"'
   /^## / {
     section = $0
-    if (FILENAME == ARGV[1]) {
+    if (FILENAME != ARGV[ARGC-1]) {
       if (section == "## TaskFlow required checks" && ++source_sections > 1)
         fail("Use one TaskFlow required checks section in CONTRIBUTING.md.")
     } else if (section == "## Repository Rule Checks" && ++plan_sections > 1) {
@@ -61,7 +70,7 @@ rows="$(awk -v mode="$mode" '
     }
     next
   }
-  FILENAME == ARGV[1] {
+  FILENAME != ARGV[ARGC-1] {
     if (section != "## TaskFlow required checks" || $0 ~ /^[[:space:]]*$/) next
     if ($0 !~ ("^- " id ": +[^[:space:]]"))
       fail("Malformed declaration in CONTRIBUTING.md at line " FNR ".")
@@ -148,7 +157,7 @@ rows="$(awk -v mode="$mode" '
     for (key in results)
       if (!(key in required)) fail("Unknown repository rule result " key ".")
   }
-' "$source_file" "$plan")" || fail "$(printf '%s\n' "$rows" | tail -n 1)"
+' "${sources[@]}" "$plan")" || fail "$(printf '%s\n' "$rows" | tail -n 1)"
 [ -n "$rows" ] || exit 0
 
 verify_evidence() {

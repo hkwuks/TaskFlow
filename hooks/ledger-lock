@@ -3,27 +3,47 @@
 taskflow_ledger_acquire() {
   local gitdir="$1" store guard
   TASKFLOW_LEDGER_LOCK=''
+  TASKFLOW_LEDGER_ERROR=''
   store="$gitdir/taskflow"
-  [ ! -L "$store" ] || return 1
-  mkdir -p "$store" 2>/dev/null || return 1
-  [ -d "$store" ] && [ ! -L "$store" ] || return 1
+  if [ -L "$store" ] || ! mkdir -p "$store" 2>/dev/null || [ ! -d "$store" ]; then
+    TASKFLOW_LEDGER_ERROR=storage-unavailable
+    return 1
+  fi
   # Some mkdir implementations can report success to two racing callers.
   # Bash noclobber creates a regular file exclusively. Hold it only while
   # creating the directory so a second caller observes an existing lock.
   guard="$store/.ledger-lock.creating"
-  [ ! -e "$guard" ] && [ ! -L "$guard" ] || return 1
-  (set -C; : > "$guard") 2>/dev/null || return 1
-  if ! mkdir "$store/.ledger-lock" 2>/dev/null; then
-    rm -f "$guard"
+  if [ -e "$guard" ] || [ -L "$guard" ] || ! (set -C; : > "$guard") 2>/dev/null; then
+    TASKFLOW_LEDGER_ERROR=storage-unavailable
+    if [ -f "$guard" ] && [ ! -L "$guard" ]; then TASKFLOW_LEDGER_ERROR=lock-creating; fi
     return 1
   fi
-  rm -f "$guard" || return 1
+  if ! mkdir "$store/.ledger-lock" 2>/dev/null; then
+    TASKFLOW_LEDGER_ERROR=storage-unavailable
+    if [ -d "$store/.ledger-lock" ] && [ ! -L "$store/.ledger-lock" ]; then TASKFLOW_LEDGER_ERROR=lock-held; fi
+    rm -f "$guard" 2>/dev/null || TASKFLOW_LEDGER_ERROR=storage-unavailable
+    return 1
+  fi
+  if ! rm -f "$guard" 2>/dev/null; then
+    TASKFLOW_LEDGER_ERROR=storage-unavailable
+    return 1
+  fi
   TASKFLOW_LEDGER_LOCK="$store/.ledger-lock"
   if [ "${2:-}" != allow-pending ] && { [ -e "$store/handoff.pending" ] || [ -L "$store/handoff.pending" ]; }; then
     taskflow_ledger_release
+    TASKFLOW_LEDGER_ERROR=handoff-pending
     return 1
   fi
   return 0
+}
+
+taskflow_ledger_message() {
+  case "${TASKFLOW_LEDGER_ERROR:-}" in
+    lock-creating) printf '%s\n' 'Another operation is reserving the TaskFlow ledger lock. Retry after it finishes.' ;;
+    lock-held) printf '%s\n' 'The TaskFlow ledger lock is held. Retry after the active operation finishes.' ;;
+    handoff-pending) printf '%s\n' 'A TaskFlow handoff is pending. Inspect its recovery record before writing or releasing.' ;;
+    *) printf '%s\n' 'Cannot write the TaskFlow Git ledger. Check the Git metadata path and write permissions, then retry.' ;;
+  esac
 }
 taskflow_ledger_release() {
   [ -n "${TASKFLOW_LEDGER_LOCK:-}" ] || return 0

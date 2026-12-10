@@ -6,6 +6,8 @@ source "$HERE/task-run-context"
 source "$HERE/run-schedule"
 source "$HERE/ledger-lock"
 source "$HERE/worktree-owner"
+load_run_owner() { local root="$run_worktree"; owner_load; }
+join_run_writer() { local root="$run_worktree"; owner_join no; }
 hold_parent_ledger() {
   local TASKFLOW_LEDGER_LOCK=''
   taskflow_ledger_acquire "$1" || return 1
@@ -19,13 +21,13 @@ usage() {
 action="$1"; todo="$2"; version="$3"; shift 3
 case "$action:$#" in list:0|due:2|show:1|claim:1|claim:4|recover:2|recover:5|save:6|closeout:4) ;; *) usage ;; esac
 [[ "$version" =~ ^v[1-9][0-9]*$ ]] || usage
-root="$(git rev-parse --show-toplevel)" || exit 2
-gitdir="$(git rev-parse --absolute-git-dir)" || exit 2
+run_project "$PWD"
+gitdir="$(git -C "$run_worktree" rev-parse --absolute-git-dir)" || exit 2
 case "$action" in
   list|show|due) ;;
   *)
     [ -f "$gitdir/commondir" ] || blocked 'Select the designated linked task worktree.'
-    taskflow_ledger_acquire "$gitdir" || blocked 'Worktree busy or handoff pending; retry.'
+    taskflow_ledger_acquire "$gitdir" || blocked "$(taskflow_ledger_message)"
     temporary=''; lease_tmp=''; parent_lock=''
     cleanup() {
       [ -z "$temporary" ] || rm -f -- "$temporary"
@@ -54,7 +56,8 @@ if [ "$action" != show ]; then
   phase="$(bash "$HERE/markdown-field" Status "$base/plan.md")"
   case "$phase" in in_progress|checking) ;; *) blocked "Task cannot run in phase $phase." ;; esac
   direct_path "$base" prd.md && bash "$HERE/completion-gate" --approval-only "$base" >/dev/null || blocked 'Task approval is unavailable.'
-  owner_identity && owner_load && [ "$branch" != @detached ] || blocked 'Select a named task branch with a stable session ID.'
+  owner_identity && load_run_owner && [ "$branch" != @detached ] || blocked 'Select a named task branch with a stable session ID.'
+  taskflow_project_claim "$gitdir" "$run_scope" || blocked 'Select the verified project checkout for this research task.'
   schedule_read "$base/plan.md"
   [ "$scheduled" != yes ] || schedule_checkout_check "$root"
 fi
@@ -69,7 +72,7 @@ if [ "$action" = closeout ]; then
     printf 'host\t%s\t%s\n' "$3" "$4"; exit 0
   fi
   [ "$host_state" != ended ] || blocked 'A final host receipt is already recorded.'
-  owner_join no || blocked 'Could not register worktree writer.'
+  join_run_writer || blocked 'Could not register worktree writer.'
   folder="$base/runs/$version"
   mkdir -p -- "$folder"
   temporary="$(mktemp "$folder/.closeout.XXXXXXXX")"
@@ -123,7 +126,7 @@ case "$action" in
       printf 'occupied\t%s\t%s\n' "$holder" "$claim_id" >&2
       exit 3
     fi
-    owner_join no || blocked 'Could not register worktree writer.'
+    join_run_writer || blocked 'Could not register worktree writer.'
     mkdir -p -- "$leases"
     lease_tmp="$(mktemp "$leases/claim.XXXXXXXXXXXX")"
     claim_id="${lease_tmp##*/}"
@@ -155,7 +158,7 @@ case "$action" in
         blocked 'Parent checkout changed. Retry after reviewing the relationship.'
       [ "$claimed_parent" = "$parent_basis" ] || blocked 'Parent basis changed during execution. Recover and review this window before saving.'
     fi
-    owner_join no || blocked 'Could not register worktree writer.'
+    join_run_writer || blocked 'Could not register worktree writer.'
     mkdir -p -- "$folder"
     temporary="$(mktemp "$folder/.checkpoint.XXXXXXXX")"
     if [ -f "$file" ]; then cat "$file" > "$temporary"; fi

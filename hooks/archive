@@ -10,7 +10,14 @@
 # exact stage lines. The archive commit belongs on the current branch.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-task="$1"; root="${2:-$(git rev-parse --show-toplevel 2>/dev/null || echo "$PWD")}"
+source "$HERE/project-scope"
+task="$1"; selection=auto
+if [ "$#" -ge 2 ]; then selection=exact; fi
+taskflow_project_resolve "${2:-$PWD}" "$selection" ||
+  { echo "${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}" >&2; exit 1; }
+root="$TASKFLOW_PROJECT_ROOT"
+project_relative="$TASKFLOW_PROJECT_RELATIVE"
+archive_git_root="$TASKFLOW_PROJECT_GIT_ROOT"
 # Before the name is joined into a path, not after: every check below is a test
 # on `$docs/$task`, so a name carrying `..` is answered by the join rather than
 # by this script. The `mv` at the end is the one that can carry a directory from
@@ -23,7 +30,7 @@ if [ -n "$git_dir" ] && [ -f "$git_dir/commondir" ]; then
   token="${TASKFLOW_WRITER_TOKEN:-}"
   if [ "${token%/*}" != "$git_dir/taskflow/.ledger-lock" ] ||
     [[ "${token##*/}" != writer.* ]] || [ ! -f "$token" ] || [ -L "$token" ]; then
-    taskflow_ledger_acquire "$git_dir" || { echo 'Worktree busy or handoff pending.' >&2; exit 1; }
+    taskflow_ledger_acquire "$git_dir" || { taskflow_ledger_message >&2; exit 1; }
     trap 'if [ -n "$token" ]; then rm -f "$token"; fi; taskflow_ledger_release' EXIT
     token=''
     token="$(mktemp "$TASKFLOW_LEDGER_LOCK/writer.XXXXXXXX")" || exit 1
@@ -142,7 +149,15 @@ if [ -n "$local_only_src" ]; then
     # *is* the base checkout and `root` already is it.
     if [ -f "$git_dir/commondir" ]; then
       common="$(cd "$git_dir" 2>/dev/null && cd "$(cat commondir)" 2>/dev/null && pwd -P 2>/dev/null)" || common=""
-      if [ -n "$common" ]; then base_root="$(cd "$common/.." 2>/dev/null && pwd -P 2>/dev/null)" || true; fi
+      if [ -n "$common" ]; then
+        base_root="$(cd "$common/.." 2>/dev/null && pwd -P 2>/dev/null)" || true
+        if [ -n "$base_root" ] && [ -n "$project_relative" ]; then
+          base_root="$base_root/$project_relative"
+          if ! taskflow_project_resolve "$base_root" exact || [ "$TASKFLOW_PROJECT_RELATIVE" != "$project_relative" ]; then
+            base_root=''
+          fi
+        fi
+      fi
     else
       base_root="$(cd "$root" 2>/dev/null && pwd -P 2>/dev/null)"
     fi
@@ -379,9 +394,13 @@ echo "archive OK: $task -> achieved, Todo done"
 # The hook does not stage or commit. Print the exact stage so the
 # Agent cannot miss the deletion half of the mv, and pin the branch rule: the
 # archive commit belongs on the current worktree branch, not on main.
-printf '%s\n' \
-  "Stage (commit on the current branch; do not switch to main for this commit):" \
-  "  git add -A -- 'TaskFlowDocs/$task' 'TaskFlowDocs/achieved/$task' 'TaskFlowDocs/todo.md'"
+printf '%s\n' "Stage (commit on the current branch; do not switch to main for this commit):"
+if [ -n "$project_relative" ]; then
+  printf '  git -C %q add -A -- %q %q %q\n' "$archive_git_root" \
+    "$project_relative/TaskFlowDocs/$task" "$project_relative/TaskFlowDocs/achieved/$task" "$project_relative/TaskFlowDocs/todo.md"
+else
+  printf '%s\n' "  git add -A -- 'TaskFlowDocs/$task' 'TaskFlowDocs/achieved/$task' 'TaskFlowDocs/todo.md'"
+fi
 # Retain the archived worktree for a later explicit handoff; branch cleanup is separate.
 git_dir="$(git -C "$root" rev-parse --absolute-git-dir 2>/dev/null || true)"
 if [ -n "$git_dir" ] && [ -f "$git_dir/commondir" ]; then

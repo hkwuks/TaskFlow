@@ -121,6 +121,8 @@ TaskFlow 从不在 base 工作区里写任务文档：每个任务使用独立�
 
 ## Todo 收件箱
 
+同一个 Git 仓库包含多个项目时，在 Git 根目录添加 `.taskflow-projects`，每行填写一个相对于仓库根的项目目录。每个声明的项目有自己的 `TaskFlowDocs`。Git 工作树和分支基线仍按仓库管理。发现已有但未声明的目录时会提示核实。详见[项目归属规则](skills/taskflow/SKILL.md#project-scope-in-a-git-repository)。
+
 TaskFlow 只自动用于仓库开发需求：功能、Bug 修复、重构、测试、配置/构建/CI 变更。**发布是例外**——它直接在 base 检出上执行 `RELEASE.md`，不创建 Todo 条目、任务目录、分支，也不写 PRD/Plan；它的记录是 `CHANGELOG.md` 段落与 GitHub Release 正文。只读解释、翻译、状态查询、研究、审查和诊断不会创建 Todo 或任务文档；若之后要求实施，再从该实施请求开始进入流程。用户显式调用 `$taskflow` 时，规划或研究也会进入流程。对于适用请求，应先记录到所选 Todo 存储：默认是本地 `TaskFlowDocs/todo.md`，也可显式配置远端 Issue 仓库；条目按 `inbox → clarified → promoted → in_progress → done/cancelled` 演进，提升后创建 `prd.md`、按需创建 `spec.md` 和 `plan.md`，批准后才进入实施。
 
 验证通过后，TaskFlow 将整个任务目录移入 `TaskFlowDocs/achieved/<task-id>/`，同步 Todo 的任务路径和 `done` 状态，并确认活动路径已不存在。已归档任务只读；其 `old/vN/` 历史仅在当前文档或版本摘要需要时才读取。之后若新工作属于该已完成交付物，先将目录取回活动根目录，记录 Todo 来源与重新打开原因，创建新的 Task version，并在修改实现前重新经过批准门禁。

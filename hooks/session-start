@@ -18,6 +18,7 @@ export LC_ALL
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PLUGIN_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+source "$SCRIPT_DIR/project-scope"
 
 # Command hooks receive the event JSON on stdin. Empty input remains
 # compatible with direct CLI invocation and older hook hosts.
@@ -155,9 +156,6 @@ event_session_id="$(printf '%s\n' "$event_fields" | sed -n '3p')"
 if [ -n "$event_name" ] && [ "$event_name" != "SessionStart" ]; then
   exit 0
 fi
-if [ -n "$event_cwd" ] && [ -d "$event_cwd" ]; then
-  export TASKFLOW_REPO_ROOT="$event_cwd"
-fi
 if [ -n "$event_session_id" ]; then
   export TASKFLOW_SESSION_ID="$event_session_id"
 fi
@@ -165,10 +163,15 @@ export TASKFLOW_SESSION_CWD="$event_cwd"
 # Register a participating session before writing any task records. A busy
 # handoff can move the checkout, so defer the rest of startup on failure.
 session_root="${TASKFLOW_SESSION_CWD:-${TASKFLOW_REPO_ROOT:-.}}"
-session_gitdir="$(git -C "$session_root" rev-parse --absolute-git-dir 2>/dev/null || true)"
-tree_root="$(git -C "$session_root" rev-parse --show-toplevel 2>/dev/null || true)"
 ownership_issue=''
-if [ -n "${TASKFLOW_SESSION_ID:-${CODEX_THREAD_ID:-${CLAUDE_CODE_SESSION_ID:-}}}" ] &&
+if taskflow_project_resolve "$session_root"; then
+  export TASKFLOW_REPO_ROOT="$TASKFLOW_PROJECT_ROOT"
+else
+  ownership_issue="${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}"
+fi
+tree_root="$TASKFLOW_PROJECT_GIT_ROOT"
+session_gitdir="$(git -C "$session_root" rev-parse --absolute-git-dir 2>/dev/null || true)"
+if [ -z "$ownership_issue" ] && [ -n "${TASKFLOW_SESSION_ID:-${CODEX_THREAD_ID:-${CLAUDE_CODE_SESSION_ID:-}}}" ] &&
    [ -f "$session_gitdir/commondir" ]; then
   if ! bash "$SCRIPT_DIR/worktree-owner" claim --root "$tree_root"; then
     ownership_issue='TaskFlow worktree registration failed. Check worktree-owner status, retry claim before writing, or select another worktree.'
@@ -193,11 +196,23 @@ else
     printf '%s\n' "$state_summary" >&2
     exit 1
   fi
-  if ! docs_context="$(bash "${PLUGIN_ROOT}/hooks/repository-docs-context" 2>&1)"; then
+  docs_mode=write
+  if [ -n "$tree_root" ] && [ ! -f "$TASKFLOW_REPO_ROOT/TaskFlowDocs/todo.md" ] &&
+     [ ! -f "$TASKFLOW_REPO_ROOT/TaskFlowDocs/remote-todos.conf" ] &&
+     [ ! -f "$TASKFLOW_REPO_ROOT/TaskFlowDocs/repository-docs/index.md" ]; then
+    docs_mode=read
+  fi
+  if ! docs_context="$(TASKFLOW_DOCS_CONTEXT_MODE="$docs_mode" bash "${PLUGIN_ROOT}/hooks/repository-docs-context" 2>&1)"; then
     printf '%s\n' "$docs_context" >&2
     exit 1
   fi
   state_summary="${state_summary}${state_summary:+$'\n'}${docs_context}"
+  if [ -n "$TASKFLOW_PROJECT_RELATIVE" ]; then
+    state_summary="$state_summary"$'\n'"- TaskFlow project: $TASKFLOW_PROJECT_RELATIVE (Git worktree: $tree_root)"
+  fi
+  if [ -n "$TASKFLOW_PROJECT_WARNINGS" ]; then
+    state_summary="$state_summary"$'\n'"$TASKFLOW_PROJECT_WARNINGS"
+  fi
   case "$event_session_id" in
     ''|*[!A-Za-z0-9._-]*) ;;
     *) [ -z "$state_summary" ] || state_summary="${state_summary}${state_summary:+$'\n'}- TaskFlow capability session ID: $event_session_id" ;;

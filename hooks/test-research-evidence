@@ -18,7 +18,9 @@ expect_error() {
     exit 1
   fi
 }
-declare_research() { printf '\n## Research Evidence\n\n- Mode: required\n'; }
+declare_research() {
+  printf '\n## Research Evidence\n\n- Mode: required\n\n## Research Acceptance\n\n- R1: Verify the result against its inputs.\n'
+}
 evidence_use() { printf '\n## Evidence Use\n\n- %s: %s\n' "$1" "$2"; }
 unknown_use() {
   printf '\n## Evidence Use\n\n- Unknown: Does the new client preserve local timestamps?\n- Impact: This constrains the portable parsing decision.\n- Verify: Replay the documented sample in both host environments.\n'
@@ -127,6 +129,10 @@ PLAN
 - Approved at: pending
 - Approved version: pending
 - Approved scope: pending
+
+## Research Delivery
+
+- R1 | required | reference/results.md | Compare the observed behavior with a recorded input.
 PLAN
 }
 prepare() {
@@ -190,6 +196,10 @@ expect_error 1 'reference/evidence.md is missing' task_command complete "$TASKFL
 [ ! -e "TaskFlowDocs/achieved/$TASKFLOW_TASK_ID" ]
 bash "$HERE/completion-gate" --approval-only "$task_dir"
 mv "$fixture/saved-evidence" "$task_dir/reference/evidence.md"
+expect_error 1 'no completed review for R1' bash "$HERE/completion-gate" "$task_dir"
+printf '\n## Research Delivery Review\n\n- R1 | verified | reference/evidence.md | Compared the result with its input.\n' >> "$task_dir/plan.md"
+expect_error 1 'missing or empty delivered file: reference/results.md' bash "$HERE/completion-gate" "$task_dir"
+printf '# Results\n\nObserved behavior from the checked input matched the acceptance criterion.\n' > "$task_dir/reference/results.md"
 bash "$HERE/completion-gate" "$task_dir"
 commit_fixture 'Record sourced research approval'
 

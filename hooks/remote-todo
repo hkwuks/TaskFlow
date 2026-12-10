@@ -61,11 +61,17 @@ if [ "$command" = create ]; then
   supplied_id=
   if [ "${1:-}" = --operation-id ]; then [ "$#" -ge 2 ] || usage; supplied_id="$2"; shift 2; fi
 fi
-root=.
+root=.; selection=auto
 if [ "$#" -gt 0 ]; then
   [ "$#" -eq 2 ] && [ "$1" = --root ] || usage
   root="$2"
+  selection=exact
 fi
+HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/project-scope"
+taskflow_project_resolve "$root" "$selection" ||
+  { echo "${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}" >&2; exit 2; }
+root="$TASKFLOW_PROJECT_ROOT"
 case "$command" in mode|mode-set|connect|validate|list|list-remote|snapshot|create|migrate-to-remote|migrate-to-local|promote|edit|stage|stage-task|reattach-task|reattach-todo|label|link|resolve|resolve-absent|ack-update) ;; *) usage ;; esac
 case "$command" in
   mode|validate|list|list-remote|promote) ;; # promote checks its base before reading the Issue

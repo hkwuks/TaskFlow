@@ -12,6 +12,7 @@ LC_ALL=C
 export LC_ALL
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+source "$SCRIPT_DIR/project-scope"
 bash_cmd="$(command -v bash)"
 command -v cygpath >/dev/null 2>&1 && bash_cmd="$(cygpath -w "$bash_cmd")"
 
@@ -814,17 +815,20 @@ esac
 case "$command" in
   intake|promote|unpromote|state|item-state|next|remove|progress|declared|unaided|correct-stage|external|recover|approve|complete)
     ledger_root=''
+    ledger_selection=auto
     ledger_args=("$@")
     for ((ledger_i=0; ledger_i<${#ledger_args[@]}; ledger_i++)); do
       if [ "${ledger_args[$ledger_i]}" = --root ] && [ $((ledger_i + 2)) -eq "${#ledger_args[@]}" ]; then
         ledger_root="${ledger_args[$((ledger_i + 1))]}"
       fi
     done
-    [ -n "$ledger_root" ] || ledger_root="$PWD"
+    if [ -n "$ledger_root" ]; then ledger_selection=exact; else ledger_root="$PWD"; fi
+    taskflow_project_resolve "$ledger_root" "$ledger_selection" || fail "${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}"
+    ledger_root="$TASKFLOW_PROJECT_ROOT"
     ledger_gitdir="$(git -C "$ledger_root" rev-parse --absolute-git-dir 2>/dev/null || true)"
     if [ -n "$ledger_gitdir" ]; then
       source "$SCRIPT_DIR/ledger-lock"
-      taskflow_ledger_acquire "$ledger_gitdir" || fail 'TaskFlow ledger handoff is active or needs recovery; command not started.'
+      taskflow_ledger_acquire "$ledger_gitdir" || fail "$(taskflow_ledger_message)"
       writer_token=''
       trap '[ -z "$writer_token" ] || rm -f "$writer_token"; taskflow_ledger_release; rm -rf "$work"' EXIT
       if [ -f "$ledger_gitdir/commondir" ]; then
@@ -870,11 +874,10 @@ split_root() {
       *) rest+=("$1"); shift ;;
     esac
   done
-  if [ -n "$root" ]; then
-    if [ -d "$root" ]; then root="$(cd "$root" && pwd -P)"; else fail "root not found: $root"; fi
-  else
-    root="$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)"
-  fi
+  local selection=auto
+  if [ -n "$root" ]; then selection=exact; else root="$PWD"; fi
+  taskflow_project_resolve "$root" "$selection" || fail "${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}"
+  root="$TASKFLOW_PROJECT_ROOT"
 }
 
 task_paths() {  # task_paths <root> <task>
@@ -1205,6 +1208,7 @@ case "$command" in
       if git -C "$root" rev-parse --git-dir >/dev/null 2>&1; then branch='detached HEAD'; else branch='unknown (not a Git repository)'; fi
     fi
     printf 'Task workspace: %s\nBranch: %s\n' "$workspace" "$branch"
+    if [ -n "$TASKFLOW_PROJECT_RELATIVE" ]; then printf 'Task project: %s\n' "$root"; fi
     echo 'Tell the user the task workspace and branch.'
     echo 'Before drafting, consider available capabilities (skills, tools, MCP, agents) for the current phase; use those that help, or work unaided.'
     ;;
@@ -2214,6 +2218,7 @@ STAGE_LINES
     bash "$SCRIPT_DIR/version-inheritance" approve "$base" || exit 1
     repository_checks="$(bash "$SCRIPT_DIR/repository-rule-checks" approve "$root" "$base")" || exit 1
     bash "$SCRIPT_DIR/research-planning" "$base" || exit 1
+    bash "$SCRIPT_DIR/research-delivery" approve "$base" || exit 1
     approved_at="$(date '+%Y-%m-%d %H:%M %z')"
     approved_scope=""
     [ -f "$prd" ] && approved_scope="PRD"

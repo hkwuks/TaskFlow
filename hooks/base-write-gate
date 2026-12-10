@@ -4,6 +4,7 @@ set -euo pipefail
 LC_ALL=C
 export LC_ALL
 HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/project-scope"
 fields="$(bash "$HERE/json-field" hook_event_name tool_name cwd session_id tool_input.file_path tool_input.command tool_input.input)" || exit 0
 {
   IFS= read -r event || true
@@ -30,8 +31,8 @@ case "$tool" in
 esac
 if [ -z "$paths" ]; then
   if [ "$tool" = apply_patch ] && [ -n "$(printf '%s' "$patch" | tr -d '[:space:]')" ]; then
-    root="$(git -C "${cwd:-$PWD}" rev-parse --show-toplevel 2>/dev/null)" || exit 0
-    if [ -f "$root/TaskFlowDocs/todo.md" ]; then
+    taskflow_project_resolve "${cwd:-$PWD}" || exit 0
+    if [ -f "$TASKFLOW_PROJECT_ROOT/TaskFlowDocs/todo.md" ] || [ -f "$TASKFLOW_PROJECT_ROOT/TaskFlowDocs/remote-todos.conf" ]; then
       printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"TaskFlow: patch targets could not be read; the edit was refused."}}'
     fi
   fi
@@ -50,10 +51,23 @@ while IFS= read -r path; do
     [ -n "$next" ] && [ "$next" != "$parent" ] || break
     parent="$next"
   done
-  gitinfo="$(git -C "$parent" rev-parse --show-toplevel --absolute-git-dir 2>/dev/null)" || continue
-  root="${gitinfo%%$'\n'*}"
-  gitdir="${gitinfo#*$'\n'}"
+  if ! taskflow_project_resolve "$parent"; then
+    printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"TaskFlow: cannot verify the project for this path. Check the project declaration and worktree, then retry."}}'
+    exit 0
+  fi
+  root="$TASKFLOW_PROJECT_GIT_ROOT"
+  [ -n "$root" ] || continue
+  project_root="$TASKFLOW_PROJECT_ROOT"
+  gitdir="$(git -C "$root" rev-parse --absolute-git-dir 2>/dev/null)" || continue
   if [ -f "$gitdir/commondir" ]; then
+    if [ "$project_root" = "$root" ]; then
+      case "$(git -C "$parent" rev-parse --show-prefix)" in
+        TaskFlowDocs/*) ;;
+        *)
+          bound="$(taskflow_project_binding "$gitdir")" || exit 1
+          if [ "$bound" != . ]; then project_root="$root/$bound"; fi ;;
+      esac
+    fi
     entry=write; task=""
     case "$path" in
       */TaskFlowDocs/*/plan.md|*/TaskFlowDocs/*/prd.md|*/TaskFlowDocs/*/spec.md)
@@ -64,14 +78,14 @@ while IFS= read -r path; do
         task_dir="${path%/*}"; task="${task_dir##*/}"
         if bash "$HERE/task-id" "$task" >/dev/null 2>&1; then entry=observe-plan; fi ;;
     esac
-    if ! bash "$HERE/worktree-entry" "$entry" "$root" "$task"; then
+    if ! bash "$HERE/worktree-entry" "$entry" "$project_root" "$task"; then
       printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"TaskFlow: writer or planning base unverified. Supply TASKFLOW_SESSION_ID, inspect worktree-owner status, and retry. For a new external task run TASKFLOW_BASE_BRANCH=<base> bash <plugin>/hooks/worktree-entry verify <worktree> first."}}'
       exit 0
     fi
     continue
   fi
-  [ -f "$root/TaskFlowDocs/todo.md" ] || continue
-  if [ "$deleting" = 0 ] && [ "${move:-0}" = 0 ] && [ "${path##*/}" = todo.md ] && [ "$(cd "$parent" && pwd -P)" = "$(cd "$root/TaskFlowDocs" && pwd -P)" ]; then continue; fi
+  [ -f "$project_root/TaskFlowDocs/todo.md" ] || [ -f "$project_root/TaskFlowDocs/remote-todos.conf" ] || continue
+  if [ "$deleting" = 0 ] && [ "${move:-0}" = 0 ] && [ "${path##*/}" = todo.md ] && [ "$(cd "$parent" && pwd -P)" = "$(cd "$project_root/TaskFlowDocs" && pwd -P)" ]; then continue; fi
   # The permit is issued explicitly for document paths and spent once.  Refuse
   # moves and deletions; a mixed or unreadable patch never spends a permit.
   if [ "${move:-0}" = 0 ] && ! printf '%s\n' "$paths" | grep -q '^DELETE|'; then

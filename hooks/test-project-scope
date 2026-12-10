@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+[ "$#" -eq 1 ] || exit 2
+fixture="$1"
+repo="$fixture/shared repo"
+fresh="$fixture/fresh repo"
+mkdir -p "$repo/plain/deep" "$repo/Bench Mark/deep" "$repo/Analysis/deep" \
+  "$repo/legacy/deep" "$repo/nested/deep" "$fresh/deep"
+git init -q "$repo"
+git init -q "$repo/nested"
+git init -q "$fresh"
+for project in "$repo" "$repo/Bench Mark" "$repo/Analysis" "$repo/legacy" "$repo/nested"; do
+  mkdir -p "$project/TaskFlowDocs"
+  printf '# Todo\n' > "$project/TaskFlowDocs/todo.md"
+done
+
+fail() { printf 'FAIL project scope: %s\n' "$*" >&2; exit 1; }
+host_event() {
+  local event="$1" tool="$2" location="$3"
+  location="${location//\\/\\\\}"
+  location="${location//\"/\\\"}"
+  printf '{"hook_event_name":"%s","cwd":"%s","session_id":"scope-fixture"}\n' "$event" "$location" |
+    AI_AGENT=codex bash "$HERE/$tool"
+}
+index_at() { [ -f "$1/TaskFlowDocs/repository-docs/index.md" ]; }
+
+host_event SessionStart session-start "$repo/plain/deep" > "$fixture/root.out"
+index_at "$repo" || fail 'starting in a plain child missed the existing root project'
+[ ! -e "$repo/plain/deep/TaskFlowDocs" ] || fail 'created an index in a plain child'
+
+printf 'Bench Mark\nAnalysis\n' > "$repo/.taskflow-projects"
+for name in 'Bench Mark' Analysis; do
+  host_event SessionStart session-start "$repo/$name/deep" > "$fixture/$name.out"
+  index_at "$repo/$name" || fail "missed the declared project $name"
+  [ ! -e "$repo/$name/deep/TaskFlowDocs" ] || fail "created a second index below $name"
+done
+host_event UserPromptSubmit prompt-reminder "$repo/Bench Mark/deep" > "$fixture/prompt.out"
+grep -F 'Bench Mark' "$fixture/prompt.out" >/dev/null || fail 'prompt did not identify its selected project'
+git -C "$repo" check-attr merge -- 'Bench Mark/TaskFlowDocs/todo.md' |
+  grep -F 'merge: taskflow-todo' >/dev/null || fail 'the scoped Todo lost its merge driver'
+git -C "$repo" check-ignore -- 'Bench Mark/TaskFlowDocs/2026-12-10-test/sessions.md' >/dev/null ||
+  fail 'the scoped session file is not excluded from Git'
+json_repo="$(git -C "$repo" rev-parse --show-toplevel)"
+printf '{"hook_event_name":"PreToolUse","tool_name":"Write","cwd":"%s","tool_input":{"file_path":"Bench Mark/example.txt"}}\n' "$json_repo" |
+  bash "$HERE/base-write-gate" > "$fixture/guard.out"
+grep -F '"permissionDecision":"deny"' "$fixture/guard.out" >/dev/null || fail 'base checkout guard missed the child project'
+printf '{"hook_event_name":"PreToolUse","tool_name":"Write","cwd":"%s","tool_input":{"file_path":"Bench Mark/TaskFlowDocs/todo.md"}}\n' "$json_repo" |
+  bash "$HERE/base-write-gate" > "$fixture/guard.out"
+[ ! -s "$fixture/guard.out" ] || fail 'the child project lost its direct Todo exception'
+
+host_event SessionStart session-start "$repo/nested/deep" > "$fixture/nested.out"
+index_at "$repo/nested" || fail 'did not resolve the independent Git repository'
+
+before="$(git -C "$repo" hash-object "$repo/legacy/TaskFlowDocs/todo.md")"
+host_event SessionStart session-start "$repo/legacy/deep" > "$fixture/legacy.out"
+grep -F 'legacy/TaskFlowDocs' "$fixture/legacy.out" >/dev/null || fail 'legacy conflict was not reported'
+[ "$(git -C "$repo" hash-object "$repo/legacy/TaskFlowDocs/todo.md")" = "$before" ] || fail 'changed a legacy Todo'
+[ ! -e "$repo/legacy/TaskFlowDocs/repository-docs" ] || fail 'adopted a legacy project'
+
+host_event SessionStart session-start "$fresh/deep" > "$fixture/fresh.out"
+grep -F 'not started in this repository' "$fixture/fresh.out" >/dev/null || fail 'first-use guidance was lost'
+[ ! -e "$fresh/TaskFlowDocs" ] && [ ! -e "$fresh/deep/TaskFlowDocs" ] || fail 'startup initialized an unregistered repository'
+
+TASKFLOW_REPO_ROOT="$repo" TASKFLOW_PHASE=design bash "$HERE/repository-docs-context" > "$fixture/roadmap.out"
+! grep -E 'Missing catalog entries:.*ROADMAP\.md' "$fixture/roadmap.out" || fail 'missing optional roadmap was reported'
+printf '# Roadmap\n' > "$repo/ROADMAP.md"
+TASKFLOW_REPO_ROOT="$repo" TASKFLOW_PHASE=design bash "$HERE/repository-docs-context" > "$fixture/roadmap.out"
+grep -E 'Read authoritative sources:.*ROADMAP\.md' "$fixture/roadmap.out" >/dev/null || fail 'existing roadmap was not routed'
+
+printf 'nested\n' >> "$repo/.taskflow-projects"
+host_event SessionStart session-start "$repo/plain" > "$fixture/invalid.out" || true
+grep -F 'different Git repository' "$fixture/invalid.out" >/dev/null || fail 'cross-repository declaration was accepted'
+
+printf 'PASS project scope and roadmap routing\n'

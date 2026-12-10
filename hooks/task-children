@@ -8,10 +8,18 @@ usage() {
   invalid 'Usage: task-children PARENT-TODO [--at LOCAL-TIME ZONE [--target TARGET]] [--child-root CHILD CHECKOUT]...'
 }
 [ "$#" -ge 1 ] || usage
-root="$(git rev-parse --show-toplevel)"
+run_project "$PWD"
 resolve_todo "$1"; shift
 parent="$task"; parent_version="$(bash "$HERE/markdown-field" 'Task version' "$base/plan.md")"
 linked_roots "$root" || blocked 'Cannot enumerate linked worktrees.'
+project_roots=()
+for candidate in "${roots[@]}"; do
+  project_candidate="$candidate${run_scope:+/$run_scope}"
+  if [ -d "$project_candidate" ] && taskflow_project_resolve "$project_candidate" exact 2>/dev/null &&
+     [ "$TASKFLOW_PROJECT_GIT_ROOT" = "$candidate" ]; then
+    project_roots+=("$project_candidate")
+  fi
+done
 selected_ids=(); selected_roots=(); at=''; zone=''; target=''
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -25,9 +33,11 @@ while [ "$#" -gt 0 ]; do
       ;;
     --child-root)
       [ "$#" -ge 3 ] && bash "$HERE/task-id" "$2" || usage
-      requested="$(git -C "$3" rev-parse --show-toplevel)" || invalid 'Child checkout unavailable.'
+      taskflow_project_resolve "$3" exact && [ "$TASKFLOW_PROJECT_RELATIVE" = "$run_scope" ] ||
+        invalid 'Child project checkout unavailable.'
+      requested="$TASKFLOW_PROJECT_ROOT"
       known=no
-      for candidate in "${roots[@]}"; do [ "$candidate" != "$requested" ] || known=yes; done
+      for candidate in "${project_roots[@]+"${project_roots[@]}"}"; do [ "$candidate" != "$requested" ] || known=yes; done
       [ "$known" = yes ] || invalid 'Select a linked checkout in the same repository.'
       selected_ids+=("$2"); selected_roots+=("$requested"); shift 3
       ;;
@@ -56,7 +66,7 @@ child_todo() {
 }
 child_summary() (
   local child="$1" chosen=0 i candidate prefix dir plan checkout='' version phase reference rows child_git child_id
-  local scope=("${roots[@]}") matches=() workspaces=()
+  local scope=("${project_roots[@]+"${project_roots[@]}"}") matches=() workspaces=()
   for i in "${!selected_ids[@]}"; do
     if [ "${selected_ids[i]}" = "$child" ]; then
       scope=("${selected_roots[i]}"); chosen=$((chosen+1))

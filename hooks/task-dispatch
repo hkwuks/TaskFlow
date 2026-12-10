@@ -10,11 +10,10 @@ usage() {
 [ "$#" -eq 4 ] || [ "$#" -eq 8 ] || usage
 case "$1" in /*|[A-Za-z]:/*) ;; *) echo 'Specify the absolute designated task checkout.' >&2; exit 2 ;; esac
 cd -- "$1" || { echo 'Designated checkout unavailable.' >&2; exit 3; }
-prefix="$(git rev-parse --show-prefix)" && [ -z "$prefix" ] || { echo 'Select the root of the designated Git worktree.' >&2; exit 3; }
+run_project "$PWD" exact
 shift
 if [ "$#" -eq 3 ]; then exec bash "$HERE/task-run" claim "$@"; fi
 [ "$6" = --target ] || usage
-root="$(git rev-parse --show-toplevel)"
 resolve_todo "$1"
 [ "$(bash "$HERE/markdown-field" 'Task version' "$base/plan.md")" = "$2" ] ||
   blocked 'Task version changed; inspect the current Plan.'

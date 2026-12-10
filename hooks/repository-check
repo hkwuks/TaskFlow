@@ -5,16 +5,20 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/worktree-archive"
-root="${1:-$(git rev-parse --show-toplevel 2>/dev/null || true)}"
-if [ -z "$root" ] || ! git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+if ! taskflow_project_resolve "${1:-$PWD}" || [ -z "$TASKFLOW_PROJECT_GIT_ROOT" ]; then
   echo "STATUS: blocked"
-  echo "- Cannot identify a Git repository root."
+  echo "- ${TASKFLOW_PROJECT_ERROR:-Cannot identify a Git repository root.}"
   exit 3
 fi
+root="$TASKFLOW_PROJECT_ROOT"
+git_root="$TASKFLOW_PROJECT_GIT_ROOT"
+project_warning="$TASKFLOW_PROJECT_WARNINGS"
 
 cd "$root"
 needs=0
-echo "Repository: $root"
+echo "Repository: $git_root"
+if [ "$root" != "$git_root" ]; then echo "TaskFlow project: $root"; fi
+[ -z "$project_warning" ] || printf '%s\n' "$project_warning"
 echo "Branch: $(git branch --show-current)"
 
 echo "Remotes:"
@@ -35,9 +39,13 @@ fi
 for file in CONTRIBUTING.md CODE_STYLE.md ROADMAP.md; do
   if [ -f "$file" ]; then
     echo "Document $file: present"
+  elif [ "$file" != ROADMAP.md ] && [ -f "$git_root/$file" ]; then
+    echo "Document $file: present in Git repository root"
+  elif [ "$file" = ROADMAP.md ]; then
+    echo "Document $file: optional (absent)"
   else
     echo "Document $file: missing"
-    [ "$file" = ROADMAP.md ] || needs=1
+    needs=1
   fi
 done
 
@@ -172,7 +180,14 @@ while IFS= read -r line; do
       fi
       archive="$(worktree_archive_resolve "$path" 2>/dev/null)" || archive=''
       task="${archive%%|*}"
-      if [ -n "$task" ] && [ -f "$path/TaskFlowDocs/achieved/$task/prd.md" ] && [ -f "$path/TaskFlowDocs/achieved/$task/plan.md" ]; then
+      candidate_gitdir="$(git -C "$path" rev-parse --absolute-git-dir 2>/dev/null || true)"
+      candidate_project=''
+      if [ -n "$candidate_gitdir" ]; then
+        candidate_project="$(taskflow_project_binding "$candidate_gitdir" 2>/dev/null || true)"
+      fi
+      if [ "$candidate_project" = . ]; then candidate_project=''; fi
+      candidate_docs="$path${candidate_project:+/$candidate_project}/TaskFlowDocs"
+      if [ -n "$task" ] && [ -f "$candidate_docs/achieved/$task/prd.md" ] && [ -f "$candidate_docs/achieved/$task/plan.md" ]; then
         if [ -n "$status" ]; then state='changes present'
         else
           ownership="$(bash "$HERE/worktree-owner" status --root "$path")" || ownership=invalid

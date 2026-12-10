@@ -4,31 +4,40 @@ set -euo pipefail
 [ "$#" -eq 4 ] || { echo 'usage: version-baseline <init|check> <root> <task> <version>' >&2; exit 1; }
 action="$1"; root="$2"; task="$3"; version="$4"
 HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/project-scope"
 bash "$HERE/task-id" "$task" || exit 1
 [[ "$version" =~ ^v[1-9][0-9]*$ ]] || { echo 'invalid task version' >&2; exit 1; }
 case "$action" in init|check) ;; *) echo 'invalid baseline action' >&2; exit 1;; esac
 # A non-Git task retains its existing lifecycle; an unreadable Git repository fails.
-[ -e "$root/.git" ] || exit 0
+taskflow_project_resolve "$root" exact || { echo "${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}" >&2; exit 1; }
+[ -n "$TASKFLOW_PROJECT_GIT_ROOT" ] || exit 0
+root="$TASKFLOW_PROJECT_GIT_ROOT"
+project_root="$TASKFLOW_PROJECT_ROOT"
+project="$TASKFLOW_PROJECT_RELATIVE"
 git_dir="$(git -C "$root" rev-parse --absolute-git-dir)" || { echo 'cannot locate Git metadata' >&2; exit 1; }
 head="$(git -C "$root" rev-parse --verify HEAD^{commit})" || { echo 'Git HEAD is not a commit' >&2; exit 1; }
-store="$git_dir/taskflow/version-baselines/$task"
+store="$git_dir/taskflow/version-baselines${project:+/projects/$project}/$task"
 file="$store/$version"
+docs_prefix="${project:+$project/}TaskFlowDocs"
+excluded=(":(exclude,top,literal)$docs_prefix/todo.md")
+# Match only this task directory, including when a project name contains glob characters.
+excluded+=(":(exclude,top,literal)$docs_prefix/$task")
 # Git status omits assume-unchanged and skip-worktree files, so refuse those
 # flags rather than silently treating a potentially modified file as clean.
-tracked="$(git -C "$root" ls-files -v -- . ":(exclude,top)TaskFlowDocs/$task/**" ':(exclude,top)TaskFlowDocs/todo.md')" || { echo 'cannot inspect Git index' >&2; exit 1; }
+tracked="$(git -C "$root" ls-files -v -- . "${excluded[@]}")" || { echo 'cannot inspect Git index' >&2; exit 1; }
 hidden="$(printf '%s\n' "$tracked" | grep -E '^[a-zS] ' || true)"
 if [ -n "$hidden" ]; then
   printf 'Git index hides paths from status; inspect and clear their flags before %s %s:\n%s\n' "$action" "$version" "$hidden" >&2
   exit 1
 fi
 # Porcelain quotes unusual path names, so a newline in a file name is not lost.
-status="$(git -C "$root" status --porcelain --untracked-files=all -- . ":(exclude,top)TaskFlowDocs/$task/**" ':(exclude,top)TaskFlowDocs/todo.md')" || { echo 'cannot inspect Git worktree' >&2; exit 1; }
+status="$(git -C "$root" status --porcelain --untracked-files=all -- . "${excluded[@]}")" || { echo 'cannot inspect Git worktree' >&2; exit 1; }
 if [ -n "$status" ]; then
   printf 'repository changes must be committed before %s %s:\n%s\n' "$action" "$version" "$status" >&2
   exit 1
 fi
 if [ "$action" = init ]; then
-  bash "$HERE/worktree-entry" write "$root" || exit 1
+  bash "$HERE/worktree-entry" write "$project_root" || exit 1
   mkdir -p "$store"
   if [ -e "$file" ]; then
     existing="$(cat "$file")"

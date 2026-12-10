@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+[ "$#" -eq 1 ] || exit 2
+repo="$1/repo"
+task=2026-12-10-shared-name
+todo=TF-20261210-111111
+mkdir -p "$repo"
+git init -q "$repo"
+git -C "$repo" symbolic-ref HEAD refs/heads/main
+git -C "$repo" config user.name 'TaskFlow fixture'
+git -C "$repo" config user.email fixture@example.invalid
+git -C "$repo" config core.autocrlf false
+printf 'Alpha\nBeta\n' > "$repo/.taskflow-projects"
+for name in Alpha Beta; do
+  docs="$repo/$name/TaskFlowDocs"
+  mkdir -p "$docs/$task" "$repo/$name/deep"
+  printf '# %s PRD\n' "$name" > "$docs/$task/prd.md"
+  printf '# Plan\n> Task version: v1\n> Status: planning\n' > "$docs/$task/plan.md"
+  printf '# Todo\n\n## %s task\n\n- ID: %s\n- Status: promoted\n- Goal: %s project marker\n- Task: \x60TaskFlowDocs/%s/\x60\n' \
+    "$name" "$todo" "$name" "$task" > "$docs/todo.md"
+  printf 'module\n' > "$repo/$name/deep/module.txt"
+done
+git -C "$repo" add -- .
+git -C "$repo" commit -qm base
+export TASKFLOW_SESSION_ID=project-workspace-fixture
+
+fail() { printf 'FAIL project workspace: %s\n' "$*" >&2; exit 1; }
+for name in Alpha Beta; do
+  worktree="$1/$name"
+  git -C "$repo" worktree add -q -b "fix/$task-$name" "$worktree" main
+  selection="$(cd "$worktree/$name/deep" && bash "$HERE/task" get "$todo")" ||
+    fail "implicit task lookup lost $name"
+  grep -F "$name project marker" <<< "$selection" >/dev/null || fail "looked up the wrong Todo for $name"
+  selection="$(cd "$repo/$name/deep" && bash "$HERE/task-workspace" continue "$todo" "$worktree" --version v1)" ||
+    fail "continuation lost $name when a physical checkout was passed"
+  grep -F "/$name/TaskFlowDocs/$task/plan.md" <<< "$selection" >/dev/null || fail "continued the wrong $name task"
+done
+(cd "$repo" && bash "$HERE/task-workspace" continue "$todo" "$1/Beta/Beta" --version v1) |
+  grep -F "/Beta/TaskFlowDocs/$task/plan.md" >/dev/null || fail 'explicit project selection from the repository root failed'
+if (cd "$repo/Alpha" && bash "$HERE/task-workspace" continue "$todo" "$1/Beta/Beta"); then
+  fail 'accepted a conflicting known project'
+fi
+
+for name in Alpha Beta; do
+  bash "$HERE/version-baseline" init "$1/$name/$name" "$task" v1 || fail "could not checkpoint $name"
+  git_dir="$(git -C "$1/$name" rev-parse --absolute-git-dir)"
+  [ -f "$git_dir/taskflow/version-baselines/projects/$name/$task/v1" ] ||
+    fail "missing scoped Git checkpoint for $name"
+done
+worktree="$1/Alpha"
+printf 'dirty task document\n' >> "$worktree/Alpha/TaskFlowDocs/$task/plan.md"
+bash "$HERE/version-baseline" check "$worktree/Alpha" "$task" v1 ||
+  fail 'the current task document should be excluded'
+printf 'dirty other project\n' >> "$1/Beta/Alpha/TaskFlowDocs/$task/plan.md"
+if bash "$HERE/version-baseline" check "$1/Beta/Beta" "$task" v1; then
+  fail 'excluded another project from the repository-wide checkpoint'
+fi
+git -C "$worktree" restore -- "Alpha/TaskFlowDocs/$task/plan.md"
+if bash "$HERE/version-baseline" init "$worktree/Beta" "$task" v1 > "$1/rebind.out" 2>&1; then
+  fail 'rebound an active worktree to another project'
+fi
+grep -F 'Worktree belongs to TaskFlow project Alpha' "$1/rebind.out" >/dev/null ||
+  fail 'worktree binding did not prevent a cross-project checkpoint'
+
+bash "$HERE/worktree-owner" claim --root "$worktree" --confirmed-idle >/dev/null
+task_dir="$worktree/Alpha/TaskFlowDocs/$task"
+printf '# Alpha PRD\n> Task version: v1\n> Status: completed\n' > "$task_dir/prd.md"
+cat > "$task_dir/plan.md" <<'PLAN'
+# Plan
+> Task version: v1
+> Status: completed
+
+## Approval
+
+- Status: approved
+- Approved by: fixture
+- Approved at: 2026-12-10 09:00 +0800
+- Approved version: v1
+- Approved scope: PRD / Plan
+PLAN
+(cd "$worktree/Alpha/deep" && bash "$HERE/archive" "$task")
+[ -f "$worktree/Alpha/TaskFlowDocs/achieved/$task/plan.md" ] || fail 'Alpha archive missing'
+[ -f "$worktree/Beta/TaskFlowDocs/$task/plan.md" ] || fail 'archive changed the inherited Beta task'
+git -C "$worktree" add -- Alpha/TaskFlowDocs
+git -C "$worktree" commit -qm archive
+bash "$HERE/worktree-owner" release --root "$worktree" >/dev/null
+bash "$HERE/reuse-worktree" start "$task" fix/next-beta main auto --project Beta --root "$worktree"
+next="$1/next-beta"
+[ -d "$next" ] || fail 'scoped archive handoff did not reuse the expected worktree'
+git_dir="$(git -C "$next" rev-parse --absolute-git-dir)"
+[ "$(cat "$git_dir/taskflow/current-project")" = Beta ] || fail 'new worktree is not bound to Beta'
+grep -Fx Alpha "$git_dir/taskflow/handoff-history/$task/"*/current-project >/dev/null ||
+  fail 'previous project binding was not preserved in the archive snapshot'
+
+printf 'PASS scoped continuation, checkpoints, archive and handoff\n'

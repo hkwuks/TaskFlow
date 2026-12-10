@@ -61,10 +61,12 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-if [ -z "$root" ]; then
-  root="$(git rev-parse --show-toplevel 2>/dev/null || echo "$PWD")"
-fi
-[ -d "$root" ] || { echo "repo-rules: no such directory: $root" >&2; exit 3; }
+source "$HERE/project-scope"
+selection=auto
+if [ -n "$root" ]; then selection=exact; else root="$PWD"; fi
+taskflow_project_resolve "$root" "$selection" ||
+  { echo "${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}" >&2; exit 3; }
+root="$TASKFLOW_PROJECT_ROOT"
 
 case "$cmd" in
   show)

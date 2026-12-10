@@ -2,6 +2,7 @@
 # An explicit transition after the user confirms a particular action.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/project-scope"
 usage() { echo 'Usage: task-workspace start <type>/<slug> [base] | continue <todo-id> [known-worktree] [--version vN]' >&2; exit 2; }
 blocked() { echo "$*" >&2; exit 3; }
 case "${1:-}" in
@@ -17,12 +18,26 @@ if [ "$#" -gt 0 ]; then
   expected="$2"
 fi
 [ -n "$id" ] || usage
-trees="$(git worktree list --porcelain)" || exit 3
+taskflow_project_resolve "$PWD" || blocked "${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}"
+git_root="$TASKFLOW_PROJECT_GIT_ROOT"
+[ -n "$git_root" ] || blocked 'Choose a Git worktree before continuing a TaskFlow task.'
+project="$TASKFLOW_PROJECT_RELATIVE"
+warning="$TASKFLOW_PROJECT_WARNINGS"
+trees="$(git -C "$git_root" worktree list --porcelain)" || exit 3
 main="$(sed -n '1s/^worktree //p' <<< "$trees")"
 [ -n "$(git -C "$main" rev-list -1 --all)" ] || blocked 'No initial Git commit. Confirm which files belong in the baseline before making the first commit.'
 if [ -n "$known" ]; then
-  known="$(git -C "$known" rev-parse --show-toplevel)" || blocked 'Recorded worktree is unavailable; reconcile the proposal with the current project.'
+  taskflow_project_resolve "$known" || blocked "${TASKFLOW_PROJECT_ERROR:-Recorded worktree is unavailable.}"
+  [ -n "$TASKFLOW_PROJECT_GIT_ROOT" ] || blocked 'Recorded worktree is unavailable; reconcile the proposal with the current project.'
+  known="$TASKFLOW_PROJECT_GIT_ROOT"
+  if [ -n "$TASKFLOW_PROJECT_RELATIVE" ]; then
+    [ -z "$project" ] || [ "$project" = "$TASKFLOW_PROJECT_RELATIVE" ] ||
+      blocked "Current project $project conflicts with known project $TASKFLOW_PROJECT_RELATIVE."
+    project="$TASKFLOW_PROJECT_RELATIVE"
+  fi
+  warning="${TASKFLOW_PROJECT_WARNINGS:-$warning}"
 fi
+[ -z "$warning" ] || printf '%s\n' "$warning" >&2
 # Only an active Todo pointing to a real task qualifies. Remote promotions
 # carry this same local reference. Inherited copies can make a lookup ambiguous.
 read_task() {
@@ -39,10 +54,16 @@ while IFS= read -r line; do
   case "$line" in 'worktree '*) path="${line#worktree }" ;; *) continue ;; esac
   [ "$path" != "$main" ] && [ -d "$path" ] || continue
   [ -z "$known" ] || [ "$path" = "$known" ] || continue
-  read_task "$path" >/dev/null 2>&1 && matches+=("$path")
+  candidate="$path${project:+/$project}"
+  taskflow_project_resolve "$candidate" exact 2>/dev/null && [ "$TASKFLOW_PROJECT_GIT_ROOT" = "$path" ] || continue
+  candidate_gitdir="$(git -C "$path" rev-parse --absolute-git-dir)" || continue
+  if [ -e "$candidate_gitdir/taskflow/current-project" ] || [ -L "$candidate_gitdir/taskflow/current-project" ]; then
+    [ "$(taskflow_project_binding "$candidate_gitdir")" = "${project:-.}" ] || continue
+  fi
+  read_task "$candidate" >/dev/null 2>&1 && matches+=("$path")
 done <<< "$trees"
 case "${#matches[@]}" in
-  0) blocked "No active linked worktree matches $id. Check the Todo, project, archive and known worktree before writing." ;;
+  0) blocked "No active linked worktree matches $id in project ${project:-.}. Check the Todo, project, archive and known worktree before writing." ;;
   1) root="${matches[0]}" ;;
   *) printf 'Candidate worktree: %s\n' "${matches[@]}" >&2; blocked 'Multiple copies match. Use the worktree verified from the proposal and project records.' ;;
 esac
@@ -50,11 +71,14 @@ source "$HERE/ledger-lock"
 source "$HERE/worktree-owner"
 gitdir="$(git -C "$root" rev-parse --absolute-git-dir)"
 [ -f "$gitdir/commondir" ] || blocked 'Worktree identity changed; retry.'
-taskflow_ledger_acquire "$gitdir" || blocked 'Worktree busy or a handoff is pending; retry.'
+taskflow_ledger_acquire "$gitdir" || blocked "$(taskflow_ledger_message)"
 trap taskflow_ledger_release EXIT
 [ "$(git -C "$root" rev-parse --absolute-git-dir)" = "$gitdir" ] || blocked 'Worktree changed during selection; retry.'
-task="$(read_task "$root")" || blocked 'Task association changed; inspect its current record.'
-plan="$root/TaskFlowDocs/$task/plan.md"
+project_root="$root${project:+/$project}"
+taskflow_project_resolve "$project_root" exact && [ "$TASKFLOW_PROJECT_GIT_ROOT" = "$root" ] ||
+  blocked 'Project association changed; inspect its current declaration.'
+task="$(read_task "$project_root")" || blocked 'Task association changed; inspect its current record.'
+plan="$project_root/TaskFlowDocs/$task/plan.md"
 version="$(bash "$HERE/markdown-field" 'Task version' "$plan")"
 [[ "$version" =~ ^v[1-9][0-9]*$ ]] || blocked 'Cannot verify current Plan version.'
 [ -z "$expected" ] || [ "$version" = "$expected" ] || blocked "Plan changed from $expected to $version; reconcile the proposal before claiming."
@@ -64,6 +88,8 @@ owner_identity && owner_load && [ "$branch" != @detached ] || blocked 'Select a 
 if [ -z "$known" ] && [ "${branch##*/}" != "$task" ] && [ "${root##*/}" != "$task" ]; then
   blocked "Confirm the original workspace from task records and pass it explicitly ($root contains a possibly inherited task)."
 fi
+taskflow_project_claim "$gitdir" "$project" || blocked 'Select the verified project workspace before continuing.'
 owner_join no || blocked 'Cannot register the session in this development worktree.'
 printf 'Task workspace: %s\nBranch: %s\nTodo: %s\nPlan: %s\nPhase: %s\n' "$root" "${branch#refs/heads/}" "$id" "$plan" "$phase"
+[ -z "$project" ] || printf 'Task project: %s\n' "$project_root"
 echo 'Re-read the current Plan and results. Continue the confirmed action only while its prerequisites and phase allow it.'

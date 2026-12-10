@@ -12,7 +12,7 @@ shopt -s nullglob
 LC_ALL=C
 export LC_ALL
 
-root_hint="${TASKFLOW_SESSION_CWD:-${TASKFLOW_REPO_ROOT:-}}"
+root_hint="${TASKFLOW_REPO_ROOT:-${TASKFLOW_SESSION_CWD:-}}"
 if [ -n "$root_hint" ]; then
   root="$(cd "$root_hint" && pwd -P)"
 else
