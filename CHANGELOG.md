@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [1.3.4] — 2026-12-10
+
+### Fixed
+
+- Read project declarations from `.taskflow/projects` at the Git root, with one repository-relative project directory per line. A checkout with the old path receives migration guidance. When both paths exist, `.taskflow/projects` is authoritative. [#167](https://github.com/hkwuks/TaskFlow/pull/167)
+- Verify archived worktree ownership against the declaration stored in its Git commit. This keeps legacy archives eligible for discovery and handoff when the existing ownership checks pass.
+
+### Installation and migration
+
+- If your repository uses `.taskflow-projects`, create the root `.taskflow/` directory, move the declaration to `.taskflow/projects`, and commit the move to the development base. Reuse the existing project entries.
+- Both marketplace catalogs select the single annotated `v1.3.4` tag. Refresh the marketplace to update. Use the same tagged checkout for dsh and Trae.
+
+### Verification
+
+- The [main Hooks workflow](https://github.com/hkwuks/TaskFlow/actions/runs/48492152613) passed on merged base `aa578c9ea2ab64aac43777b49581290c3bfa1fe6`, including Ubuntu, macOS, and Windows smoke checks.
+- Project scope, migration, and legacy worktree handoff were exercised by Git fixtures. The five Agent entry points were checked with configuration and event fixtures.
+- This release commit contains version metadata, installation samples, catalog references, and this changelog. Local release checks cover repository state, catalog consistency, Skill metadata, and whitespace.
+
+### Release
+
+- Tag `v1.3.4` selects the same release snapshot in both marketplace catalogs.
+
 ## [1.3.3] — 2026-12-10
 
 ### Fixed
