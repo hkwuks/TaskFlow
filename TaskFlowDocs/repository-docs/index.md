@@ -9,7 +9,7 @@ This index is the authoritative routing and check record for repository document
 | repository-rule | `LICENSE` | all | yes | ready |
 | repository-rule | `CONTRIBUTING.md` | design,code,review,commit,pr,release | yes | ready |
 | repository-rule | `CODE_STYLE.md` | code,review | yes | ready |
-| repository-guidance | `ROADMAP.md` | design,roadmap,release | yes | ready |
+| repository-guidance | `ROADMAP.md` | design,roadmap,release | no | missing |
 | repository-rule | `.github/pull_request_template.md` | pr | yes | ready |
 | repository-rule | `.github/CODEOWNERS` | pr,review | no | optional |
 | repository-rule | `CODE_OF_CONDUCT.md` | all | no | optional |

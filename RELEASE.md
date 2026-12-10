@@ -4,7 +4,7 @@ Run this process directly on the base checkout. A release ships previously merge
 
 ## Prepare the release
 
-1. Verify the target repository and branch, synchronize the base by fast-forward, and start with a clean checkout. Confirm the changes are merged and the Hooks workflow passed on that base. Read the release routes in `TaskFlowDocs/repository-docs/index.md`, including the applicable contribution, style, and roadmap rules.
+1. Verify the target repository and branch, synchronize the base by fast-forward, and start with a clean checkout. Confirm the changes are merged and the Hooks workflow passed on that base. Read the release routes in `TaskFlowDocs/repository-docs/index.md`, including the applicable contribution and style rules.
 2. Write the version and date, user-visible changes, migration or installation impact, limitations, and verified results in the new `CHANGELOG.md` section. Link the green base CI run and state that the release diff consists of metadata.
 3. Run `bash hooks/release-version X.Y.Z`. It derives the manifest versions, README samples, and both marketplace refs from that single version. It leaves the changelog to the author and does not tag or push.
 4. Run the local release checks below. Commit the changelog, manifest and README changes, and both catalog updates together on the base. Send the exact commit and verification results to the release owner for approval.
