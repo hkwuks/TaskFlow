@@ -1,6 +1,6 @@
 # 修复 TaskFlow 在近期真实任务中暴露的流程断点
 > Task version: v1
-> Status: planning
+> Status: checking
 
 ## Goal
 

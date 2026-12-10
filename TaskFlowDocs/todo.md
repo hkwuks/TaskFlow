@@ -38,7 +38,7 @@ has an issue number or URL.
 ## 修复近期任务中 TaskFlow 的目录识别、工作树释放和首次写入
 
 - ID: TF-20261210-02014b
-- Status: promoted
+- Status: in_progress
 - Priority: normal
 - Owner: Unknown
 - Source: codex:01a22f51-b4fc-7dc1-a920-ec714e326508:2026-12-10-audit

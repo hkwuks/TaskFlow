@@ -1,6 +1,6 @@
 # Plan — 修复近期 TaskFlow 工作流
 > Task version: v1
-> Status: planning
+> Status: checking
 
 ## Spec Pointers
 
@@ -68,12 +68,12 @@
 - Dependencies: 无。
 - Files: hooks/session-start、hooks/prompt-reminder、hooks/repository-docs-context、共享项目解析。
 - Implementation checklist:
-  - [ ] 编写根项目、已指定子项目、独立 Git 项目、遗留冲突和可选路线图的失败用例。把共享项目解析接入正常启动与上下文；配置读取范围限制在当前 Git 仓库。
-  - [ ] 读回本步涉及的状态、工件和失败提示。
+  - [x] 编写根项目、已指定子项目、独立 Git 项目、遗留冲突和可选路线图的失败用例。把共享项目解析接入正常启动与上下文；配置读取范围限制在当前 Git 仓库。
+  - [x] 读回本步涉及的状态、工件和失败提示。
 - Acceptance: 同一个普通子目录不会派生项目；两个指定项目有各自工作目录和索引；旧目录保持原位。
 - Verification: 执行真实 Git 目录夹具并检查启动上下文和生成文件；检查无/有 ROADMAP 两种路径。
 - Rollback: 单独回退本步提交，保留原有任务及会话记录。
-- Status: pending
+- Status: done
 
 ### Step 2 — 让任务正常入口在指定子项目内闭环
 
@@ -81,12 +81,12 @@
 - Dependencies: Step 1。
 - Files: hooks/task-workspace、hooks/task、hooks/worktree-entry、hooks/version-baseline、hooks/archive、hooks/reuse-worktree。
 - Implementation checklist:
-  - [ ] 测试项目冲突、根下同名任务、明确续接、审批与归档，再接入项目归属及交接校验。
-  - [ ] 读回本步涉及的状态、工件和失败提示。
+  - [x] 测试项目冲突、根下同名任务、明确续接、审批与归档，再接入项目归属及交接校验。
+  - [x] 读回本步涉及的状态、工件和失败提示。
 - Acceptance: 从指定子项目完成登记、规划、继续、归档和跨项目复用。全程同一项目归属，另一项目的文件和证据不变。
 - Verification: 读取实际 Git 元数据、任务文件、版本回退点和两个项目的归档；重跑既有无声明仓库夹具。
 - Rollback: 单独回退本步提交，保留原有任务及会话记录。
-- Status: pending
+- Status: done
 
 ### Step 3 — 区分释放失败和恢复路径
 
@@ -94,12 +94,12 @@
 - Dependencies: Step 2 的项目与 Git 身份边界。
 - Files: hooks/ledger-lock、hooks/worktree-owner 与主动写入命令。
 - Implementation checklist:
-  - [ ] 在已有非阻塞锁上区分权限、坏路径、竞争与等待交接，使调用者输出对应处理动作。测试两会话持有和逐个释放。
-  - [ ] 读回本步涉及的状态、工件和失败提示。
+  - [x] 在已有非阻塞锁上区分权限、坏路径、竞争与等待交接，使调用者输出对应处理动作。测试两会话持有和逐个释放。
+  - [x] 读回本步涉及的状态、工件和失败提示。
 - Acceptance: 失败后没有虚假的释放；真实锁竞争、写入权限和过期记录有不同结果。最后一个有效持有者释放后，具备可信证据的工作树可复用。
 - Verification: 运行 ledger-lock、worktree-ownership、worktree-candidates、reuse-worktree。查占用、锁和 Git 状态。
 - Rollback: 单独回退本步提交，保留原有任务及会话记录。
-- Status: pending
+- Status: done
 
 ### Step 4 — 补首次登记与写入预检并核对宿主入口
 
@@ -107,12 +107,12 @@
 - Dependencies: Steps 1–3。
 - Files: hooks/base-write-gate、hooks/worktree-entry、hooks/prompt-reminder、宿主声明。
 - Implementation checklist:
-  - [ ] 把提示接到正确项目。检验支持事件可阻断和不可观察入口提示显式预检。使用空白隔离仓库测试从只读转换到写入。
-  - [ ] 读回本步涉及的状态、工件和失败提示。
+  - [x] 把提示接到正确项目。检验支持事件可阻断和不可观察入口提示显式预检。使用空白隔离仓库测试从只读转换到写入。
+  - [x] 读回本步涉及的状态、工件和失败提示。
 - Acceptance: 按实际事件区分自动拦截和显式预检。只读、发布和原有非开发文档例外可用。
 - Verification: 核对受支持事件和实际可运行的宿主，分别记录工具和入口。不可获取的真实事件明确记为待证。
 - Rollback: 单独回退本步提交，保留原有任务及会话记录。
-- Status: pending
+- Status: done
 
 ### Step 5 — 研究交付验收和兜底
 
@@ -120,12 +120,12 @@
 - Dependencies: 可与 Step 3 独立。
 - Files: hooks/task、hooks/research-planning、hooks/research-evidence、通用 Skill 文档。
 - Implementation checklist:
-  - [ ] 用 GoGo 类现场问题核对真实样例和最终文件。补齐计划到最终交付的覆盖与异常记录，测试使用合适阶段能力和 Unaided。
-  - [ ] 读回本步涉及的状态、工件和失败提示。
+  - [x] 用 GoGo 类现场问题核对真实样例和最终文件。补齐计划到最终交付的覆盖与异常记录，测试使用合适阶段能力和 Unaided。
+  - [x] 读回本步涉及的状态、工件和失败提示。
 - Acceptance: 少量真实样例中可追踪每个关键字段、来源和缺失处理。删掉关键记录后，进度或完成校验准确报告缺口。
 - Verification: 运行已有研究夹具和新增失败用例，打开实际最终产物，对照计划与原始摘要。
 - Rollback: 单独回退本步提交，保留原有任务及会话记录。
-- Status: pending
+- Status: done
 
 ### Step 6 — 回放真实研究记录并核对 Codex 唤醒
 
@@ -133,12 +133,12 @@
 - Dependencies: Steps 2、3、5。
 - Files: hooks/task-run、hooks/task-dispatch、任务验证记录。
 - Implementation checklist:
-  - [ ] 在项目内隔离回放真实研究记录。制造旧缺口、新数据、争抢或上轮中断。比对真实唤醒结果与工作树、父任务、关闭状态。
-  - [ ] 读回本步涉及的状态、工件和失败提示。
+  - [x] 在项目内隔离回放真实研究记录。制造旧缺口、新数据、争抢或上轮中断。比对真实唤醒结果与工作树、父任务、关闭状态。
+  - [x] 读回本步涉及的状态、工件和失败提示。
 - Acceptance: 至少两轮，旧窗口接续、新窗口推进、重复调用和父任务汇总都有读回证据。不改变业务项目的日程。
 - Verification: 记录窗口级摘要、证据引用、实际忙状态和唤醒回执。只保存脱敏材料与可共享证据。
 - Rollback: 单独回退本步提交，保留原有任务及会话记录。
-- Status: pending
+- Status: done
 
 ### Step 7 — 覆盖五个支持宿主并验收整体工作流
 
@@ -146,12 +146,12 @@
 - Dependencies: Steps 1–6。
 - Files: 宿主 manifest 与 hooks 配置、通用 Skill、测试入口。
 - Implementation checklist:
-  - [ ] 核对 Claude Code、Codex、CodeBuddy、dsh、Trae 的实际走线。跑完整测试和仓库规范检查。
-  - [ ] 读回本步涉及的状态、工件和失败提示。
+  - [x] 核对 Claude Code、Codex、CodeBuddy、dsh、Trae 的实际走线。跑完整测试和仓库规范检查。
+  - [x] 读回本步涉及的状态、工件和失败提示。
 - Acceptance: 五个入口逐项有证据。真实宿主、回放和事件夹具分别标注。项目级回归覆盖一条任务从开始到归档和一条研究从计划到接续。
 - Verification: 运行定向套件、Windows 冒烟、可用平台的 CI 或实机核对，并读回任务归属和占用。
 - Rollback: 单独回退本步提交，保留原有任务及会话记录。
-- Status: pending
+- Status: done
 
 ## Test Design
 
@@ -171,9 +171,23 @@
 - 已核实仓库检查接受没有 `ROADMAP.md` 的检出，而路由仍给出缺失提示。
 - 现有研究证据包含真实 Codex 唤醒的合成夹具结果。实施阶段核验新上下文和脱敏真实材料。
 
+- 项目归属回归先在旧版复现了普通子目录生成索引和已有子项目 Todo 查找失败。候选版已通过按项目启动、明确续接、同名 Todo、仓库级回退点、归档及 Alpha → Beta 受管理复用的定向验证。
+- 锁回归分别区分占位创建、已有锁和账本路径不可写。旧归档交接回归仍覆盖同时持有、放弃的会话、已删除本地分支恢复及 detached 归档。
+- 研究批准及完成定向回归通过。验证了同一标准的工具和 Unaided 路径，拦住缺交付、缺审查、必验仍未知及批准后修改验收条件。可保留的未知项有实际报告、影响和后续查证。
+- Windows 全量冒烟、Skill 校验以及差异检查通过。定向模拟交接日志写入失败后，恢复了原项目、分支、释放记录及快照，随后完成正常复用。
+- 五宿主声明入口已逐项读回。已执行 Windows 可观察写入夹具。宿主看不到的写入保留明确的工作区预检与限制说明。
+- 真实 Codex 单次唤醒成功补齐旧窗口、处理新窗口并由父任务读回。只使用 7 条公开的 CI 记录样本。验收日程已暂停，夹具已清理。[实际唤醒](codex://threads/01a25e1d-efca-70a2-ac71-55d1b7a75dd8)
+- host-coverage/claude-code: verified | reference/host-validation.md
+- host-coverage/codex: verified | reference/host-validation.md
+- host-coverage/codebuddy: verified | reference/host-validation.md
+- host-coverage/dsh: verified | reference/host-validation.md
+- host-coverage/trae: verified | reference/host-validation.md
+
 ## Change Log
 
 - 2026-12-10 — 初始方案。在需求澄清后以用户显式指定项目替代强制并入仓库根的方案。
+
+- 2026-12-10 — 项目归属、工作树诊断、写入护栏及研究续跑已实现。研究验收使用批准指纹约束交付路径、验收标准和未知项规则。
 
 ## Follow-ups
 
