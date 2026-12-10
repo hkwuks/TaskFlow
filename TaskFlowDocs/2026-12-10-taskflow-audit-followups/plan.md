@@ -193,6 +193,13 @@
 
 - 任何真实宿主尚无法观察的事件应写入验收及已有验证事项。旧目录迁移由所属项目单独决定。
 
+## Pull request
+
+- TaskFlow traceability: TF-20261210-02014b v1，任务文档位于 `TaskFlowDocs/2026-12-10-taskflow-audit-followups/`。范围对应项目目录识别、写入预检、工作树交接、研究验收及定时续跑。
+- Base and target: `hkwuks/TaskFlow` 的 `main`。推送前核对远端基线为 `9c93c55d7b62b2be9686a81898e6941132d17ef5`，修复从任务分支提交英文草稿 PR。
+- Verification: `git diff --check origin/main...HEAD`、TaskFlow Skill 校验、Windows 全量冒烟和交接故障注入回归均已通过。五宿主核对和实际 Codex 唤醒见 `reference/host-validation.md`。GitHub Hooks 工作流结果待记录。
+- Review boundaries: 改动限于插件、验证夹具、用户文档和当前任务记录。宿主未投递的写入需要显式工作树预检。Codex 实际定时唤醒与其余四个宿主的入口及事件夹具分别记录。
+
 ## Version History
 
 - v1 — planning.
