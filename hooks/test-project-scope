@@ -6,7 +6,8 @@ fixture="$1"
 repo="$fixture/shared repo"
 fresh="$fixture/fresh repo"
 mkdir -p "$repo/plain/deep" "$repo/Bench Mark/deep" "$repo/Analysis/deep" \
-  "$repo/legacy/deep" "$repo/nested/deep" "$fresh/deep"
+  "$repo/legacy/deep" "$repo/nested/deep" "$fresh/deep" "$repo/.taskflow"
+printf 'reserved for another configuration\n' > "$repo/.taskflow/other"
 git init -q "$repo"
 git init -q "$repo/nested"
 git init -q "$fresh"
@@ -16,6 +17,7 @@ for project in "$repo" "$repo/Bench Mark" "$repo/Analysis" "$repo/legacy" "$repo
 done
 
 fail() { printf 'FAIL project scope: %s\n' "$*" >&2; exit 1; }
+source "$HERE/project-scope"
 host_event() {
   local event="$1" tool="$2" location="$3"
   location="${location//\\/\\\\}"
@@ -29,7 +31,7 @@ host_event SessionStart session-start "$repo/plain/deep" > "$fixture/root.out"
 index_at "$repo" || fail 'starting in a plain child missed the existing root project'
 [ ! -e "$repo/plain/deep/TaskFlowDocs" ] || fail 'created an index in a plain child'
 
-printf 'Bench Mark\nAnalysis\n' > "$repo/.taskflow-projects"
+printf 'Bench Mark\nAnalysis\n' > "$repo/.taskflow/projects"
 for name in 'Bench Mark' Analysis; do
   host_event SessionStart session-start "$repo/$name/deep" > "$fixture/$name.out"
   index_at "$repo/$name" || fail "missed the declared project $name"
@@ -80,14 +82,36 @@ host_event SessionStart session-start "$repo/nested/deep" > "$fixture/nested.out
 index_at "$repo/nested" || fail 'did not resolve the independent Git repository'
 
 before="$(git -C "$repo" hash-object "$repo/legacy/TaskFlowDocs/todo.md")"
+printf 'legacy\n' > "$repo/.taskflow-projects"
 host_event SessionStart session-start "$repo/legacy/deep" > "$fixture/legacy.out"
 grep -F 'legacy/TaskFlowDocs' "$fixture/legacy.out" >/dev/null || fail 'legacy conflict was not reported'
+taskflow_project_resolve "$repo/Analysis/deep" && [ "$TASKFLOW_PROJECT_RELATIVE" = Analysis ] ||
+  fail 'the old declaration overrode the current project file'
+[[ "$TASKFLOW_PROJECT_WARNINGS" = *'.taskflow-projects'* ]] ||
+  fail 'a superseded declaration was not reported'
 [ "$(git -C "$repo" hash-object "$repo/legacy/TaskFlowDocs/todo.md")" = "$before" ] || fail 'changed a legacy Todo'
 [ ! -e "$repo/legacy/TaskFlowDocs/repository-docs" ] || fail 'adopted a legacy project'
 
 host_event SessionStart session-start "$fresh/deep" > "$fixture/fresh.out"
 grep -F 'not started in this repository' "$fixture/fresh.out" >/dev/null || fail 'first-use guidance was lost'
 [ ! -e "$fresh/TaskFlowDocs" ] && [ ! -e "$fresh/deep/TaskFlowDocs" ] || fail 'startup initialized an unregistered repository'
+printf 'deep\n' > "$fresh/.taskflow-projects"
+if taskflow_project_resolve "$fresh/deep"; then fail 'used a legacy-only declaration for current work'; fi
+[[ "$TASKFLOW_PROJECT_ERROR" = *'.taskflow-projects'*'.taskflow/projects'* ]] ||
+  fail 'the legacy-only diagnostic did not give the migration path'
+host_event SessionStart session-start "$fresh/deep" > "$fixture/migration.out" || true
+grep -F '.taskflow/projects' "$fixture/migration.out" >/dev/null ||
+  fail 'the startup entry did not report migration'
+[ ! -e "$fresh/TaskFlowDocs" ] && [ ! -e "$fresh/deep/TaskFlowDocs" ] ||
+  fail 'startup wrote documents before migration'
+
+printf 'not a directory\n' > "$fresh/.taskflow"
+if taskflow_project_resolve "$fresh"; then fail 'accepted a non-directory .taskflow path'; fi
+[[ "$TASKFLOW_PROJECT_ERROR" = *'directory'*'.taskflow'* ]] || fail 'did not identify the invalid configuration directory'
+rm -- "$fresh/.taskflow"
+mkdir -p "$fresh/.taskflow/projects"
+if taskflow_project_resolve "$fresh"; then fail 'accepted a directory as the project declaration'; fi
+[[ "$TASKFLOW_PROJECT_ERROR" = *'regular'*'.taskflow/projects'* ]] || fail 'did not identify the invalid project declaration'
 
 TASKFLOW_REPO_ROOT="$repo" TASKFLOW_PHASE=design bash "$HERE/repository-docs-context" > "$fixture/roadmap.out"
 ! grep -E 'Missing catalog entries:.*ROADMAP\.md' "$fixture/roadmap.out" || fail 'missing optional roadmap was reported'
@@ -95,7 +119,7 @@ printf '# Roadmap\n' > "$repo/ROADMAP.md"
 TASKFLOW_REPO_ROOT="$repo" TASKFLOW_PHASE=design bash "$HERE/repository-docs-context" > "$fixture/roadmap.out"
 grep -E 'Read authoritative sources:.*ROADMAP\.md' "$fixture/roadmap.out" >/dev/null || fail 'existing roadmap was not routed'
 
-printf 'nested\n' >> "$repo/.taskflow-projects"
+printf 'nested\n' >> "$repo/.taskflow/projects"
 host_event SessionStart session-start "$repo/plain" > "$fixture/invalid.out" || true
 grep -F 'different Git repository' "$fixture/invalid.out" >/dev/null || fail 'cross-repository declaration was accepted'
 

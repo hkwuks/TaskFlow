@@ -7,7 +7,7 @@ taskflow_project_relative_valid() {
 }
 
 taskflow_project_resolve() {
-  local location="$1" mode="${2:-auto}" config candidate relative best='' part path rest
+  local location="$1" mode="${2:-auto}" layout config legacy candidate relative best='' part path rest
   local known=()
   TASKFLOW_PROJECT_ERROR=''
   TASKFLOW_PROJECT_WARNINGS=''
@@ -27,10 +27,23 @@ taskflow_project_resolve() {
   relative="$(git -C "$TASKFLOW_PROJECT_ROOT" rev-parse --show-prefix)" || return 1
   relative="${relative%/}"
   TASKFLOW_PROJECT_ROOT="$TASKFLOW_PROJECT_GIT_ROOT"
-  config="$TASKFLOW_PROJECT_GIT_ROOT/.taskflow-projects"
+  layout="$TASKFLOW_PROJECT_GIT_ROOT/.taskflow"
+  config="$layout/projects"
+  legacy="$TASKFLOW_PROJECT_GIT_ROOT/.taskflow-projects"
+  if [ -L "$layout" ] || { [ -e "$layout" ] && [ ! -d "$layout" ]; }; then
+    TASKFLOW_PROJECT_ERROR="Expected a real configuration directory at $layout."
+    return 1
+  fi
   if [ -L "$config" ] || { [ -e "$config" ] && [ ! -f "$config" ]; }; then
     TASKFLOW_PROJECT_ERROR="Expected a regular project declaration file: $config"
     return 1
+  fi
+  if [ -e "$legacy" ] || [ -L "$legacy" ]; then
+    if [ ! -f "$config" ]; then
+      TASKFLOW_PROJECT_ERROR="Move the project declarations from $legacy to $config before continuing."
+      return 1
+    fi
+    TASKFLOW_PROJECT_WARNINGS="- Current project declarations are in $config. Remove the superseded $legacy after checking the migration."
   fi
   if [ -f "$config" ]; then
     if [ ! -r "$config" ]; then
@@ -116,13 +129,32 @@ taskflow_project_read_binding() {
   { [ "$project" = . ] || taskflow_project_relative_valid "$project"; } && printf '%s\n' "$project"
 }
 
+# Normal worktree starts use the current layout. Recorded archives may use the
+# declaration in effect when the archived commit was made.
 taskflow_project_at_commit() {
-  local repo="$1" sha="$2" project="$3"
-  [ -z "$project" ] && return 0
-  taskflow_project_relative_valid "$project" &&
-    [ "$(git -C "$repo" cat-file -t "$sha:$project" 2>/dev/null)" = tree ] &&
-    git -C "$repo" ls-tree "$sha" -- .taskflow-projects | grep -E '^100(644|755) blob ' >/dev/null &&
-    git -C "$repo" show "$sha:.taskflow-projects" | tr -d '\r' | grep -Fx -- "$project" >/dev/null
+  local repo="$1" sha="$2" project="$3" mode="${4:-current}" config=.taskflow/projects entry
+  if [ -z "$project" ] && [ "$mode" = historical ]; then return 0; fi
+  if [ -n "$project" ]; then
+    taskflow_project_relative_valid "$project" &&
+      [ "$(git -C "$repo" cat-file -t "$sha:$project" 2>/dev/null)" = tree ] || return 1
+  fi
+  entry="$(git -C "$repo" ls-tree "$sha" -- "$config")" || return 1
+  if [ -z "$entry" ]; then
+    if [ "$mode" != historical ] && [ -n "$project" ]; then return 1; fi
+    config=.taskflow-projects
+    entry="$(git -C "$repo" ls-tree "$sha" -- "$config")" || return 1
+    if [ "$mode" != historical ]; then
+      [ -z "$entry" ] || return 1
+      return 0
+    fi
+  fi
+  case "$entry" in '100644 blob '*|'100755 blob '*) ;; *) return 1 ;; esac
+  [ -z "$project" ] ||
+    git -C "$repo" show "$sha:$config" | TASKFLOW_EXPECTED_PROJECT="$project" awk '
+      { sub(/\r$/, "") }
+      !/^#/ && $0 == ENVIRON["TASKFLOW_EXPECTED_PROJECT"] { found=1 }
+      END { exit !found }
+    '
 }
 
 # The caller owns the physical worktree ledger lock. A handoff snapshots this

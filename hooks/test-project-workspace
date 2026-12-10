@@ -5,13 +5,13 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 repo="$1/repo"
 task=2026-12-10-shared-name
 todo=TF-20261210-111111
-mkdir -p "$repo"
+mkdir -p "$repo/.taskflow"
 git init -q "$repo"
 git -C "$repo" symbolic-ref HEAD refs/heads/main
 git -C "$repo" config user.name 'TaskFlow fixture'
 git -C "$repo" config user.email fixture@example.invalid
 git -C "$repo" config core.autocrlf false
-printf 'Alpha\nBeta\n' > "$repo/.taskflow-projects"
+printf 'Alpha\nBeta\n' > "$repo/.taskflow/projects"
 for name in Alpha Beta; do
   docs="$repo/$name/TaskFlowDocs"
   mkdir -p "$docs/$task" "$repo/$name/deep"
@@ -83,8 +83,22 @@ PLAN
 [ -f "$worktree/Alpha/TaskFlowDocs/achieved/$task/plan.md" ] || fail 'Alpha archive missing'
 [ -f "$worktree/Beta/TaskFlowDocs/$task/plan.md" ] || fail 'archive changed the inherited Beta task'
 git -C "$worktree" add -- Alpha/TaskFlowDocs
-git -C "$worktree" commit -qm archive
+git -C "$worktree" mv -- .taskflow/projects .taskflow-projects
+git -C "$worktree" commit -qm 'archive with the legacy project declaration'
+old_tip="$(git -C "$worktree" rev-parse HEAD)"
 bash "$HERE/worktree-owner" release --root "$worktree" >/dev/null
+
+# Historical archive discovery can prove the old declaration. A new task
+# must still start from a base with the current configuration.
+archive="$(source "$HERE/worktree-archive"; worktree_archive_resolve "$worktree")"
+[ "$archive" = "$task|$old_tip|fix/$task-Alpha" ] || fail 'legacy archive ownership was not verified'
+git -C "$repo" branch legacy-base "$old_tip"
+if bash "$HERE/reuse-worktree" start "$task" fix/legacy-base-next legacy-base auto --project Beta --root "$worktree" > "$1/legacy-base.out" 2>&1; then
+  fail 'allowed a legacy-only project declaration on a new task base'
+fi
+grep -F 'The selected project is not declared in the verified base.' "$1/legacy-base.out" >/dev/null ||
+  { cat "$1/legacy-base.out"; fail 'the legacy base refusal did not name project selection'; }
+[ "$(git -C "$worktree" rev-parse HEAD)" = "$old_tip" ] || fail 'a refused base changed the archive checkout'
 
 # Fail after both the target project and its new ownership have been recorded,
 # but before the completed journal is moved into immutable history.
@@ -108,6 +122,8 @@ next="$1/next-beta"
 [ -d "$next" ] || fail 'scoped archive handoff did not reuse the expected worktree'
 git_dir="$(git -C "$next" rev-parse --absolute-git-dir)"
 [ "$(cat "$git_dir/taskflow/current-project")" = Beta ] || fail 'new worktree is not bound to Beta'
+[ -f "$next/.taskflow/projects" ] && [ ! -e "$next/.taskflow-projects" ] ||
+  fail 'handoff did not use the migrated base checkout'
 grep -Fx Alpha "$git_dir/taskflow/handoff-history/$task/"*/current-project >/dev/null ||
   fail 'previous project binding was not preserved in the archive snapshot'
 

@@ -245,7 +245,7 @@ if [ "$command" = start ] || [ "$command" = park ]; then
     [ "$expected" != auto ] || expected="$base_sha"
     [ "$base_sha" = "$expected" ] || { echo 'Base branch differs from the verified commit.' >&2; exit 1; }
     taskflow_project_at_commit "$root" "$base_sha" "$project_relative" ||
-      fail 'The selected project is not declared in the verified base.'
+      fail 'The selected project is not declared in the verified base. Check .taskflow/projects on that branch.'
     if git -C "$root" show-ref --verify --quiet "refs/heads/$new_branch"; then fail 'New branch already exists.'; fi
   fi
 else
@@ -253,7 +253,7 @@ else
   project_relative="$(taskflow_project_read_binding "$target_snapshot/current-project")" ||
     fail 'Snapshot project binding is invalid.'
   if [ "$project_relative" = . ]; then project_relative=''; fi
-  taskflow_project_at_commit "$root" "$base_sha" "$project_relative" ||
+  taskflow_project_at_commit "$root" "$base_sha" "$project_relative" historical ||
     fail 'Snapshot project is not declared in its archive commit.'
   git -C "$root" cat-file -e "$base_sha:${project_relative:+$project_relative/}TaskFlowDocs/achieved/$target_task/plan.md" 2>/dev/null ||
     fail 'Snapshot archive commit or task is unavailable.'

@@ -35,6 +35,14 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 将 TaskFlow 项目声明迁到 .taskflow/projects 并保留历史工作树核
+
+- ID: TF-20261210-7d9319
+- Status: done
+- Goal: 将 TaskFlow 项目声明迁到 .taskflow/projects 并保留历史工作树核实
+- Task: `TaskFlowDocs/achieved/2026-12-10-taskflow-config-layout/`
+- Next action: None — completed and archived.
+
 ## 修复近期任务中 TaskFlow 的目录识别、工作树释放和首次写入
 
 - ID: TF-20261210-02014b

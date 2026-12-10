@@ -121,7 +121,7 @@ TaskFlow 从不在 base 工作区里写任务文档：每个任务使用独立�
 
 ## Todo 收件箱
 
-同一个 Git 仓库包含多个项目时，在 Git 根目录添加 `.taskflow-projects`，每行填写一个相对于仓库根的项目目录。每个声明的项目有自己的 `TaskFlowDocs`。Git 工作树和分支基线仍按仓库管理。发现已有但未声明的目录时会提示核实。详见[项目归属规则](skills/taskflow/SKILL.md#project-scope-in-a-git-repository)。
+同一个 Git 仓库包含多个项目时，在 Git 根目录的 `.taskflow/projects` 声明项目，每行填写一个相对于仓库根的项目目录。每个声明的项目有自己的 `TaskFlowDocs`。Git 工作树和分支基线仍按仓库管理。已有 `.taskflow-projects` 时，请在开始任务前把声明文件移到新位置。详见[项目归属与迁移规则](skills/taskflow/SKILL.md#project-scope-in-a-git-repository)。
 
 TaskFlow 只自动用于仓库开发需求：功能、Bug 修复、重构、测试、配置/构建/CI 变更。**发布是例外**——它直接在 base 检出上执行 `RELEASE.md`，不创建 Todo 条目、任务目录、分支，也不写 PRD/Plan；它的记录是 `CHANGELOG.md` 段落与 GitHub Release 正文。只读解释、翻译、状态查询、研究、审查和诊断不会创建 Todo 或任务文档；若之后要求实施，再从该实施请求开始进入流程。用户显式调用 `$taskflow` 时，规划或研究也会进入流程。对于适用请求，应先记录到所选 Todo 存储：默认是本地 `TaskFlowDocs/todo.md`，也可显式配置远端 Issue 仓库；条目按 `inbox → clarified → promoted → in_progress → done/cancelled` 演进，提升后创建 `prd.md`、按需创建 `spec.md` 和 `plan.md`，批准后才进入实施。
 
