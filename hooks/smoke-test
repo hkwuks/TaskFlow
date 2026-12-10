@@ -2972,11 +2972,14 @@ rm -rf "$iso_bare"
 # `/`, so a caller that reads it as "relative" and prefixes `$root` gets a path
 # that exists nowhere and calls every worktree a base tree. `D:/` is a relative
 # path on Linux — a directory literally named `D:` — which is what makes a
-# Windows-shaped answer injourable here.
+# Windows-shaped Git metadata path injectable here. Keep the actual checkout
+# and branch so project resolution and writer registration use real Git state.
 iso_win="$tmp/isolation/drive-relative"
 iso_gitbin="$tmp/isolation-gitbin"
 iso_real_git="$(type -P git)"
 mkdir -p "$iso_gitbin" "$iso_win/D:/repo/.git/worktrees/win" "$iso_win/TaskFlowDocs"
+git -C "$iso_win" init -q
+git -C "$iso_win" -c user.name='TaskFlow fixture' -c user.email=fixture@example.invalid commit -qm root --allow-empty
 printf 'D:/repo/.git\n' > "$iso_win/D:/repo/.git/worktrees/win/commondir"
 cp "$iso/TaskFlowDocs/todo.md" "$iso_win/TaskFlowDocs/todo.md"
 cat > "$iso_gitbin/git" <<EOF
@@ -2984,7 +2987,6 @@ cat > "$iso_gitbin/git" <<EOF
 case "\$*" in
   *--absolute-git-dir*) echo "D:/repo/.git/worktrees/win" ;;
   *--git-dir*)          echo "D:/repo/.git/worktrees/win" ;;
-  *--show-toplevel*)    echo "D:/repo" ;;
   *)                    exec "$iso_real_git" "\$@" ;;
 esac
 EOF
