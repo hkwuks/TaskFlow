@@ -29,6 +29,7 @@ taskflow/hooks/
 ├── worktree-owner            # per-session membership, release and checked takeover
 ├── worktree-archive          # shared archive association and local commit retention
 ├── worktree-entry            # reclaim before writing; verify external branch ancestry before planning
+├── project-scope              # resolve declared project roots and linked worktree bindings
 ├── test-worktree-ownership   # session and remote-base integration fixtures
 ├── test-write-entry           # resumed writers and external first planning
 ├── reuse-worktree             # journaled reuse and evidence restoration
@@ -47,6 +48,8 @@ taskflow/hooks/
 ├── test-ledger-lock           # concurrent handoff guard fixture
 ├── test-worktree-candidates # archived worktree discovery fixture
 ├── test-reuse-worktree        # archived worktree reuse fixture
+├── test-project-scope         # project declaration and routing fixture
+├── test-project-workspace     # scoped continuation, checkpoints, archive and handoff fixture
 ├── capability-context           # capture task, stage, session and invocation context
 ├── capability-valid             # validate attributed stage releases
 ├── capability-records           # read effective stage records and corrections
@@ -70,6 +73,7 @@ taskflow/hooks/
 ├── version-baseline             # verify each task version has a Git rollback point
 ├── task                # explicit intake/promote/unpromote/state/progress/unaided/recover/complete edits
 ├── research-planning # checks research and decision planning before approval
+├── research-delivery # checks approved research deliverables and completion evidence
 ├── archive             # full archive transaction (incl. Todo update)
 ├── version             # atomic version transition (changed docs only)
 ├── reopen              # retrieve an achieved task
