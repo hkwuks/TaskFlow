@@ -61,12 +61,9 @@ schedule_period_ended() {
   [[ "$day" > "$schedule_last" || ( "$day" = "$schedule_last" && ! "$current" < "$schedule_close" ) ]]
 }
 schedule_checkout_check() {
-  local configured prefix
-  configured="$(git -C "$schedule_checkout" rev-parse --show-toplevel 2>/dev/null)" ||
-    blocked 'The designated execution checkout is unavailable.'
-  prefix="$(git -C "$schedule_checkout" rev-parse --show-prefix)" ||
-    blocked 'Cannot verify the designated execution checkout.'
-  [ -z "$prefix" ] && [ "$configured" = "$1" ] ||
+  taskflow_project_resolve "$schedule_checkout" exact 2>/dev/null ||
+    blocked 'The designated execution project is unavailable or unregistered.'
+  [ -n "$TASKFLOW_PROJECT_GIT_ROOT" ] && [ "$TASKFLOW_PROJECT_ROOT" = "$1" ] ||
     blocked "Select the designated execution checkout root: $schedule_checkout"
 }
 schedule_host_state() {

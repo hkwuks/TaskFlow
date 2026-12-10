@@ -35,6 +35,21 @@ After confirmation in a Git project, run the installed entry point from that pro
 
 ## Source of truth
 
+### Project scope in a Git repository
+
+A Git repository can explicitly declare independent TaskFlow projects in its root `.taskflow-projects` file. List one repository-relative directory per line, with blank lines and lines beginning with `#` available for comments. For example:
+
+```text
+BenchMark
+DataAnalysis
+```
+
+Commit the declaration and project directories to the chosen development base before creating their worktrees. A directory inherits the nearest declared project in its Git repository. Without a declaration the Git root remains the default. Independent Git repositories resolve their own project configuration. An existing unregistered `TaskFlowDocs` is a location to report for the owner to review.
+
+Use the printed `Task project` path for commands and task artifacts when it appears. Commands with `--root` can name the declared project directory explicitly. A managed worktree binds its task and stage records to one project at a time. The Git checkout, branch baseline and ownership lock still cover the whole repository. Archive and handoff retain the original project's identity. For scheduled dispatch, record the absolute project path inside the designated checkout.
+
+### Task artifacts
+
 For an active task, the task directory is:
 
 ```text

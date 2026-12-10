@@ -4,7 +4,13 @@
 set -euo pipefail
 shopt -s nullglob
 
-repo_root="${TASKFLOW_REPO_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || echo "$PWD")}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/project-scope"
+taskflow_project_resolve "${TASKFLOW_REPO_ROOT:-$PWD}" || {
+  printf '%s\n' "${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}" >&2
+  exit 1
+}
+repo_root="$TASKFLOW_PROJECT_ROOT"
 phase="${TASKFLOW_PHASE:-auto}"
 task_id="${TASKFLOW_TASK_ID:-}"
 # Byte-order collation keeps glob and sort order identical across hosts, which is
@@ -222,7 +228,7 @@ for path in "$repo_root"/*GOVERNANCE*.md; do
 done
 
 # --- derive rows -----------------------------------------------------------
-optional_paths=" .github/CODEOWNERS CODE_OF_CONDUCT.md SECURITY.md RELEASE.md CHANGELOG.md "
+optional_paths=" .github/CODEOWNERS CODE_OF_CONDUCT.md SECURITY.md RELEASE.md CHANGELOG.md ROADMAP.md "
 : > "$work/rows"
 phase_matches() {
   [ "$phase" = "all" ] && return 0
@@ -268,8 +274,9 @@ done < "$work/entries"
 
 # --- write -----------------------------------------------------------------
 lock="$docs/index.md.lock"
-[ ! -e "$lock" ] || fail "repository-docs index is busy: $lock"
-if [ ! -f "$index" ] || ! cmp -s "$work/index.new" "$index"; then
+if [ "${TASKFLOW_DOCS_CONTEXT_MODE:-write}" != read ] &&
+   { [ ! -f "$index" ] || ! cmp -s "$work/index.new" "$index"; }; then
+  [ ! -e "$lock" ] || fail "repository-docs index is busy: $lock"
   bash "$(dirname "$0")/worktree-entry" write "$repo_root" || exit 1
   mkdir -p "$docs"
   mkdir "$lock" 2>/dev/null || fail "repository-docs index is busy: $lock"
@@ -282,7 +289,16 @@ fi
 # --- routes ----------------------------------------------------------------
 echo "# Repository document routes ($phase)"
 [ -n "$task_id" ] && echo "- Current task: TaskFlowDocs/$task_id/"
-echo "- Read routing record first: TaskFlowDocs/repository-docs/index.md"
+if [ -f "$index" ]; then
+  echo "- Read routing record first: TaskFlowDocs/repository-docs/index.md"
+fi
+if [ -n "$TASKFLOW_PROJECT_RELATIVE" ]; then
+  for rule in CONTRIBUTING.md CODE_STYLE.md; do
+    if [ -f "$TASKFLOW_PROJECT_GIT_ROOT/$rule" ]; then
+      echo "- Read Git repository rule: $TASKFLOW_PROJECT_GIT_ROOT/$rule"
+    fi
+  done
+fi
 if [ "$phase" = unclassified ]; then
   echo "- Phase is unclear; classify the current work before following phase-specific routes."
 fi

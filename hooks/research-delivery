@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Check that a research approval names its deliverables and completion reviews them.
+set -euo pipefail
+export LC_ALL=C
+HERE="$(cd "$(dirname "$0")" && pwd)"
+[ "$#" -eq 2 ] || exit 2
+case "$1" in approve|complete) mode="$1" ;; *) exit 2 ;; esac
+task="$2"
+prd="$(bash "$HERE/markdown-field" Content "$task/prd.md")" || exit 1
+if ! grep -qxE '## (Planning Profile|Research Evidence)[[:space:]]*' <<< "$prd"; then exit 0; fi
+plan="$(bash "$HERE/markdown-field" Content "$task/plan.md")" || exit 1
+fail() { printf 'Research delivery: %s\n' "$*" >&2; exit 1; }
+
+records="$(
+  printf '%s\n-- TASKFLOW PLAN --\n%s\n' "$prd" "$plan" | awk -v mode="$mode" '
+    function trim(s) { sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
+    function field(s) { return length(s) ":" s }
+    function fail(s) { print "Research delivery: " s > "/dev/stderr"; bad=1 }
+    /^-- TASKFLOW PLAN --$/ { plan=1; section=""; next }
+    /^## / {
+      section=$0
+      if (!plan && section=="## Research Acceptance") acceptance_section++
+      if (plan && section=="## Research Delivery") delivery_section++
+      if (plan && section=="## Research Delivery Review") review_section++
+      next
+    }
+    !plan && section=="## Research Acceptance" && /^- / {
+      line=substr($0,3); id=line; sub(/:.*/, "", id)
+      if (id !~ /^R[0-9]+$/ || index(line,":")==0 || trim(substr(line,length(id)+2))=="" || ++required[id] != 1)
+        fail("invalid or duplicate requirement: " line)
+      criterion[id]=trim(substr(line,length(id)+2))
+      next
+    }
+    plan && section=="## Approval" && /^- Approved research delivery: / {
+      if (++approvals!=1) fail("duplicate approved research delivery.")
+      approval=substr($0,31)
+      next
+    }
+    plan && (section=="## Research Delivery" || section=="## Research Delivery Review") && /^- / {
+      n=split(substr($0,3), cols, /\|/)
+      for (i=1;i<=n;i++) cols[i]=trim(cols[i])
+      id=cols[1]
+      if (!(id in required)) { fail("unknown requirement: " id); next }
+      if (section=="## Research Delivery") {
+        if (n!=4 || cols[2] !~ /^(required|allow-unknown)$/ || cols[3]=="" || cols[4]=="" ||
+            ++planned[id]!=1) { fail("invalid or duplicate delivery: " id); next }
+        policy[id]=cols[2]; output[id]=cols[3]; method[id]=cols[4]
+      } else if (mode=="complete") {
+        if (++reviewed[id]!=1 || n<4 || cols[3]=="" || cols[4]=="" ||
+            (cols[2]=="verified" && n!=4) ||
+            (cols[2]=="unknown" && (n!=5 || cols[5]=="")) ||
+            cols[2] !~ /^(verified|unknown)$/) { fail("invalid or duplicate review: " id); next }
+        result[id]=cols[2]; evidence[id]=cols[3]
+      }
+    }
+    END {
+      count=0
+      if (acceptance_section!=1 || delivery_section!=1) fail("record one Research Acceptance in PRD and one Research Delivery in Plan.")
+      if (mode=="complete" && review_section!=1) fail("record one Research Delivery Review in Plan.")
+      for (id in required) {
+        count++
+        if (!(id in output)) fail("no delivery for " id)
+        if (mode=="complete") {
+          if (!(id in result)) fail("no completed review for " id)
+          else if (result[id]=="unknown" && policy[id]!="allow-unknown") fail("required evidence is still unknown for " id)
+        }
+      }
+      if (!count) fail("record at least one observable research acceptance requirement.")
+      if (bad) exit 1
+      if (approvals) print "approval\t" approval
+      for (id in required) {
+        print "binding\t" field(id) field(criterion[id]) field(policy[id]) field(output[id]) field(method[id])
+        print "file\t" output[id]
+        if (mode=="complete") print "file\t" evidence[id]
+      }
+    }
+  '
+)" || exit 1
+
+binding="$(awk -F '\t' '$1=="binding"' <<< "$records" | LC_ALL=C sort | git hash-object --stdin)" || exit 1
+if [ "$mode" = complete ]; then
+  approved="$(awk -F '\t' '$1=="approval" {print $2}' <<< "$records")"
+  [ "$binding" = "$approved" ] || fail 'the approved research delivery changed or is missing. Review and approve it before completion.'
+fi
+while IFS= read -r relative; do
+  case "/$relative/" in
+    *'//'*|*'/../'*|*'/./'*|*\\*|*:*|*$'\t'*|*$'\r'*) fail "invalid task-local path: $relative" ;;
+  esac
+  current="$task"; rest="$relative"
+  while [ -n "$rest" ]; do
+    part="${rest%%/*}"
+    if [ "$part" = "$rest" ]; then rest=''; else rest="${rest#*/}"; fi
+    current="$current/$part"
+    [ ! -L "$current" ] || fail "indirect task-local path: $relative"
+  done
+  if [ "$mode" = complete ] && { [ ! -f "$current" ] || [ ! -s "$current" ]; }; then
+    fail "missing or empty delivered file: $relative"
+  fi
+done <<< "$(sed -n 's/^file[[:space:]]//p' <<< "$records")"
+if [ "$mode" = approve ]; then printf '%s\n' "$binding"; fi

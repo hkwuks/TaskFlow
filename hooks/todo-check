@@ -29,16 +29,19 @@ set -euo pipefail
 LC_ALL=C
 export LC_ALL
 
-root="${1:-$(git rev-parse --show-toplevel 2>/dev/null || true)}"
-if [ -z "$root" ] || ! git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/project-scope"
+if ! taskflow_project_resolve "${1:-$PWD}" || [ -z "$TASKFLOW_PROJECT_GIT_ROOT" ]; then
   echo "STATUS: blocked"
-  echo "- Cannot identify a Git repository root."
+  echo "- ${TASKFLOW_PROJECT_ERROR:-Cannot identify a Git repository root.}"
   exit 3
 fi
+root="$TASKFLOW_PROJECT_GIT_ROOT"
 
 echo "Repository: $root"
 
-todo="TaskFlowDocs/todo.md"
+project="$TASKFLOW_PROJECT_RELATIVE"
+todo="${project:+$project/}TaskFlowDocs/todo.md"
 
 # The `- ID:` values at a commit, sorted for `comm`. A commit without the Todo
 # file yields nothing rather than an empty line, so an empty set compares as one.

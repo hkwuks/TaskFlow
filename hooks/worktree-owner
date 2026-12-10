@@ -107,12 +107,22 @@ owner_cli() {
   gitdir="$(git -C "$root" rev-parse --absolute-git-dir)" || exit 1
   [ -f "$gitdir/commondir" ] || { owner_fail 'Choose a linked worktree.'; exit 1; }
   if [ "$action" = status ]; then
-    if [ -e "$gitdir/taskflow/.ledger-lock.creating" ] || [ -e "$gitdir/taskflow/.ledger-lock" ] || [ -e "$gitdir/taskflow/handoff.pending" ]; then echo busy; return; fi
+    local ledger="$gitdir/taskflow" file
+    for file in "$ledger" "$ledger/.ledger-lock.creating" "$ledger/.ledger-lock" "$ledger/handoff.pending"; do
+      if [ -L "$file" ]; then echo 'invalid reason=indirect-ledger-path'; return 1; fi
+    done
+    if [ -e "$ledger" ] && [ ! -d "$ledger" ]; then echo 'invalid reason=storage-unavailable'; return 1; fi
+    if [ -e "$ledger/handoff.pending" ]; then echo 'busy reason=handoff-pending'; return; fi
+    if [ -f "$ledger/.ledger-lock.creating" ]; then echo 'busy reason=lock-creating'; return; fi
+    if [ -d "$ledger/.ledger-lock" ]; then echo 'busy reason=lock-held'; return; fi
+    if [ -e "$ledger/.ledger-lock" ] || [ -e "$ledger/.ledger-lock.creating" ]; then
+      echo 'invalid reason=invalid-lock-path'; return 1
+    fi
     owner_load || { echo invalid; return 1; }
     owner_report; return
   fi
   source "$(dirname "${BASH_SOURCE[0]}")/ledger-lock"
-  taskflow_ledger_acquire "$gitdir" || { owner_fail 'Busy or pending handoff. Retry registration before working here.'; exit 1; }
+  taskflow_ledger_acquire "$gitdir" || { owner_fail "$(taskflow_ledger_message)"; exit 1; }
   trap taskflow_ledger_release EXIT
   [ "$(git -C "$root" rev-parse --absolute-git-dir)" = "$gitdir" ] || exit 1
   owner_load || { owner_fail 'Invalid worktree ownership record; inspect it.'; exit 1; }
@@ -132,6 +142,7 @@ owner_cli() {
     [ "$action" = release ] || { owner_fail 'Named session is absent.'; exit 1; }
     return 0
   fi
-  owner_save "${others[@]+"${others[@]}"}"
+  owner_save "${others[@]+"${others[@]}"}" ||
+    owner_fail 'Cannot write the updated worktree ownership record. Check Git metadata write permissions and retry release.'
 }
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then owner_cli "$@"; fi

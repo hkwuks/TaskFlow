@@ -37,6 +37,8 @@ bash "$HERE/test-recurring-tasks" "$tmp/recurring-tasks"
 bash "$HERE/test-recurring-schedule" "$tmp/recurring-schedule"
 bash "$HERE/test-ledger-lock" "$tmp/ledger-lock-fixture"
 bash "$HERE/test-reuse-worktree" "$tmp/reuse-worktree-fixture"
+bash "$HERE/test-project-scope" "$tmp/project-scope"
+bash "$HERE/test-project-workspace" "$tmp/project-workspace"
 bash "$HERE/test-capability-context" "$tmp/capability-context-fixture"
 bash "$HERE/test-research-planning" "$tmp/research-planning"
 bash "$HERE/test-capability-contribution" "$tmp/capability-contribution-fixture"
@@ -1639,18 +1641,11 @@ echo "== complete rolls back doc status when archive fails =="
 # hooks/ tree with a failing archive exercises the rollback path with no
 # production test flag.
 roll="$tmp/rollback-hooks"
-mkdir -p "$roll"
-cp "$HERE/task" "$roll/task"
 # Use the real completion gate and its dependencies so the archive stub is
 # the only injected failure.
-cp "$HERE/task-id" "$roll/task-id"
-cp "$HERE/completion-gate" "$roll/completion-gate"
-cp "$HERE/approval-check" "$roll/approval-check"
-cp "$HERE/repository-rule-checks" "$roll/repository-rule-checks"
-cp "$HERE/markdown-field" "$roll/markdown-field"
-cp "$HERE/version-baseline" "$roll/version-baseline"
+cp -R "$HERE" "$roll"
 printf '%s\n' '#!/bin/sh' 'echo "archive stub: forced failure"' 'exit 1' > "$roll/archive"
-chmod +x "$roll/archive" "$roll/task-id" "$roll/completion-gate" "$roll/approval-check" "$roll/task"
+chmod +x "$roll/archive"
 rf="$tmp/rollback-root"
 mkdir -p "$rf"
 bash "$roll/task" intake "Rollback smoke goal." "fixture" --root "$rf" >/dev/null
@@ -2977,11 +2972,14 @@ rm -rf "$iso_bare"
 # `/`, so a caller that reads it as "relative" and prefixes `$root` gets a path
 # that exists nowhere and calls every worktree a base tree. `D:/` is a relative
 # path on Linux — a directory literally named `D:` — which is what makes a
-# Windows-shaped answer injourable here.
+# Windows-shaped Git metadata path injectable here. Keep the actual checkout
+# and branch so project resolution and writer registration use real Git state.
 iso_win="$tmp/isolation/drive-relative"
 iso_gitbin="$tmp/isolation-gitbin"
 iso_real_git="$(type -P git)"
 mkdir -p "$iso_gitbin" "$iso_win/D:/repo/.git/worktrees/win" "$iso_win/TaskFlowDocs"
+git -C "$iso_win" init -q
+git -C "$iso_win" -c user.name='TaskFlow fixture' -c user.email=fixture@example.invalid commit -qm root --allow-empty
 printf 'D:/repo/.git\n' > "$iso_win/D:/repo/.git/worktrees/win/commondir"
 cp "$iso/TaskFlowDocs/todo.md" "$iso_win/TaskFlowDocs/todo.md"
 cat > "$iso_gitbin/git" <<EOF
@@ -2989,7 +2987,6 @@ cat > "$iso_gitbin/git" <<EOF
 case "\$*" in
   *--absolute-git-dir*) echo "D:/repo/.git/worktrees/win" ;;
   *--git-dir*)          echo "D:/repo/.git/worktrees/win" ;;
-  *--show-toplevel*)    echo "D:/repo" ;;
   *)                    exec "$iso_real_git" "\$@" ;;
 esac
 EOF

@@ -1,6 +1,15 @@
 # Shared by task-run and the parent view. Caller supplies root and HERE.
+source "$HERE/project-scope"
 blocked() { printf '%s\n' "$*" >&2; exit 3; }
 invalid() { printf '%s\n' "$*" >&2; exit 2; }
+
+run_project() {
+  taskflow_project_resolve "$1" "${2:-auto}" || blocked "${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}"
+  [ -n "$TASKFLOW_PROJECT_GIT_ROOT" ] || invalid 'Select a Git task checkout.'
+  root="$TASKFLOW_PROJECT_ROOT"
+  run_worktree="$TASKFLOW_PROJECT_GIT_ROOT"
+  run_scope="$TASKFLOW_PROJECT_RELATIVE"
+}
 
 # Refuse indirect components before reading records or publishing new ones.
 direct_path() {
@@ -84,7 +93,7 @@ same_parent_docs() {
   done
 }
 parent_current() {
-  local dir="$1" root="$2" reference binding prefix plan current root_candidate peer named='' named_count=0
+  local dir="$1" root="$2" reference binding prefix plan current root_candidate peer named='' named_count=0 checkout_root
   local roots=() live=() archived=() peers=() live_count=0 archive_count=0
   reference="$(related_links Parent "$dir/plan.md")" || blocked 'Invalid parent relationship.'
   parent_basis=-; parent_gitdir=''
@@ -93,12 +102,16 @@ parent_current() {
   binding="$(related_links 'Parent checkout' "$dir/plan.md")" || blocked 'Invalid parent checkout binding.'
   if [ -n "$binding" ]; then
     case "$binding" in *$'\n'*) blocked 'Record only one Parent checkout.' ;; /*|[A-Za-z]:/*) ;; *) blocked 'Parent checkout must be absolute.' ;; esac
-    prefix="$(git -C "$binding" rev-parse --show-prefix 2>/dev/null)" &&
-      [ -z "$prefix" ] || blocked 'Parent checkout must be the root of an available linked worktree.'
-    binding="$(git -C "$binding" rev-parse --show-toplevel)"
+    taskflow_project_resolve "$binding" exact && [ -n "$TASKFLOW_PROJECT_GIT_ROOT" ] &&
+      [ "$TASKFLOW_PROJECT_RELATIVE" = "$run_scope" ] ||
+      blocked 'Parent checkout must be the selected project in an available linked worktree.'
+    binding="$TASKFLOW_PROJECT_ROOT"
   fi
   linked_roots "$root" || blocked 'Cannot enumerate linked worktrees.'
-  for root_candidate in "${roots[@]}"; do
+  for checkout_root in "${roots[@]}"; do
+    root_candidate="$checkout_root${run_scope:+/$run_scope}"
+    [ -d "$root_candidate" ] || continue
+    taskflow_project_resolve "$root_candidate" exact 2>/dev/null && [ "$TASKFLOW_PROJECT_GIT_ROOT" = "$checkout_root" ] || continue
     for prefix in TaskFlowDocs TaskFlowDocs/achieved; do
       plan="$root_candidate/$prefix/$parent_name/plan.md"
       [ -f "$plan" ] || continue

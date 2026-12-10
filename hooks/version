@@ -6,7 +6,14 @@
 # for the new approval cycle. Default archives prd + spec.
 # Approval stays with the user.
 set -euo pipefail
-task="$1"; newv="$2"; root="${3:-$(git rev-parse --show-toplevel 2>/dev/null || echo "$PWD")}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/project-scope"
+task="$1"; newv="$2"; selection=auto
+if [ "$#" -ge 3 ]; then selection=exact; fi
+taskflow_project_resolve "${3:-$PWD}" "$selection" ||
+  { echo "${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}" >&2; exit 1; }
+root="$TASKFLOW_PROJECT_ROOT"
+git_root="$TASKFLOW_PROJECT_GIT_ROOT"
 files=("${@:4}")
 docs="$root/TaskFlowDocs"
 [ -d "$docs/$task" ] || { echo "no task $docs/$task"; exit 1; }
@@ -14,7 +21,6 @@ docs="$root/TaskFlowDocs"
 plan="$docs/$task/plan.md"
 [ -f "$plan" ] || { echo "missing plan.md"; exit 1; }
 [ -f "$docs/$task/prd.md" ] || { echo "missing prd.md"; exit 1; }
-HERE="$(cd "$(dirname "$0")" && pwd)"
 bash "$HERE/worktree-entry" write "$root" || exit 1
 oldv="$(bash "$HERE/markdown-field" 'Task version' "$plan")"
 [ -n "$oldv" ] || { echo "missing current Task version"; exit 1; }
@@ -96,10 +102,10 @@ archdir="$docs/$task/old/$oldv"
 bash "$HERE/version-baseline" check "$root" "$task" "$oldv" || exit 1
 bash "$HERE/version-baseline" init "$root" "$task" "$newv" || exit 1
 # Research children hold this same guard while claiming or publishing against us.
-if [ -e "$root/.git" ]; then
+if [ -n "$git_root" ]; then
   source "$HERE/ledger-lock"
   version_gitdir="$(git -C "$root" rev-parse --absolute-git-dir)" || exit 1
-  taskflow_ledger_acquire "$version_gitdir" || { echo 'Task version is busy; retry the transition.' >&2; exit 3; }
+  taskflow_ledger_acquire "$version_gitdir" || { taskflow_ledger_message >&2; exit 3; }
   trap taskflow_ledger_release EXIT
   [ "$(bash "$HERE/markdown-field" 'Task version' "$plan")" = "$oldv" ] && [ ! -e "$archdir" ] ||
     { echo 'Task version changed during preparation; inspect the current Plan.' >&2; exit 3; }
@@ -176,7 +182,8 @@ awk -v keep=1 "$fence_guard"'
   approval && /^- Approved at:/ ||
   approval && /^- Approved version:/ ||
   approval && /^- Approved scope:/ ||
-  approval && /^- Approved repository checks:/ {
+  approval && /^- Approved repository checks:/ ||
+  approval && /^- Approved research delivery:/ {
     if (!emitted) flush_five()
     next
   }

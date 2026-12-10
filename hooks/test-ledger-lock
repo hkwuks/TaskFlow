@@ -15,15 +15,17 @@ source "$HERE/ledger-lock"
 # A creator holding the exclusive reservation has not yet published the directory.
 : > "$gitdir/taskflow/.ledger-lock.creating"
 if taskflow_ledger_acquire "$gitdir"; then echo 'FAIL competing lock creator admitted'; exit 1; fi
+[ "${TASKFLOW_LEDGER_ERROR:-}" = lock-creating ] || { echo 'FAIL lock creator reason'; exit 1; }
 [ -f "$gitdir/taskflow/.ledger-lock.creating" ] && [ ! -e "$gitdir/taskflow/.ledger-lock" ] || exit 1
 rm "$gitdir/taskflow/.ledger-lock.creating"
 taskflow_ledger_acquire "$gitdir" || { echo 'FAIL lock acquire'; exit 1; }
+if (taskflow_ledger_acquire "$gitdir"; exit "$?"); then echo 'FAIL concurrent ledger lock admitted'; exit 1; fi
 printf '{"hook_event_name":"PostToolUse","tool_name":"Skill","cwd":"%s","session_id":"smoke","tool_use_id":"call-1","tool_input":{"skill":"test"}}' "$json_cwd" | bash "$HERE/capability-evidence"
 [ ! -e "$gitdir/taskflow/evidence" ] || { echo 'FAIL evidence written during lock'; exit 1; }
 printf '{"hook_event_name":"PostToolUse","cwd":"%s","tool_input":{"url":"https://example.org/test"}}' "$json_cwd" | bash "$HERE/external-evidence"
 [ ! -e "$gitdir/taskflow/external" ] || { echo 'FAIL external written during lock'; exit 1; }
 if TMPDIR="$fixture/tmp" bash "$HERE/task" approve 2026-01-01-one --root "$fixture" > "$fixture/task-out" 2>&1; then echo 'FAIL approval while locked'; exit 1; fi
-grep -q 'handoff' "$fixture/task-out" || { cat "$fixture/task-out"; exit 1; }
+grep -q 'ledger lock is held' "$fixture/task-out" || { cat "$fixture/task-out"; exit 1; }
 printf '{"hook_event_name":"PreToolUse","tool_name":"Write","cwd":"%s","tool_input":{"file_path":"%s/TaskFlowDocs/2026-01-01-one/prd.md"}}' "$json_cwd" "$json_cwd" | bash "$HERE/capability-gate" > "$fixture/gate-out"
 grep -q '"permissionDecision":"deny"' "$fixture/gate-out" || { echo 'FAIL gate allowed during lock'; exit 1; }
 taskflow_ledger_release
@@ -32,4 +34,9 @@ grep -qxF 'invoke|test|2026-01-01-one|v1|PRD|smoke|call-1' "$gitdir/taskflow/evi
 printf 'pending\n' > "$gitdir/taskflow/handoff.pending"
 if TMPDIR="$fixture/tmp" bash "$HERE/task" approve 2026-01-01-one --root "$fixture" > "$fixture/pending-out" 2>&1; then echo 'FAIL pending handoff allowed'; exit 1; fi
 grep -q 'handoff' "$fixture/pending-out" || { cat "$fixture/pending-out"; exit 1; }
+mkdir "$fixture/unavailable"
+printf 'preserve\n' > "$fixture/unavailable/taskflow"
+if taskflow_ledger_acquire "$fixture/unavailable"; then echo 'FAIL invalid ledger location admitted'; exit 1; fi
+[ "${TASKFLOW_LEDGER_ERROR:-}" = storage-unavailable ] || { echo 'FAIL inaccessible store was reported as a lock'; exit 1; }
+[ "$(cat "$fixture/unavailable/taskflow")" = preserve ] || exit 1
 echo 'PASS nonblocking ledger handoff lock'

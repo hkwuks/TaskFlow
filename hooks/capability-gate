@@ -22,6 +22,7 @@ LC_ALL=C
 export LC_ALL
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/project-scope"
 
 # The concept classes each stage is looking for, as the phase table in
 # `skills/taskflow/SKILL.md` words them. Never a product: the phase table says
@@ -211,7 +212,7 @@ judge_path() {
   # discipline-level guard and says so in the spec: a Bash write can still reach
   # it, and closing that would need signing, which v1 deliberately does not do.
   case "$file_path" in
-    */taskflow/capability-contexts|*/taskflow/capability-pending|*/taskflow/capability-revisions|*/taskflow/evidence|*/taskflow/released|*/taskflow/declarations|*/taskflow/evidence/*|*/taskflow/released/*|*/taskflow/declarations/*)
+    */taskflow/current-project|*/taskflow/capability-contexts|*/taskflow/capability-pending|*/taskflow/capability-revisions|*/taskflow/evidence|*/taskflow/released|*/taskflow/declarations|*/taskflow/evidence/*|*/taskflow/released/*|*/taskflow/declarations/*)
       deny "TaskFlow capability store is not writable by the agent. Record a stage with: bash hooks/task declared STAGE --capability 'name' or bash hooks/task unaided STAGE --considered 'concept class'"
       ;;
   esac
@@ -234,18 +235,24 @@ esac
 docs_dir="${task_dir%/*}"
 [ "${docs_dir##*/}" = "TaskFlowDocs" ] || return 0
 [ -f "$task_dir/plan.md" ] || return 0
+taskflow_project_resolve "$task_dir" ||
+  deny "TaskFlow cannot verify the planning document project. Check the project declaration before writing."
+[ "$(cd "$docs_dir" && pwd -P)" = "$(cd "$TASKFLOW_PROJECT_ROOT/TaskFlowDocs" 2>/dev/null && pwd -P)" ] ||
+  deny "TaskFlow documents must belong to the selected project. Verify the existing directory before writing."
 
 git_dir="$(git -C "$task_dir" rev-parse --absolute-git-dir 2>/dev/null)" || git_dir=""
 [ -n "$git_dir" ] || deny "TaskFlow pre-write gate: cannot locate the git directory for this task, so stage [$stage] cannot be checked. This is a gate problem, not a rule you broke. Record the stage with:  bash hooks/task unaided $stage --considered '$(stage_class "$stage")'"
 
 if [ -z "${TASKFLOW_LOCKED_GIT_DIR:-}" ]; then
   source "$HERE/ledger-lock"
-  taskflow_ledger_acquire "$git_dir" || deny "TaskFlow ledger handoff is active or needs recovery; document write refused."
+  taskflow_ledger_acquire "$git_dir" || deny "$(taskflow_ledger_message)"
   TASKFLOW_LOCKED_GIT_DIR="$git_dir"
   trap taskflow_ledger_release EXIT
 elif [ "$TASKFLOW_LOCKED_GIT_DIR" != "$git_dir" ]; then
   deny "TaskFlow cannot safely gate one patch across multiple worktree ledgers."
 fi
+[ "$(taskflow_project_binding "$git_dir")" = "${TASKFLOW_PROJECT_RELATIVE:-.}" ] ||
+  deny "TaskFlow planning document is in another project. Use the selected project's worktree."
 # Recheck after locking in case a handoff changed the worktree.
 [ -f "$task_dir/plan.md" ] || deny "TaskFlow task changed during handoff; retry after inspecting the worktree."
 

@@ -56,7 +56,7 @@ both="$(status)"; [[ "$both" = *session=left* && "$both" = *session=right* ]]
 gitdir="$(git -C "$wt" rev-parse --absolute-git-dir)"
 mkdir "$gitdir/taskflow/.ledger-lock"
 deny owner release
-[ "$(status)" = busy ]
+[ "$(status)" = 'busy reason=lock-held' ]
 rmdir "$gitdir/taskflow/.ledger-lock"
 mv "$gitdir/taskflow/ownership" "$tmp/saved"
 printf 'damaged\n' > "$gitdir/taskflow/ownership"

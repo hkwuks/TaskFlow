@@ -358,6 +358,29 @@ If an answer depends on evidence that has not arrived, use a group of three line
 
 At least one supported decision or complete Unknown group belongs in each applicable document. An index is required when a document cites an evidence ID. In a marked task, `bash <hooks>/research-evidence <task-directory>` checks the evidence structure used by approval and final completion. Keep the cited material available through archive. Review each underlying source, its limitations, and the decision it informs before approval. Keep the existing `External Facts` and `Skills / Tools Used` records for external lookups and stage activity.
 
+For a marked research plan, give each critical acceptance criterion a stable ID in the PRD. Match each ID to the actual deliverable and the check it must pass in the Plan. Use this requirement with a stage capability or with Unaided work.
+
+```markdown
+## Research Acceptance
+
+- R1: A reviewer can recover each required field from the recorded source.
+- R2: Record availability of the optional timing field.
+```
+
+```markdown
+## Research Delivery
+
+- R1 | required | reference/results.md | Trace each required field to a sample record.
+- R2 | allow-unknown | reference/results.md | Record timing coverage and any remaining uncertainty.
+
+## Research Delivery Review
+
+- R1 | verified | reference/verification.md | Traced the required fields in the reviewed samples.
+- R2 | unknown | reference/verification.md | Timing cannot be compared for the missing source. | Recheck when the timestamped receipt is available.
+```
+
+Approval records the accepted criteria, delivery paths, verification methods and unknown policy. Write the review after opening the actual deliverable and checking a small sample against the source. Record which fields you could locate and classify, and how gaps affect the result. Completion checks the approved criteria against the current ones, verifies that each has a review, and confirms that the referenced local files exist. For an unknown, the approved delivery must allow it, with the impact and next verification recorded separately.
+
 ## Reference index when needed
 
 When `reference/` is large enough to need navigation, add `reference/index.md` and list each item with:

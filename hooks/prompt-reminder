@@ -49,6 +49,7 @@ LC_ALL=C
 export LC_ALL
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/project-scope"
 
 # Unparseable input is not a reportable error here: there is nothing to report to.
 event_json="$(cat)"
@@ -87,7 +88,7 @@ escape_for_json() {
 
 # The host's current directory is not necessarily the user's target project.
 # Leave intent and target selection to the agent. A prompt hook only supplies context.
-proposal_guidance='For a confirmed next step, recover the latest single proposal from this conversation: project, Todo or task, action and its prerequisites. Resolve unselected alternatives before writing. Recheck current Plan and results. Use hooks/task-workspace continue <todo-id> [known-worktree] for an existing task, or hooks/task-workspace start for new work. If context is missing, reconcile project records before selecting. Advice alone neither claims a worktree nor changes a Todo.'
+proposal_guidance='For a confirmed next step, recover the latest single proposal from this conversation: project, Todo or task, action and its prerequisites. Resolve unselected alternatives before writing. Recheck current Plan and results. Use hooks/task-workspace continue <todo-id> [known-worktree] for an existing task, or hooks/task-workspace start for new work. Reuse that checked project location before any shell, nested tool or other write the host cannot observe. If context is missing, reconcile project records before selecting. Advice alone neither claims a worktree nor changes a Todo.'
 rules_guidance=''
 first_intake_reminder() {
   local ctx='Use the preceding plan to interpret confirmations. If the agreed action changes a repository or delivers a development artifact, use an existing matching task or register in the target project before the first repository write or delegating implementation. Use its selected Todo backend (local: installed hooks/task intake). Read-only advice and read-only delegation need no intake unless TaskFlow was explicitly requested. For new development branches, use hooks/task-workspace start to select a workspace and verify the selected remote base before drafting task documents. Non-development documents retain their usual workflow. For a release, follow RELEASE.md.'
@@ -97,20 +98,34 @@ first_intake_reminder() {
 
 root="${event_cwd:-$PWD}"
 [ -d "$root" ] || exit 0
-if ! worktree="$(git -C "$root" rev-parse --show-toplevel 2>/dev/null)"; then
+if ! taskflow_project_resolve "$root"; then
+  printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"%s"}}\n' \
+    "$(escape_for_json "${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}")"
+  exit 0
+fi
+worktree="$TASKFLOW_PROJECT_GIT_ROOT"
+if [ -z "$worktree" ]; then
   first_intake_reminder
   exit 0
 fi
-[ -n "$worktree" ] || exit 0
 if [ -f "$worktree/CONTRIBUTING.md" ]; then
   rules_guidance=$'\n- Read CONTRIBUTING.md in this checkout and map applicable rules to the Plan and its verification.'
+fi
+if [ -n "$TASKFLOW_PROJECT_RELATIVE" ]; then
+  rules_guidance="$rules_guidance"$'\n'"- TaskFlow project: $TASKFLOW_PROJECT_RELATIVE (Git worktree: $worktree)"
+  if [ -f "$TASKFLOW_PROJECT_ROOT/CONTRIBUTING.md" ]; then
+    rules_guidance="$rules_guidance"$'\n'"- Read the project CONTRIBUTING.md at $TASKFLOW_PROJECT_ROOT/CONTRIBUTING.md."
+  fi
+fi
+if [ -n "$TASKFLOW_PROJECT_WARNINGS" ]; then
+  rules_guidance="$rules_guidance"$'\n'"$TASKFLOW_PROJECT_WARNINGS"
 fi
 
 # The one derivation of a task's state already exists and is covered by smoke.
 # Re-reading `plan.md` here would be a second set of answers to the same
 # questions (which directories are active, which Step is next, how approval is
 # read), so this hook consumes that line instead of re-deriving it.
-summary="$(TASKFLOW_REPO_ROOT="$worktree" bash "$HERE/summarize-state" 2>/dev/null)" || exit 0
+summary="$(TASKFLOW_REPO_ROOT="$TASKFLOW_PROJECT_ROOT" bash "$HERE/summarize-state" 2>/dev/null)" || exit 0
 [ -n "$summary" ] || exit 0
 
 

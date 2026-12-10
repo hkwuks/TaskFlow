@@ -35,6 +35,14 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 修复近期任务中 TaskFlow 的目录识别、工作树释放和首次写入
+
+- ID: TF-20261210-02014b
+- Status: done
+- Goal: 修复近期任务中 TaskFlow 的目录识别、工作树释放和首次写入断点，补齐研究交付和定时续跑验收，并修正可选路线图误报
+- Task: `TaskFlowDocs/achieved/2026-12-10-taskflow-audit-followups/`
+- Next action: None — completed and archived.
+
 ## 修复已归档工作树清理分支后的安全复用、任务证据归属和
 
 - ID: TF-20261203-cd3970

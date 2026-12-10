@@ -20,7 +20,12 @@
 # back into a directory that has already moved out from under it.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-task="$1"; root="${2:-$(git rev-parse --show-toplevel 2>/dev/null || echo "$PWD")}"
+source "$HERE/project-scope"
+task="$1"; selection=auto
+if [ "$#" -ge 2 ]; then selection=exact; fi
+taskflow_project_resolve "${2:-$PWD}" "$selection" ||
+  { echo "${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}" >&2; exit 1; }
+root="$TASKFLOW_PROJECT_ROOT"
 # `archive` is the forward half of this pair, so the same name rule applies
 # here: the move below is a filesystem join, and `..` in the name would move a
 # directory this script never intended to touch.

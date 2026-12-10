@@ -68,6 +68,10 @@ Evaluate independent dispatch using comparable inputs.
 - Depends on external facts: no
 - Why not: The synthetic input is defined in `README.md`.
 
+## Research Acceptance
+
+- R1: Compare the initial dispatch with the verified input manifest.
+
 PRD
 }
 
@@ -101,6 +105,10 @@ write_approval() {
 - Approved at: pending
 - Approved version: pending
 - Approved scope: pending
+
+## Research Delivery
+
+- R1 | required | reference/results.md | Compare the initial dispatch and record gaps.
 
 PLAN
 }
@@ -171,6 +179,8 @@ sed 's/^- Evidence: .*/- Evidence: reference\/evidence.md/' "$fixture/experiment
 expect_refusal 'Evidence reference is missing or empty' approve
 sed 's/^- Next condition: Start dispatch .*/- Next condition: TBD/' "$fixture/experiment" > "$plan"
 expect_refusal 'Step 1 needs a Deliverable and Next condition' approve
+sed '/^- R1 | required/d' "$fixture/experiment" > "$plan"
+expect_refusal 'no delivery for R1' approve
 cp "$fixture/experiment" "$plan"
 approve | grep -F 'approve OK'
 grep -Fq -- '- Approved version: v1' "$plan"

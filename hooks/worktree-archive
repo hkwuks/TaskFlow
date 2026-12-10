@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # The worktree ledger records the task that archived here, independently of HEAD.
+source "$(dirname "${BASH_SOURCE[0]}")/project-scope"
 worktree_archive_read() {
   local file="$1/taskflow/archived-worktree" extra
   [ -f "$file" ] && [ ! -L "$file" ] && [ ! -L "$1/taskflow" ] || return 1
@@ -40,8 +41,14 @@ worktree_archive_park_matches() {
 }
 
 worktree_archive_resolve() {
-  local tree="$1" dir current tip archive_task archive_branch archive_sha archive_mode path
+  local tree="$1" dir current tip archive_task archive_branch archive_sha archive_mode path project docs
   dir="$(git -C "$tree" rev-parse --absolute-git-dir)" || return 1
+  project="$(taskflow_project_binding "$dir")" || return 1
+  if [ "$project" = . ]; then project=''; fi
+  if [ -n "$project" ]; then
+    taskflow_project_resolve "$tree/$project" exact && [ "$TASKFLOW_PROJECT_RELATIVE" = "$project" ] || return 1
+  fi
+  docs="${project:+$project/}TaskFlowDocs"
   tip="$(git -C "$tree" rev-parse --verify 'HEAD^{commit}')" || return 1
   current="$(git -C "$tree" symbolic-ref --quiet HEAD)" || current=@detached
   current="${current#refs/heads/}"
@@ -51,7 +58,7 @@ worktree_archive_resolve() {
       pending)
         [ "$current" = "$archive_branch" ] &&
           git -C "$tree" merge-base --is-ancestor "$archive_sha" "$tip" || return 1
-        path="TaskFlowDocs/achieved/$archive_task/plan.md"
+        path="$docs/achieved/$archive_task/plan.md"
         # The archive must have been committed after its worktree association.
         [ "$(git -C "$tree" log -1 --format=%H --diff-filter=A --no-renames "$archive_sha..$tip" -- "$path")" != '' ] || return 1
         archive_sha="$tip"
@@ -63,6 +70,7 @@ worktree_archive_resolve() {
       *) return 1 ;;
     esac
   else
+    [ -z "$project" ] || return 1
     local commits branch_commits reflog transition previous introduced matches archive_commit candidate
     reflog="$(git -C "$tree" reflog show --format='%H %gs' HEAD)" || return 1
     commits="$(awk '$2 == "commit:" || $2 == "commit" && $3 == "(initial):" {print $1}' <<< "$reflog")"
@@ -107,6 +115,6 @@ worktree_archive_resolve() {
     [ -n "$archive_task" ] || return 1
     archive_sha="$tip"
   fi
-  git -C "$tree" cat-file -e "$archive_sha:TaskFlowDocs/achieved/$archive_task/plan.md" 2>/dev/null || return 1
+  git -C "$tree" cat-file -e "$archive_sha:$docs/achieved/$archive_task/plan.md" 2>/dev/null || return 1
   printf '%s|%s|%s\n' "$archive_task" "$archive_sha" "$archive_branch"
 }

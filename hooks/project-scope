@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# Sourced resolver. Keep the Git worktree and the TaskFlow project distinct.
+taskflow_project_relative_valid() {
+  case "/$1/" in
+    *'//'*|*'/./'*|*'/../'*|*\\*|*:*|*$'\t'*|*$'\r'*|*$'\n'*) return 1 ;;
+  esac
+}
+
+taskflow_project_resolve() {
+  local location="$1" mode="${2:-auto}" config candidate relative best='' part path rest
+  local known=()
+  TASKFLOW_PROJECT_ERROR=''
+  TASKFLOW_PROJECT_WARNINGS=''
+  TASKFLOW_PROJECT_GIT_ROOT=''
+  TASKFLOW_PROJECT_RELATIVE=''
+  if ! TASKFLOW_PROJECT_ROOT="$(cd -- "$location" && pwd -P)"; then
+    TASKFLOW_PROJECT_ERROR="Project directory is unavailable: $location"
+    return 1
+  fi
+  if ! TASKFLOW_PROJECT_GIT_ROOT="$(git -C "$TASKFLOW_PROJECT_ROOT" rev-parse --show-toplevel 2>/dev/null)"; then
+    if [ -e "$TASKFLOW_PROJECT_ROOT/.git" ] || [ -L "$TASKFLOW_PROJECT_ROOT/.git" ]; then
+      TASKFLOW_PROJECT_ERROR="Cannot resolve Git worktree: $TASKFLOW_PROJECT_ROOT"
+      return 1
+    fi
+    return 0
+  fi
+  relative="$(git -C "$TASKFLOW_PROJECT_ROOT" rev-parse --show-prefix)" || return 1
+  relative="${relative%/}"
+  TASKFLOW_PROJECT_ROOT="$TASKFLOW_PROJECT_GIT_ROOT"
+  config="$TASKFLOW_PROJECT_GIT_ROOT/.taskflow-projects"
+  if [ -L "$config" ] || { [ -e "$config" ] && [ ! -f "$config" ]; }; then
+    TASKFLOW_PROJECT_ERROR="Expected a regular project declaration file: $config"
+    return 1
+  fi
+  if [ -f "$config" ]; then
+    if [ ! -r "$config" ]; then
+      TASKFLOW_PROJECT_ERROR="Cannot read the project declaration file: $config"
+      return 1
+    fi
+    while IFS= read -r candidate || [ -n "$candidate" ]; do
+      candidate="${candidate%$'\r'}"
+      case "$candidate" in ''|\#*|.) continue ;; esac
+      if ! taskflow_project_relative_valid "$candidate"; then
+        TASKFLOW_PROJECT_ERROR="Expected a safe repository-relative project directory in $config: $candidate"
+        return 1
+      fi
+      path="$TASKFLOW_PROJECT_GIT_ROOT"; rest="$candidate"
+      while [ -n "$rest" ]; do
+        part="${rest%%/*}"
+        if [ "$part" = "$rest" ]; then rest=''; else rest="${rest#*/}"; fi
+        path="$path/$part"
+        if [ -L "$path" ] || [ ! -d "$path" ]; then
+          TASKFLOW_PROJECT_ERROR="Declared project directory is unavailable or indirect: $path"
+          return 1
+        fi
+      done
+      if [ "$(git -C "$path" rev-parse --show-toplevel 2>/dev/null)" != "$TASKFLOW_PROJECT_GIT_ROOT" ]; then
+        TASKFLOW_PROJECT_ERROR="Declared project belongs to a different Git repository: $path"
+        return 1
+      fi
+      for part in "${known[@]+"${known[@]}"}"; do
+        if [ "$part" = "$candidate" ]; then
+          TASKFLOW_PROJECT_ERROR="Duplicate project directory in $config: $candidate"
+          return 1
+        fi
+      done
+      known+=("$candidate")
+      case "$relative/" in "$candidate/"*)
+        if [ "${#candidate}" -gt "${#best}" ]; then best="$candidate"; fi ;;
+      esac
+    done < "$config"
+  fi
+  if [ "$mode" = exact ] && [ "$relative" != "$best" ]; then
+    TASKFLOW_PROJECT_ERROR="Project root is not declared in $config: $relative"
+    return 1
+  fi
+  if [ "$mode" = auto ] && [ -z "$relative" ] && [ -n "${known[*]-}" ]; then
+    path="$(git -C "$TASKFLOW_PROJECT_GIT_ROOT" rev-parse --absolute-git-dir)" || return 1
+    if [ -f "$path/commondir" ]; then
+      candidate="$(taskflow_project_binding "$path")" || return 1
+      if [ "$candidate" != . ]; then
+        for part in "${known[@]}"; do
+          if [ "$part" = "$candidate" ]; then best="$candidate"; break; fi
+        done
+        if [ -z "$best" ]; then
+          TASKFLOW_PROJECT_ERROR="The worktree is bound to an undeclared project: $candidate"
+          return 1
+        fi
+      fi
+    fi
+  fi
+  TASKFLOW_PROJECT_RELATIVE="$best"
+  TASKFLOW_PROJECT_ROOT="$TASKFLOW_PROJECT_GIT_ROOT${best:+/$best}"
+  path="$relative"
+  while [ -n "$path" ] && [ "$path" != "$best" ]; do
+    if [ -e "$TASKFLOW_PROJECT_GIT_ROOT/$path/TaskFlowDocs" ] ||
+       [ -L "$TASKFLOW_PROJECT_GIT_ROOT/$path/TaskFlowDocs" ]; then
+      TASKFLOW_PROJECT_WARNINGS="$TASKFLOW_PROJECT_WARNINGS${TASKFLOW_PROJECT_WARNINGS:+$'\n'}- Unregistered TaskFlowDocs: $path/TaskFlowDocs. Confirm its project before moving or writing tasks there."
+    fi
+    case "$path" in */*) path="${path%/*}" ;; *) path='' ;; esac
+  done
+}
+
+taskflow_project_binding() {
+  taskflow_project_read_binding "$1/taskflow/current-project"
+}
+
+taskflow_project_read_binding() {
+  local file="$1" project extra
+  if [ ! -e "$file" ] && [ ! -L "$file" ]; then
+    printf '.\n'
+    return
+  fi
+  [ -f "$file" ] && [ ! -L "$file" ] || return 1
+  { IFS= read -r project && ! IFS= read -r extra && [ -z "$extra" ]; } < "$file" || return 1
+  { [ "$project" = . ] || taskflow_project_relative_valid "$project"; } && printf '%s\n' "$project"
+}
+
+taskflow_project_at_commit() {
+  local repo="$1" sha="$2" project="$3"
+  [ -z "$project" ] && return 0
+  taskflow_project_relative_valid "$project" &&
+    [ "$(git -C "$repo" cat-file -t "$sha:$project" 2>/dev/null)" = tree ] &&
+    git -C "$repo" ls-tree "$sha" -- .taskflow-projects | grep -E '^100(644|755) blob ' >/dev/null &&
+    git -C "$repo" show "$sha:.taskflow-projects" | tr -d '\r' | grep -Fx -- "$project" >/dev/null
+}
+
+# The caller owns the physical worktree ledger lock. A handoff snapshots this
+# binding with the old stage ledger before another project can claim the tree.
+taskflow_project_claim() {
+  local gitdir="$1" project="${2:-.}" store="$1/taskflow" bound path tmp
+  if [ -e "$store/current-project" ] || [ -L "$store/current-project" ]; then
+    bound="$(taskflow_project_binding "$gitdir")" || return 1
+    if [ "$bound" != "$project" ]; then
+      printf 'Worktree belongs to TaskFlow project %s, not %s. Choose the project checkout or use a managed handoff.\n' "$bound" "$project" >&2
+      return 1
+    fi
+    return 0
+  fi
+  if [ "$project" != . ]; then
+    for path in evidence released declarations external capability-contexts capability-pending capability-revisions archived-worktree; do
+      if [ -e "$store/$path" ] || [ -L "$store/$path" ]; then
+        printf 'Existing worktree records have no project binding. Verify or archive the original task before claiming %s.\n' "$project" >&2
+        return 1
+      fi
+    done
+  fi
+  tmp="$(mktemp "$store/.current-project.XXXXXXXX")" || return 1
+  printf '%s\n' "$project" > "$tmp" && mv -f "$tmp" "$store/current-project" || { rm -f "$tmp"; return 1; }
+}

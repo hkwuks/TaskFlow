@@ -101,17 +101,19 @@ case "$event_name" in
 esac
 
 root="${event_cwd:-$PWD}"
+source "$HERE/project-scope"
+taskflow_project_resolve "$root" || exit 0
+[ -n "$TASKFLOW_PROJECT_GIT_ROOT" ] || exit 0
+project="${TASKFLOW_PROJECT_RELATIVE:-.}"
 
 git_dir="$(git -C "$root" rev-parse --absolute-git-dir 2>/dev/null)" || exit 0
 [ -n "$git_dir" ] || exit 0
-worktree="$(git -C "$root" rev-parse --show-toplevel 2>/dev/null)" || exit 0
-[ -n "$worktree" ] || exit 0
 event_ref="$(git -C "$root" symbolic-ref -q HEAD 2>/dev/null || true)"
 event_head="$(git -C "$root" rev-parse --verify HEAD 2>/dev/null || true)"
 
 # No-op outside a repository running TaskFlow. The hook is installed
 # machine-wide, so every unrelated project reaches this script.
-docs="$worktree/TaskFlowDocs"
+docs="$TASKFLOW_PROJECT_ROOT/TaskFlowDocs"
 [ -d "$docs" ] || exit 0
 active=0
 for dir in "$docs"/*/; do
@@ -143,6 +145,7 @@ urls="$(printf '%s' "$event_json" \
 source "$HERE/ledger-lock"
 taskflow_ledger_acquire "$git_dir" || exit 0
 trap taskflow_ledger_release EXIT
+[ "$(taskflow_project_binding "$git_dir")" = "$project" ] || exit 0
 [ "$(git -C "$root" symbolic-ref -q HEAD 2>/dev/null || true)" = "$event_ref" ] || exit 0
 [ "$(git -C "$root" rev-parse --verify HEAD 2>/dev/null || true)" = "$event_head" ] || exit 0
 store="$git_dir/taskflow"

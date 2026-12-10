@@ -11,8 +11,11 @@ LC_ALL=C
 export LC_ALL
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+source "$SCRIPT_DIR/project-scope"
 PLUGIN_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-repo_root="${TASKFLOW_REPO_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || echo "$PWD")}"
+taskflow_project_resolve "${TASKFLOW_REPO_ROOT:-$PWD}" ||
+  { echo "${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}" >&2; exit 1; }
+repo_root="$TASKFLOW_PROJECT_ROOT"
 [ -n "$repo_root" ] || repo_root="$PLUGIN_ROOT"
 docs="$repo_root/TaskFlowDocs"
 

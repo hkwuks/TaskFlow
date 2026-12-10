@@ -5,6 +5,7 @@ LC_ALL=C
 export LC_ALL
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/capability-records"
+source "$HERE/project-scope"
 mode="${1:-}"
 case "$mode" in
   stage)
@@ -15,7 +16,8 @@ case "$mode" in
     case "$sid" in ''|*[!A-Za-z0-9._-]*) echo 'invalid session identity' >&2; exit 2 ;; esac
     case "$selected" in ''|*$'\n'*|*$'\r'*|*'|'*|*'`'*) echo 'invalid capability name' >&2; exit 2 ;; esac
     [ "${#selected}" -le 200 ] && [[ "$selected" =~ [^[:space:]] ]] || { echo 'invalid capability name' >&2; exit 2; }
-    root="$(git -C "$root" rev-parse --show-toplevel)"
+    taskflow_project_resolve "$root" || { echo "${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}" >&2; exit 1; }
+    root="$TASKFLOW_PROJECT_ROOT"
     plan="$root/TaskFlowDocs/$task/plan.md"
     [ -f "$plan" ] || { echo 'task plan missing' >&2; exit 1; }
     version="$(sed -n 's/^> Task version: \(v[0-9][0-9]*\)$/\1/p' "$plan" | sed -n '1p')"
@@ -25,6 +27,7 @@ case "$mode" in
     source "$HERE/ledger-lock"
     taskflow_ledger_acquire "$gitdir" || exit 1
     trap taskflow_ledger_release EXIT
+    [ "$(taskflow_project_binding "$gitdir")" = "${TASKFLOW_PROJECT_RELATIVE:-.}" ] || exit 1
     [ "$(sed -n 's/^> Task version: \(v[0-9][0-9]*\)$/\1/p' "$plan" | sed -n '1p')" = "$version" ] || { echo 'task changed during stage selection' >&2; exit 1; }
     store="$gitdir/taskflow"
     epoch="$(capability_epoch "$store" "$task" "$version" "$stage")"
@@ -40,7 +43,8 @@ case "$mode" in
     root="$2"; task="$3"; sid="$4"
     bash "$HERE/task-id" "$task" >/dev/null || exit 2
     case "$sid" in ''|*[!A-Za-z0-9._-]*) exit 2 ;; esac
-    root="$(git -C "$root" rev-parse --show-toplevel)"
+    taskflow_project_resolve "$root" || { echo "${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}" >&2; exit 1; }
+    root="$TASKFLOW_PROJECT_ROOT"
     plan="$root/TaskFlowDocs/$task/plan.md"
     [ -f "$plan" ] || exit 1
     version="$(sed -n 's/^> Task version: \(v[0-9][0-9]*\)$/\1/p' "$plan" | sed -n '1p')"
@@ -50,6 +54,7 @@ case "$mode" in
     source "$HERE/ledger-lock"
     taskflow_ledger_acquire "$gitdir" || exit 1
     trap taskflow_ledger_release EXIT
+    [ "$(taskflow_project_binding "$gitdir")" = "${TASKFLOW_PROJECT_RELATIVE:-.}" ] || exit 1
     store="$gitdir/taskflow"; evidence="$store/evidence"; released="$store/released"
     [ "$(sed -n 's/^> Task version: \(v[0-9][0-9]*\)$/\1/p' "$plan" | sed -n '1p')" = "$version" ] || { echo 'task changed during release' >&2; exit 1; }
     declaration="$(capability_records "$store" declarations "$task" "$version" Test)"
@@ -94,6 +99,8 @@ case "$mode" in
     source "$HERE/ledger-lock"
     taskflow_ledger_acquire "$gitdir" || exit 0
     trap taskflow_ledger_release EXIT
+    taskflow_project_resolve "$root" &&
+      [ "$(taskflow_project_binding "$gitdir")" = "${TASKFLOW_PROJECT_RELATIVE:-.}" ] || exit 0
     store="$gitdir/taskflow"
     contexts="$store/capability-contexts"
     pending="$store/capability-pending"

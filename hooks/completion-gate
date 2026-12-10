@@ -196,6 +196,7 @@ prd="$1/prd.md"
 if [ -f "$prd" ] && grep -Eq '^## Research Evidence[[:space:]]*$' "$prd"; then
   bash "$HERE/research-evidence" "$1" || exit 1
 fi
+if [ -f "$prd" ]; then bash "$HERE/research-delivery" complete "$1" || exit 1; fi
 # Validate actual evidence after ordinary completion conditions and before either
 # entry point writes status or moves the task.
 bash "$HERE/repository-rule-checks" complete "$(dirname "$(dirname "$1")")" "$1" || exit 1

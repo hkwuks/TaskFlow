@@ -4,10 +4,16 @@ set -euo pipefail
 LC_ALL=C
 export LC_ALL
 mode="${1:-}"; shift || true
-root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 1
+HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/project-scope"
+taskflow_project_resolve "$PWD" || exit 1
+root="$TASKFLOW_PROJECT_GIT_ROOT"
+[ -n "$root" ] || exit 1
+project="$TASKFLOW_PROJECT_ROOT"
 root="$(cd "$root" && pwd -P)" || exit 1
 gitdir="$(git rev-parse --absolute-git-dir 2>/dev/null)" || exit 1
-[ ! -f "$gitdir/commondir" ] && [ -f "$root/TaskFlowDocs/todo.md" ] || exit 1
+[ ! -f "$gitdir/commondir" ] &&
+  { [ -f "$project/TaskFlowDocs/todo.md" ] || [ -f "$project/TaskFlowDocs/remote-todos.conf" ]; } || exit 1
 store="$gitdir/taskflow"
 [ ! -L "$store" ] || exit 1
 if [ "$mode" = consume ] && [ ! -f "$store/document-permit/paths" ]; then exit 1; fi
@@ -27,6 +33,7 @@ canonical() {
   target_root="$(git -C "$parent" rev-parse --show-toplevel 2>/dev/null)" || return 1
   target_root="$(cd "$target_root" && pwd -P)" || return 1
   [ "$target_root" = "$root" ] && [ ! -L "$parent/$name" ] || return 1
+  taskflow_project_resolve "$parent" && [ "$TASKFLOW_PROJECT_ROOT" = "$project" ] || return 1
   case "$name" in *.md|*.txt|*.docx|*.pptx|*.xlsx|*.pdf) ;; *) return 1;; esac
   printf '%s/%s\n' "$parent" "$name"
 }

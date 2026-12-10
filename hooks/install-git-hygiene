@@ -16,11 +16,12 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-root="${TASKFLOW_REPO_ROOT:-}"
-[ -n "$root" ] && [ -d "$root" ] || root=""
-[ -n "$root" ] || root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
-[ -n "$root" ] && [ -d "$root" ] || exit 0
+source "$HERE/project-scope"
 command -v git >/dev/null 2>&1 || exit 0
+taskflow_project_resolve "${TASKFLOW_REPO_ROOT:-$PWD}" >/dev/null 2>&1 || exit 0
+root="$TASKFLOW_PROJECT_GIT_ROOT"
+[ -n "$root" ] || exit 0
+scope="$TASKFLOW_PROJECT_RELATIVE"
 
 # `TASKFLOW_REPO_ROOT` is the TaskFlow root, which is not necessarily inside a Git
 # repository at all (a fixture, or a project kept out of version control). Every
@@ -48,9 +49,15 @@ fi
 info="$(git -C "$root" rev-parse --git-path info/attributes 2>/dev/null)" || exit 0
 [ -n "$info" ] || exit 0
 case "$info" in /*|[A-Za-z]:[/\\]*) ;; *) info="$root/$info" ;; esac
-if [ ! -f "$info" ] || ! grep -qxF 'TaskFlowDocs/todo.md merge=taskflow-todo' "$info" 2>/dev/null; then
+attributes='TaskFlowDocs/todo.md merge=taskflow-todo'
+if [ -n "$scope" ]; then
+  scope="$(printf '%s' "$scope" | sed 's/[][?*]/\\&/g')"
+  attr_scope="$(printf '%s' "$scope" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+  attributes="\"/$attr_scope/TaskFlowDocs/todo.md\" merge=taskflow-todo"
+fi
+if [ ! -f "$info" ] || ! grep -qxF -- "$attributes" "$info" 2>/dev/null; then
   mkdir -p "$(dirname "$info")" 2>/dev/null || exit 0
-  printf 'TaskFlowDocs/todo.md merge=taskflow-todo\n' >> "$info" 2>/dev/null || exit 0
+  printf '%s\n' "$attributes" >> "$info" 2>/dev/null || exit 0
 fi
 
 # These TaskFlow paths belong to the clone, not to the repository:
@@ -80,6 +87,9 @@ LOCAL_ONLY='TaskFlowDocs/repository-docs/personal.md
 TaskFlowDocs/**/sessions.md
 TaskFlowDocs/.remote-todo-operations/
 TaskFlowDocs/.remote-todo-updates/'
+if [ -n "$scope" ]; then
+  LOCAL_ONLY="$(printf '%s\n' "$LOCAL_ONLY" | while IFS= read -r path; do printf '/%s/%s\n' "$scope" "$path"; done)"
+fi
 exclude="$(git -C "$root" rev-parse --git-path info/exclude 2>/dev/null)" || exit 0
 [ -n "$exclude" ] || exit 0
 case "$exclude" in /*|[A-Za-z]:[/\\]*) ;; *) exclude="$root/$exclude" ;; esac
