@@ -284,7 +284,7 @@ Verify it loaded:
 
 ```bash
 claude plugin list
-#   taskflow@taskflow    Version: 1.3.2    Status: ✔ enabled
+#   taskflow@taskflow    Version: 1.3.3    Status: ✔ enabled
 ```
 
 To update an existing installation:
@@ -342,7 +342,7 @@ Verify it loaded:
 ```bash
 codebuddy plugin list
 #   > taskflow@taskflow
-#     Version: 1.3.2
+#     Version: 1.3.3
 #     Scope: user
 #     Status: enabled
 ```

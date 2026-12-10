@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+## [1.3.3] — 2026-12-10
+
+### Fixed
+
+- Use repository-declared project roots from `.taskflow-projects` for task documents, Todos, and version checkpoints in repositories with multiple subprojects. TaskFlow reports undeclared document locations for review. [#166](https://github.com/hkwuks/TaskFlow/pull/166)
+- Preserve project ownership and task evidence when archiving, reusing, or recovering a worktree. Report occupancy and storage failures separately, and restore the preceding task when a handoff fails late.
+- Check project scope and worktree ownership before observable writes. Apply the same preflight through the explicit worktree command for writes the host cannot observe.
+- Carry approved research deliverables into completion checks. Record actual evidence and review any remaining unknowns. Verify that recurring runs can fill missed periods, process new observations, and feed results back to the parent task.
+- Remove the obsolete roadmap from the repository and treat its presence as optional in repository checks.
+
+### Installation and known limitations
+
+- Both marketplace catalogs select the same annotated `v1.3.3` tag. Refresh the marketplace to update or use the tagged installation instructions. dsh and Trae use the tagged checkout.
+- Declare an existing subproject path to continue using its TaskFlow documents in place. For writes outside host event coverage, run the explicit worktree preflight.
+
+### Verification
+
+- The [main Hooks workflow](https://github.com/hkwuks/TaskFlow/actions/runs/48483060627) passed on merged base `d8bc5d6dc9d522b09807319dd3f392525149ec14`, including Ubuntu, macOS, and Windows smoke checks.
+- The five Agent integrations were checked with entry-point and event fixtures. Codex also completed a real scheduled wake against a replay of seven public CI records.
+- This release commit contains only version metadata, installation samples, marketplace catalog updates, and this changelog. Local checks cover repository state, version and catalog consistency, Skill metadata, and whitespace.
+
+### Release
+
+- Tag `v1.3.3` selects the same release snapshot in both marketplace catalogs.
+
 ## [1.3.2] — 2026-12-03
 
 ### Fixed
