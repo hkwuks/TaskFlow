@@ -1,6 +1,6 @@
 # 将 TaskFlow 项目声明迁到 .taskflow/projects
 > Task version: v1
-> Status: ready
+> Status: checking
 
 ## Goal
 
@@ -33,7 +33,7 @@
 ## External Facts
 
 - Depends on external facts: no
-- Why not: 实现依赖仓库现有的项目解析、Git 对象读取和发版检查。版本号与配置选择已经确认。
+- Why not: `hooks/project-scope` 定义当前和历史项目归属，`hooks/reuse-worktree` 使用 Git 对象核实交接，`RELEASE.md` 和 `hooks/release-version` 规定三段补丁版本。
 
 ## In Scope
 

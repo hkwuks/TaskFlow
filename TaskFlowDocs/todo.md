@@ -38,7 +38,7 @@ has an issue number or URL.
 ## 将 TaskFlow 项目声明迁到 .taskflow/projects 并保留历史工作树核
 
 - ID: TF-20261210-7d9319
-- Status: promoted
+- Status: in_progress
 - Priority: normal
 - Owner: Unknown
 - Source: codex:01a22f51-b4fc-7dc1-a920-ec714e326508:taskflow-config-layout

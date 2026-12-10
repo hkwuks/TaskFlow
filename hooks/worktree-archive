@@ -45,11 +45,9 @@ worktree_archive_resolve() {
   dir="$(git -C "$tree" rev-parse --absolute-git-dir)" || return 1
   project="$(taskflow_project_binding "$dir")" || return 1
   if [ "$project" = . ]; then project=''; fi
-  if [ -n "$project" ]; then
-    taskflow_project_resolve "$tree/$project" exact && [ "$TASKFLOW_PROJECT_RELATIVE" = "$project" ] || return 1
-  fi
-  docs="${project:+$project/}TaskFlowDocs"
   tip="$(git -C "$tree" rev-parse --verify 'HEAD^{commit}')" || return 1
+  taskflow_project_at_commit "$tree" "$tip" "$project" historical || return 1
+  docs="${project:+$project/}TaskFlowDocs"
   current="$(git -C "$tree" symbolic-ref --quiet HEAD)" || current=@detached
   current="${current#refs/heads/}"
   if [ -e "$dir/taskflow/archived-worktree" ] || [ -L "$dir/taskflow/archived-worktree" ]; then
