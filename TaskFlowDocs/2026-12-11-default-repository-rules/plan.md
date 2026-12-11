@@ -116,3 +116,9 @@
 ## Version History
 
 - v1 — planning.
+
+## Pull Request
+
+- Summary and scope: 默认仓库规则发现、目标工作区和批准核对。任务记录见本目录。
+- Base and target: main @ 418628d，hkwuks/TaskFlow。
+- Verification and review boundaries: 见 Verification / Review。完整 CI 和用户验收仍待确认。按用户要求使用独立英文草稿。
