@@ -17,6 +17,7 @@ root="$TASKFLOW_PROJECT_GIT_ROOT"
 [ -n "$root" ] || { echo 'Choose a Git checkout before starting a worktree.' >&2; exit 1; }
 project_relative="$TASKFLOW_PROJECT_RELATIVE"
 [ ! -f "$(git -C "$root" rev-parse --absolute-git-dir)/commondir" ] || { echo 'Run start-worktree from the base checkout.' >&2; exit 1; }
+bash "$HERE/repo-rules" preflight --root "$TASKFLOW_PROJECT_ROOT" >&2
 if ! git -C "$root" rev-parse --verify "refs/heads/$base^{commit}" >/dev/null 2>&1 && [ -z "$(git -C "$root" rev-list -1 --all)" ]; then
   echo 'No initial Git commit. Confirm which files belong in the baseline before making the first commit.' >&2; exit 3
 fi

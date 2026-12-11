@@ -35,6 +35,14 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 修复默认仓库规则在跨目录开工、任务提升和计划批准时漏
+
+- ID: TF-20261211-688510
+- Status: done
+- Goal: 修复默认仓库规则在跨目录开工、任务提升和计划批准时漏提醒的问题
+- Task: `TaskFlowDocs/achieved/2026-12-11-default-repository-rules/`
+- Next action: None — completed and archived.
+
 ## 将 TaskFlow 项目声明迁到 .taskflow/projects 并保留历史工作树核
 
 - ID: TF-20261210-7d9319

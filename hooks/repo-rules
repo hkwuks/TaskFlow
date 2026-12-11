@@ -3,7 +3,8 @@
 # Usage:
 #   repo-rules show <CONTRIBUTING|CODE_STYLE>   [--root <path>]
 #   repo-rules create <CONTRIBUTING|CODE_STYLE> [--root <path>]
-#   repo-rules check                            [--root <path>]
+#   repo-rules preflight|check                  [--root <path>]
+#   repo-rules approve <plan-file>              [--root <path>]
 #
 # A repository that has never carried a rule document has nothing to read when a
 # phase needs one: which branch prefixes exist, how a commit message is shaped,
@@ -12,13 +13,15 @@
 # a repository holding only a README gets `Document CONTRIBUTING.md: missing` and
 # `Document CODE_STYLE.md: missing` from `hooks/repository-check`.
 #
-# The three subcommands are deliberately split so that "written only with consent"
+# The subcommands are deliberately split so that "written only with consent"
 # is a property of the command rather than a habit of the caller:
 #
 #   show    prints the template and writes nothing, so a reader can decide on the
 #           actual text rather than on a description of it.
 #   create  refuses when the file exists. A repository that already has rules owns
 #           them; overwriting one would replace a decision somebody made.
+#   preflight reports rule sources and missing files before planning.
+#   approve checks the Plan decision when the target still has missing files.
 #   check   reports places where an existing rule and TaskFlow's own procedure
 #           would disagree, and changes nothing.
 #
@@ -32,7 +35,8 @@ templates="$HERE/templates"
 
 usage() {
   echo "usage: repo-rules show|create <CONTRIBUTING|CODE_STYLE> [--root <path>]" >&2
-  echo "       repo-rules check [--root <path>]" >&2
+  echo "       repo-rules preflight|check [--root <path>]" >&2
+  echo "       repo-rules approve <plan-file> [--root <path>]" >&2
   exit 2
 }
 
@@ -67,8 +71,175 @@ if [ -n "$root" ]; then selection=exact; else root="$PWD"; fi
 taskflow_project_resolve "$root" "$selection" ||
   { echo "${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}" >&2; exit 3; }
 root="$TASKFLOW_PROJECT_ROOT"
+git_root="$TASKFLOW_PROJECT_GIT_ROOT"
+rule_roots=("$root")
+if [ -n "$git_root" ] && [ "$git_root" != "$root" ]; then rule_roots=("$git_root" "$root"); fi
+
+missing_rules() {
+  local name source
+  for name in CONTRIBUTING CODE_STYLE; do
+    for source in "${rule_roots[@]}"; do
+      if [ -f "$source/$name.md" ] && [ -s "$source/$name.md" ]; then continue 2; fi
+    done
+    printf '%s\n' "$name"
+  done
+}
+
+check_rules() {
+  local source contributing hit lineno text found
+  # Three disagreements that can be decided by looking at a line, each paired
+  # with the TaskFlow rule it would contradict. They are keyword matches, so
+  # they both miss and misfire: a document can require pull requests and grant
+  # releases an exception on the next line, and a `prefix` in a sentence about
+  # something else is not a commit convention. The output therefore says
+  # "possible conflict — confirm", never "conflict".
+  #
+  # Conflict 1: every change goes through a pull request, with no exception.
+  #   TaskFlow's release procedure tags the base commit and pushes the pin
+  #   directly (RELEASE.md), which is not a pull request.
+  # Conflict 2: a commit-message prefix that is not `<type>: `.
+  #   TaskFlow writes `<type>: <imperative description>`.
+  # Conflict 3: commits land on the main branch.
+  #   TaskFlow works one task per branch in its own worktree.
+  found=0
+  report() {  # report <file> <line> <text> <why>
+    found=1
+    printf '%s:%s: possible conflict — %s\n' "$1" "$2" "$4"
+    printf '  %s\n' "$3"
+  }
+
+  for source in "${rule_roots[@]}"; do
+    contributing="$source/CONTRIBUTING.md"
+    [ -f "$contributing" ] || continue
+    # Read through a process substitution rather than a heredoc built from
+    # `$(grep ...)`: a command substitution that exits non-zero under `set -e`
+    # takes the whole function with it, and `grep` exits 1 whenever it finds
+    # nothing -- which is the normal case for a rule document that has no
+    # conflict at all. Measured 2026-11-01: three conflicts in one fixture
+    # produced "no conflicts found".
+    while IFS= read -r hit; do
+      [ -n "$hit" ] || continue
+      lineno="${hit%%:*}"
+      text="${hit#*:}"
+      # Only when it excludes every change. A line that names an exception is
+      # not the rule this looks for.
+      if printf '%s' "$text" | grep -qiE '(all|every|each)[[:space:]]+(change|commit|pull request)'; then
+        if printf '%s' "$text" | grep -qi 'pull request' \
+           && ! printf '%s' "$text" | grep -qi 'except\|release'; then
+          report "$contributing" "$lineno" "$text" \
+            'requires a pull request for every change, but RELEASE.md tags the base commit and pushes the pin directly'
+        fi
+      fi
+      # `prefix` may sit either side of `commit` in the sentence -- "use prefix
+      # X for commits" and "commits must start with X" say the same thing, and
+      # the first version only matched the second.
+      if printf '%s' "$text" | grep -qiE 'prefix|must (start|begin)' \
+         && printf '%s' "$text" | grep -qi 'commit'; then
+        if ! printf '%s' "$text" | grep -q '<type>'; then
+          report "$contributing" "$lineno" "$text" \
+            'states a commit prefix; TaskFlow writes <type>: <imperative description>'
+        fi
+      fi
+      if printf '%s' "$text" | grep -qiE '(commit|push)[[:space:]]+(directly[[:space:]]+)?(to|on|into)[[:space:]]+(the[[:space:]]+)?(main|master)'; then
+        report "$contributing" "$lineno" "$text" \
+          'commits directly to the main branch; TaskFlow works one task per branch in its own worktree'
+      fi
+    done < <(grep -inE 'pull request|commit|push' "$contributing" 2>/dev/null || true)
+  done
+
+  if [ "$found" -eq 0 ]; then
+    echo "repo-rules: no conflicts found"
+  fi
+}
 
 case "$cmd" in
+  preflight)
+    [ -z "$name" ] || usage
+    for source in "${rule_roots[@]}"; do
+      for file in CONTRIBUTING.md CODE_STYLE.md; do
+        if [ -f "$source/$file" ] && [ -s "$source/$file" ]; then
+          printf 'Read repository rule: %s\n' "$source/$file"
+        fi
+      done
+    done
+    missing="$(missing_rules)"
+    if [ -n "$missing" ]; then
+      printf 'Repository rules missing from %s:\n' "$root"
+      while IFS= read -r rule; do
+        printf '  %s.md — show: bash %q show %s\n' "$rule" "$HERE/repo-rules" "$rule"
+      done <<< "$missing"
+      printf '%s\n' 'For development, show the templates, confirm adopted, alternative, or deferred rules with the user, and record the decision before Plan approval.'
+    fi
+    conflicts="$(check_rules)"
+    if [ "$conflicts" != 'repo-rules: no conflicts found' ]; then printf '%s\n' "$conflicts"; fi
+    ;;
+
+  approve)
+    [ -n "$name" ] || usage
+    missing="$(missing_rules)"
+    [ -n "$missing" ] || exit 0
+    plan="$name"
+    reject() {
+      printf 'Repository rule intake: %s\n' "$*" >&2
+      printf '%s\n' 'Run repo-rules preflight for the target project and record the user decision in ## Repository Rule Intake.' >&2
+      exit 3
+    }
+    contents="$(bash "$HERE/markdown-field" Content "$plan")" || exit 3
+    section="$(awk '
+      /^## / { inside = ($0 ~ /^## Repository Rule Intake[[:space:]]*$/); if (inside) count++; next }
+      inside { print }
+      END { if (count != 1) exit 1 }
+    ' <<< "$contents")" || reject 'Expected one decision section for the missing repository rules.'
+
+    decision() {
+      awk -v key="- $1: " '
+        index($0, key) == 1 {
+          count++
+          value = substr($0, length(key) + 1)
+          sub(/^[[:space:]]+/, "", value)
+          sub(/[[:space:]]+$/, "", value)
+        }
+        END { if (count != 1 || !length(value)) exit 1; print value }
+      ' <<< "$section"
+    }
+    has_reason() {
+      [[ "$1" =~ [^[:space:]] && ! "$1" =~ ^[[:space:]]*(pending|todo|tbd|n/a|none)[[:space:]]*$ ]]
+    }
+    scope="$(decision Scope)" || reject 'Record one Scope decision.'
+    case "$scope" in
+      'non-development | '*)
+        has_reason "${scope#* | }" || reject 'Explain why the task has no development work.'
+        exit 0
+        ;;
+      development) ;;
+      *) reject 'Use Scope: development or Scope: non-development | reason.' ;;
+    esac
+
+    alternative_exists() {
+      local path="$1" anchor="${git_root:-$root}" directory checkout
+      case "$path" in ''|/*|*\\*|*:*|.|..) return 1 ;; esac
+      case "/$path/" in *'/./'*|*'/../'*) return 1 ;; esac
+      [ -f "$anchor/$path" ] && [ -s "$anchor/$path" ] && [ ! -L "$anchor/$path" ] || return 1
+      directory="$(cd -- "$(dirname -- "$anchor/$path")" && pwd -P)" || return 1
+      checkout="$(cd -- "$anchor" && pwd -P)" || return 1
+      [[ "$directory" = "$checkout" || "$directory" = "$checkout/"* ]] || return 1
+      [ -z "$git_root" ] || [ "$(git -C "$directory" rev-parse --show-toplevel 2>/dev/null)" = "$git_root" ]
+    }
+    while IFS= read -r rule; do
+      record="$(decision "$rule.md")" || reject "Resolve $rule.md before approval."
+      case "$record" in
+        'deferred | '*)
+          has_reason "${record#* | }" || reject "Record the user's reason for deferring $rule.md."
+          ;;
+        'alternative | '*)
+          record="${record#* | }"
+          [[ "$record" = *' | '* ]] && alternative_exists "${record%% | *}" && has_reason "${record#* | }" ||
+            reject "Supply a repository-owned file and the user's reason for using it for $rule.md."
+          ;;
+        *) reject "Install the approved $rule.md or record an alternative or deferral." ;;
+      esac
+    done <<< "$missing"
+    ;;
   show)
     [ -n "$name" ] || usage
     file="$(template_for "$name")"
@@ -94,68 +265,8 @@ case "$cmd" in
     ;;
 
   check)
-    # Three disagreements that can be decided by looking at a line, each paired
-    # with the TaskFlow rule it would contradict. They are keyword matches, so
-    # they both miss and misfire: a document can require pull requests and grant
-    # releases an exception on the next line, and a `prefix` in a sentence about
-    # something else is not a commit convention. The output therefore says
-    # "possible conflict — confirm", never "conflict".
-    #
-    # Conflict 1: every change goes through a pull request, with no exception.
-    #   TaskFlow's release procedure tags the base commit and pushes the pin
-    #   directly (RELEASE.md), which is not a pull request.
-    # Conflict 2: a commit-message prefix that is not `<type>: `.
-    #   TaskFlow writes `<type>: <imperative description>`.
-    # Conflict 3: commits land on the main branch.
-    #   TaskFlow works one task per branch in its own worktree.
-    found=0
-    report() {  # report <file> <line> <text> <why>
-      found=1
-      printf '%s:%s: possible conflict — %s\n' "$1" "$2" "$4"
-      printf '  %s\n' "$3"
-    }
-
-    contributing="$root/CONTRIBUTING.md"
-    if [ -f "$contributing" ]; then
-      # Read through a process substitution rather than a heredoc built from
-      # `$(grep ...)`: a command substitution that exits non-zero under `set -e`
-      # takes the whole function with it, and `grep` exits 1 whenever it finds
-      # nothing -- which is the normal case for a rule document that has no
-      # conflict at all. Measured 2026-11-01: three conflicts in one fixture
-      # produced "no conflicts found".
-      while IFS= read -r hit; do
-        [ -n "$hit" ] || continue
-        lineno="${hit%%:*}"
-        text="${hit#*:}"
-        # Only when it excludes every change. A line that names an exception is
-        # not the rule this looks for.
-        if printf '%s' "$text" | grep -qiE '(all|every|each)[[:space:]]+(change|commit|pull request)'; then
-          if printf '%s' "$text" | grep -qi 'pull request' \
-             && ! printf '%s' "$text" | grep -qi 'except\|release'; then
-            report "$contributing" "$lineno" "$text" \
-              'requires a pull request for every change, but RELEASE.md tags the base commit and pushes the pin directly'
-          fi
-        fi
-        # `prefix` may sit either side of `commit` in the sentence -- "use prefix
-        # X for commits" and "commits must start with X" say the same thing, and
-        # the first version only matched the second.
-        if printf '%s' "$text" | grep -qiE 'prefix|must (start|begin)' \
-           && printf '%s' "$text" | grep -qi 'commit'; then
-          if ! printf '%s' "$text" | grep -q '<type>'; then
-            report "$contributing" "$lineno" "$text" \
-              'states a commit prefix; TaskFlow writes <type>: <imperative description>'
-          fi
-        fi
-        if printf '%s' "$text" | grep -qiE '(commit|push)[[:space:]]+(directly[[:space:]]+)?(to|on|into)[[:space:]]+(the[[:space:]]+)?(main|master)'; then
-          report "$contributing" "$lineno" "$text" \
-            'commits directly to the main branch; TaskFlow works one task per branch in its own worktree'
-        fi
-      done < <(grep -n '' "$contributing" 2>/dev/null || true)
-    fi
-
-    if [ "$found" -eq 0 ]; then
-      echo "repo-rules: no conflicts found"
-    fi
+    [ -z "$name" ] || usage
+    check_rules
     ;;
 
   *)
