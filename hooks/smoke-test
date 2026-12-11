@@ -39,6 +39,7 @@ bash "$HERE/test-ledger-lock" "$tmp/ledger-lock-fixture"
 bash "$HERE/test-reuse-worktree" "$tmp/reuse-worktree-fixture"
 bash "$HERE/test-project-scope" "$tmp/project-scope"
 bash "$HERE/test-project-workspace" "$tmp/project-workspace"
+bash "$HERE/test-codex-worktree-action" "$tmp/codex-worktree-action" --integration
 bash "$HERE/test-capability-context" "$tmp/capability-context-fixture"
 bash "$HERE/test-research-planning" "$tmp/research-planning"
 bash "$HERE/test-capability-contribution" "$tmp/capability-contribution-fixture"

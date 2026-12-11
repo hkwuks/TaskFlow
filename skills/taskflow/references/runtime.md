@@ -146,6 +146,37 @@ does not prove a Skill invocation; use the explicit declaration for actual Skill
 use when no independent host event is observable. Real-host delivery remains
 to be verified.
 
+### Codex project Action for worktrees
+
+Use the [native project Action interface](https://learn.chatgpt.com/docs/environments/local-environment#actions) to add one **TaskFlow worktree** Action when a project wants user-triggered creation in its own `.worktrees/`. From the TaskFlow installation that will service the Action, print the appropriate command:
+
+```bash
+bash <hooks>/task-workspace action command unix
+bash <hooks>/task-workspace action command windows
+```
+
+Generate the Windows command from Git Bash for a PowerShell integrated terminal. Use the Unix command for a Bash-compatible terminal. Add the command to the existing project's Actions in **Settings → Worktrees → Environments** in Codex, then save through that settings page. The command names an exact TaskFlow installation and contains no task-specific values. If that installation is moved or removed, regenerate the command from the active installation and replace this Action's command through the app. Existing actions and environment settings stay in the original configuration.
+
+From a Git checkout of the intended project, including its declared subproject when applicable, prepare the request before asking the user to click:
+
+```bash
+TASKFLOW_SESSION_ID=<codex-chat-id> bash <hooks>/task-workspace action prepare feature/<slug> <base>
+```
+
+TaskFlow saves the local request in the primary checkout's ignored `.worktrees/.taskflow-codex/` directory. Share the branch and base with the user. The user clicks **TaskFlow worktree** in Codex. The Action chooses the matching request when the terminal exposes `CODEX_THREAD_ID`. With no chat ID it shows a numbered branch, base, project and chat list when there is more than one candidate. An exposed chat ID without a request stops.
+
+The Action runs the existing start command and reports baseline or Git errors in its terminal. Resolve the error and click again. A fast-forward preserves the saved local base commit. If a rewrite drops that commit, verify the new history in the original chat and prepare again. If a previous attempt produced a worktree that still matches the request and TaskFlow's recorded session and baseline, the Action returns it directly. A partial or conflicting checkout needs inspection in the original chat. If a terminated process left a request lock and the Action reports it, verify the recorded terminal process has stopped and the requested Git state is understood before removing that one lock file.
+
+On Windows, the top bar may omit the Action. After saving the project environment, open `Ctrl+Shift+P` in the original chat and search for **Run: TaskFlow worktree**. If the command menu has no entry, the user can submit the generated command in that chat's integrated terminal. The terminal uses the same request and verification path.
+
+Back in the original chat, run `task-workspace action status` with that same session ID. Use the printed workspace and project paths only after success. An attachment links the existing checkout when that capability is present. Set subsequent tool working directories explicitly and continue TaskFlow from the verified location. After taking over the verified checkout, or when the user cancels the request, use `task-workspace action clear` with the original chat ID. It clears only that chat's request and leaves the Git checkout and ownership to the normal workflow.
+
+| Host | Entry |
+| --- | --- |
+| Codex desktop | Project Action can be configured for a local project. Verify the actual terminal and chat ID behavior before relying on account- or platform-specific details. |
+| Codex CLI | Use the existing `task-workspace start` entry. The project Action belongs to the desktop interface. |
+| Claude Code, CodeBuddy, dsh, Trae | Use the existing `task-workspace start` entry. The Codex project Action adds no host integration for these agents. |
+
 ### dsh specifics
 
 dsh runs the hook through its own first-party Claude Code bridge

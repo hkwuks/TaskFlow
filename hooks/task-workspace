@@ -3,10 +3,11 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/project-scope"
-usage() { echo 'Usage: task-workspace start <type>/<slug> [base] | continue <todo-id> [known-worktree] [--version vN]' >&2; exit 2; }
+usage() { echo 'Usage: task-workspace start <type>/<slug> [base] | continue <todo-id> [known-worktree] [--version vN] | action ...' >&2; exit 2; }
 blocked() { echo "$*" >&2; exit 3; }
 case "${1:-}" in
   start) shift; exec bash "$HERE/start-worktree" "$@" ;;
+  action) shift; exec bash "$HERE/codex-worktree-action" "$@" ;;
   continue) shift; [ "$#" -ge 1 ] || usage ;;
   *) usage ;;
 esac

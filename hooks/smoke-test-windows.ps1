@@ -347,6 +347,8 @@ try {
             & "$here\run-hook.cmd" $fixtureTest (Join-Path $Root $fixtureTest)
             if ($LASTEXITCODE -ne 0) { throw "$fixtureTest failed" }
         }
+        & "$here\run-hook.cmd" test-codex-worktree-action (Join-Path $Root 'codex-worktree-action') --integration
+        if ($LASTEXITCODE -ne 0) { throw 'Codex worktree Action fixture failed' }
         & "$here\run-hook.cmd" test-multi-todo (Join-Path $Root 'multi-todo')
         if ($LASTEXITCODE -ne 0) { throw 'multi Todo test failed' }
         & "$here\run-hook.cmd" test-research-planning (Join-Path $Root 'research-planning')
