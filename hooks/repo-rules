@@ -33,10 +33,13 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 templates="$HERE/templates"
 
+if [ "${1:-}" = assets ]; then shift; exec bash "$HERE/repository-assets" "$@"; fi
+
 usage() {
   echo "usage: repo-rules show|create <CONTRIBUTING|CODE_STYLE> [--root <path>]" >&2
   echo "       repo-rules preflight|check [--root <path>]" >&2
   echo "       repo-rules approve <plan-file> [--root <path>]" >&2
+  echo "       repo-rules assets discover|show|check|create" >&2
   exit 2
 }
 
@@ -170,12 +173,14 @@ case "$cmd" in
       done <<< "$missing"
       printf '%s\n' 'For development, show the templates, confirm adopted, alternative, or deferred rules with the user, and record the decision before Plan approval.'
     fi
+    bash "$HERE/repository-assets" discover --root "$root"
     conflicts="$(check_rules)"
     if [ "$conflicts" != 'repo-rules: no conflicts found' ]; then printf '%s\n' "$conflicts"; fi
     ;;
 
   approve)
     [ -n "$name" ] || usage
+    bash "$HERE/repository-assets" approve-plan "$name" --root "$root"
     missing="$(missing_rules)"
     [ -n "$missing" ] || exit 0
     plan="$name"

@@ -405,6 +405,7 @@ repo-root/
         ├── test-write-entry           # resumed writers and external first planning
         ├── reuse-worktree             # journaled reuse and evidence restoration
         ├── test-task-integrity       # planning draft and task layout regression fixture
+        ├── test-repository-assets # hosting, draft and CI regression fixture
         ├── test-repository-rule-checks # rule routing, approval and archive regression fixture
         ├── test-version-inheritance # prior scope and planned dispositions regression fixture
         ├── task-run                  # claim, checkpoint and resume approved research windows
@@ -454,6 +455,7 @@ repo-root/
         ├── repository-check             # governance and fork readiness check (read-only)
         ├── remote-topology              # per-remote fork topology + push permission (networked, opt-in)
         ├── repo-rules                   # preflight / show / install / check default repository rules
+        ├── repository-assets            # shared PR, Issue and CI discovery and draft checks
         ├── templates                    # the default CONTRIBUTING.md and CODE_STYLE.md
         ├── todo-check                   # no merge in a commit or rev range dropped a Todo entry
         ├── test-capability-attribution  # task and stage attribution regression

@@ -35,6 +35,21 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 补齐 PR 与 Issue 模板和 CI 的仓库预检，并要求 AI 填充实际内
+
+- ID: TF-20261211-dfc18c
+- Status: in_progress
+- Priority: normal
+- Owner: Unknown
+- Source: 用户请求
+- Kind: capability
+- Added: 2026-12-11
+- Updated: 2026-12-11
+- Goal: 补齐 PR 与 Issue 模板和 CI 的仓库预检，并要求 AI 填充实际内容
+- Task: `TaskFlowDocs/2026-12-11-repository-collaboration-defaults/`
+- Initial files: plan.md=b8a2152d5b5cfbe909ceff73a5e2cabc63a3a6a98fb5831d582a440354af878a prd.md=09d9c33684404fdb55244899e99cfa40064bc42f56d473d23085cad585aad19d spec.md=f9458545d6a161a84637edc775b357b4ca08b9e31d210d4a633c8f6cd40c3f9f
+- Next action: Complete PRD / Spec / Plan and request approval.
+
 ## 修复默认仓库规则在跨目录开工、任务提升和计划批准时漏
 
 - ID: TF-20261211-688510

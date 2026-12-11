@@ -20,6 +20,12 @@ cat > "$TEST_FIXTURE/sent-gitlab"
 printf '%s\n' '{"iid":19,"title":"result"}'
 EOF
 chmod +x "$fixture/bin/gh" "$fixture/bin/glab"
+printf '## Problem\n\n<!-- Fill in steps -->\n_No response_\n' > "$fixture/placeholder"
+if PATH="$fixture/bin:$PATH" TEST_FIXTURE="$fixture" bash "$HERE/remote-todo" create main 'Empty issue' "$fixture/placeholder" --root "$fixture" > "$fixture/placeholder-out" 2>&1; then
+  echo 'FAIL template placeholders accepted as a remote issue'; exit 1
+fi
+grep -Fq 'draft needs project or task facts' "$fixture/placeholder-out"
+[ ! -e "$fixture/sent" ] && [ ! -e "$fixture/TaskFlowDocs/.remote-todo-operations" ]
 PATH="$fixture/bin:$PATH" TEST_FIXTURE="$fixture" bash "$HERE/remote-todo" create main 'Example title' "$fixture/body" --root "$fixture" > "$fixture/out"
 grep -q '17' "$fixture/out" || { echo 'FAIL missing created number'; exit 1; }
 grep -q 'Text with' "$fixture/sent" || { echo 'FAIL missing content'; exit 1; }
