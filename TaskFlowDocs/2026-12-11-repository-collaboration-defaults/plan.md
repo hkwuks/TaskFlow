@@ -141,3 +141,11 @@
 ## Version History
 
 - v1 — planning.
+
+## Pull Request
+
+- Summary and scope: GitHub/GitLab 仓库协作资产的预检和按用途核对、AI 填充与空稿拒绝、使用真实脚本的可选 CI 配置，以及 TaskFlow 两份 Issue 表单。
+- Task reference: TF-20261211-dfc18c，PRD、Spec 与 Plan 随同一草稿 PR。
+- Base and target: hkwuks/TaskFlow 的 main 已核对为 18521cc08c844182c538cc36fc611b65c68f2737。
+- Verification: 见 Verification / Review 与 reference/host-coverage.md。英文草稿 PR 列出本地命令和实际结果，远端 Hooks 未完成时保持待核实。
+- Review boundaries: 仅纳入当前任务文件。GitHub Issue 表单原生 UI 与远端三平台 Hooks 尚待验证。
