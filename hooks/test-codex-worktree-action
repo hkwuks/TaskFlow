@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# The fake start entry isolates the click and selection tests from Git writes.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+[ "$#" -eq 1 ] || { [ "$#" -eq 2 ] && [ "$2" = --integration ]; } ||
+  { echo 'Pass an empty fixture directory [--integration].' >&2; exit 2; }
+fixture="$1"
+mkdir "$fixture"
+fixture="$(cd "$fixture" && pwd -P)"
+repo="$fixture/repo"
+runner="$fixture/hooks"
+mkdir "$repo" "$runner"
+for file in task-workspace codex-worktree-action project-scope worktree-owner worktree-entry worktree-archive; do
+  cp "$HERE/$file" "$runner/$file"
+done
+git -C "$repo" init -q
+git -C "$repo" symbolic-ref HEAD refs/heads/main
+printf '%s\n' '.worktrees/' > "$repo/.gitignore"
+git -C "$repo" add .gitignore
+git -C "$repo" -c user.name=TaskFlow -c user.email=fixture@example.invalid commit -qm fixture
+git -C "$repo" branch release
+export TASKFLOW_TEST_CALLS="$fixture/calls"
+unset CODEX_THREAD_ID TASKFLOW_SESSION_ID
+cat > "$runner/start-worktree" <<'STUB'
+#!/usr/bin/env bash
+printf '%s|%s|%s|%s\n' "$TASKFLOW_SESSION_ID" "$TASKFLOW_WORKTREE_DIR" "$1" "$2" >> "$TASKFLOW_TEST_CALLS"
+printf 'Fixture baseline refused\n' >&2
+exit 3
+STUB
+
+cd "$repo"
+worktrees_before="$(git worktree list --porcelain)"
+TASKFLOW_SESSION_ID=chat-one bash "$runner/task-workspace" action prepare feature/first release
+TASKFLOW_SESSION_ID=chat-two bash "$runner/task-workspace" action prepare feature/second main
+[ "$(git worktree list --porcelain)" = "$worktrees_before" ]
+[ ! -e "$TASKFLOW_TEST_CALLS" ]
+
+if CODEX_THREAD_ID=unrelated bash "$runner/task-workspace" action run > "$fixture/unknown" 2>&1; then exit 1; fi
+grep -F 'No request for the current Codex chat' "$fixture/unknown"
+[ ! -e "$TASKFLOW_TEST_CALLS" ]
+if CODEX_THREAD_ID=chat-two bash "$runner/task-workspace" action run > "$fixture/known" 2>&1; then exit 1; fi
+grep -F 'Fixture baseline refused' "$fixture/known"
+grep -Fx 'chat-two|.worktrees|feature/second|main' "$TASKFLOW_TEST_CALLS"
+[ "$(wc -l < "$TASKFLOW_TEST_CALLS")" -eq 1 ]
+if printf '1\n' | bash "$runner/task-workspace" action run > "$fixture/selection" 2>&1; then exit 1; fi
+grep -F 'feature/first' "$fixture/selection"
+grep -F 'feature/second' "$fixture/selection"
+[ "$(wc -l < "$TASKFLOW_TEST_CALLS")" -eq 2 ]
+case "$(sed -n 's/^  1\. \([^ ]*\).*/\1/p' "$fixture/selection")" in
+  feature/first) [ "$(tail -n 1 "$TASKFLOW_TEST_CALLS")" = 'chat-one|.worktrees|feature/first|release' ] ;;
+  feature/second) [ "$(tail -n 1 "$TASKFLOW_TEST_CALLS")" = 'chat-two|.worktrees|feature/second|main' ] ;;
+  *) exit 1 ;;
+esac
+if printf '99\n' | bash "$runner/task-workspace" action run > "$fixture/invalid-selection" 2>&1; then exit 1; fi
+[ "$(wc -l < "$TASKFLOW_TEST_CALLS")" -eq 2 ]
+if CODEX_THREAD_ID=chat-two bash "$runner/task-workspace" action run > "$fixture/retry" 2>&1; then exit 1; fi
+[ "$(grep -Fc 'chat-two|.worktrees|feature/second|main' "$TASKFLOW_TEST_CALLS")" -ge 2 ]
+[ "$(git worktree list --porcelain)" = "$worktrees_before" ]
+before="$(wc -l < "$TASKFLOW_TEST_CALLS")"
+lock=.worktrees/.taskflow-codex/.request-lock
+printf '%s\n' "$$" > "$lock"
+if CODEX_THREAD_ID=chat-two bash "$runner/task-workspace" action run > "$fixture/busy" 2>&1; then exit 1; fi
+grep -F 'holds the request lock' "$fixture/busy"
+[ "$(wc -l < "$TASKFLOW_TEST_CALLS")" -eq "$before" ]
+rm -f -- "$lock"
+mkdir .worktrees/second
+if CODEX_THREAD_ID=chat-two bash "$runner/task-workspace" action run > "$fixture/conflict" 2>&1; then exit 1; fi
+grep -F 'has no matching TaskFlow record' "$fixture/conflict"
+[ "$(wc -l < "$TASKFLOW_TEST_CALLS")" -eq "$before" ]
+if CODEX_THREAD_ID=chat-two bash "$runner/task-workspace" action status > "$fixture/pending" 2>&1; then exit 1; fi
+grep -F 'has no verified TaskFlow workspace' "$fixture/pending"
+tree="$(git rev-parse 'HEAD^{tree}')"
+unrelated="$(git -c user.name=TaskFlow -c user.email=fixture@example.invalid commit-tree "$tree" -m unrelated)"
+git branch -f release "$unrelated"
+if CODEX_THREAD_ID=chat-one bash "$runner/task-workspace" action run > "$fixture/base-changed" 2>&1; then exit 1; fi
+grep -F 'no longer contains the prepared commit' "$fixture/base-changed"
+[ "$(wc -l < "$TASKFLOW_TEST_CALLS")" -eq "$before" ]
+TASKFLOW_SESSION_ID=chat-one bash "$runner/task-workspace" action clear
+if TASKFLOW_SESSION_ID=chat-one bash "$runner/task-workspace" action status > "$fixture/cleared" 2>&1; then exit 1; fi
+grep -F 'No request for the current Codex chat' "$fixture/cleared"
+if TASKFLOW_SESSION_ID=chat-two bash "$runner/task-workspace" action status > "$fixture/still-pending" 2>&1; then exit 1; fi
+grep -F 'Request feature/second has no verified TaskFlow workspace' "$fixture/still-pending"
+[ "$(git worktree list --porcelain)" = "$worktrees_before" ]
+bash "$runner/task-workspace" action command unix | grep -F 'task-workspace'
+if command -v cygpath >/dev/null 2>&1; then
+  bash "$runner/task-workspace" action command windows | grep -F 'run-hook.cmd'
+fi
+for host in claude-code codex codebuddy dsh trae; do
+  if TASKFLOW_SESSION_ID="$host" TASKFLOW_WORKTREE_DIR=.worktrees \
+    bash "$runner/task-workspace" start feature/ordinary main > "$fixture/ordinary-$host" 2>&1; then exit 1; fi
+  grep -Fx "$host|.worktrees|feature/ordinary|main" "$TASKFLOW_TEST_CALLS"
+done
+printf '%s\n' 'Codex Action request checks passed.'
+
+if [ "${2:-}" = --integration ]; then
+  repo="$fixture/integration"
+  git init -q "$repo"
+  cd "$repo"
+  git symbolic-ref HEAD refs/heads/main
+  git config user.name TaskFlow
+  git config user.email fixture@example.invalid
+  printf '%s\n' '.worktrees/' > .gitignore
+  git add .gitignore
+  git commit -qm fixture
+  root="$(git rev-parse --show-toplevel)"
+  before="$(git worktree list --porcelain)"
+  export CODEX_THREAD_ID=integration-chat
+  bash "$HERE/task-workspace" action prepare feature/codex-action main
+  [ "$(git worktree list --porcelain)" = "$before" ]
+  created="$(bash "$HERE/task-workspace" action run)"
+  grep -Fx "Task workspace: $root/.worktrees/codex-action" <<< "$created"
+  grep -Fx 'Branch: feature/codex-action' <<< "$created"
+  after="$(git worktree list --porcelain)"
+  [ "$created" = "$(bash "$HERE/task-workspace" action status)" ]
+  [ "$created" = "$(bash "$HERE/task-workspace" action run)" ]
+  [ "$after" = "$(git worktree list --porcelain)" ]
+  grep -Fx "worktree $root/.worktrees/codex-action" <<< "$after"
+  printf '%s\n' 'Codex Action direct checkout and replay passed.'
+fi

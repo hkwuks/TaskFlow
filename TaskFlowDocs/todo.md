@@ -35,6 +35,28 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 实测 Codex 原生 TaskFlow Action 创建项目工作树并在原聊天接续
+
+- ID: TF-20261211-9b4151
+- Status: clarified
+- Priority: normal
+- Owner: Unknown
+- Source: PR #169 后续验收
+- Kind: capability
+- Added: 2026-12-11
+- Updated: 2026-12-11
+- Goal: 实测 Codex 原生 TaskFlow Action 创建项目工作树并在原聊天接续，确认既有 Actions 保留
+- Task: Not promoted.
+- Next action: 在 Windows 原聊天登记正式项目 Action，由用户从原生菜单运行。核对工作树 Git 登记、原聊天占用与附件，再点一次证明接续，并核对原有环境和 Actions 保留。
+
+## 支持 Codex 用户点击项目 Action 后由 TaskFlow 直接在仓库 .worktree
+
+- ID: TF-20261211-d8473c
+- Status: done
+- Goal: 支持 Codex 用户点击项目 Action 后由 TaskFlow 直接在仓库 .worktrees 准备工作树，并由原聊天验证、关联和接续
+- Task: `TaskFlowDocs/achieved/2026-12-11-codex-worktree-action/`
+- Next action: None — completed and archived.
+
 ## 补齐 PR 与 Issue 模板和 CI 的仓库预检，并要求 AI 填充实际内
 
 - ID: TF-20261211-dfc18c

@@ -25,6 +25,7 @@ taskflow/hooks/
 ├── ledger-lock                 # nonblocking guard for task evidence and handoff
 ├── branch-base               # verify selected local base against live target
 ├── task-workspace            # resolve a confirmed Todo or start a development workspace
+├── codex-worktree-action     # prepare and verify a Codex worktree Action request
 ├── start-worktree            # reuse a released archive or create and claim the workspace
 ├── worktree-owner            # per-session membership, release and checked takeover
 ├── worktree-archive          # shared archive association and local commit retention
@@ -51,6 +52,7 @@ taskflow/hooks/
 ├── test-reuse-worktree        # archived worktree reuse fixture
 ├── test-project-scope         # project declaration and routing fixture
 ├── test-project-workspace     # scoped continuation, checkpoints, archive and handoff fixture
+├── test-codex-worktree-action # request routing, worktree creation and repeat execution fixture
 ├── capability-context           # capture task, stage, session and invocation context
 ├── capability-valid             # validate attributed stage releases
 ├── capability-records           # read effective stage records and corrections
@@ -385,6 +387,10 @@ For an explicitly authorized non-development document edit in a base checkout, t
 The `base-write-gate` checks observable file-edit targets before `capability-gate` consumes evidence. It is not a filesystem sandbox: shell and other unobserved paths can still write, and release edits may be refused. See `skills/taskflow/references/runtime.md` for host coverage.
 
 Codex and Claude Code also check the base checkout asynchronously after shell calls. They report existing uncommitted changes outside Todo without claiming which command or person caused them. Claude Code delivers asynchronous output to the agent on a later turn rather than showing it directly to the user. This is a Git status reminder, not a before/after comparison; ignored files and changes that disappear before the check may be missed.
+
+## Codex project Action
+
+`task-workspace action` prepares and verifies a request for a user-triggered start. It reuses the normal branch, base, ownership and archive checks. See [Codex project Action setup](../skills/taskflow/references/runtime.md#codex-project-action-for-worktrees) for generating a platform-specific command, registering it once in Codex and continuing in the original chat.
 
 ## Optional remote Todo backend
 
