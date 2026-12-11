@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+## [1.3.5] — 2026-12-12
+
+### Added
+
+- Add a user-triggered project Action command for Codex. Prepare a worktree request from the original chat, run it from the project environment, and verify the resulting checkout before continuing. TaskFlow uses the repository's `.worktrees` and existing baseline, reuse, and ownership checks. [#169](https://github.com/hkwuks/TaskFlow/pull/169)
+- Discover GitHub and GitLab PR/MR templates, Issue templates, and CI configuration during repository preflight. Validate draft content before submission, and generate starter CI from an existing tracked Bash check script when authorized. Add TaskFlow's Bug report and Feature request Issue forms. [#170](https://github.com/hkwuks/TaskFlow/pull/170)
+
+### Fixed
+
+- Report missing `CONTRIBUTING.md` and `CODE_STYLE.md` for the intended repository before planning. Plan approval checks the recorded decision for each applicable missing rule, including in declared subprojects. [#168](https://github.com/hkwuks/TaskFlow/pull/168)
+
+### Installation and known limitations
+
+- Both marketplace catalogs select the single annotated `v1.3.5` tag. For version-pinned installation, use the instructions for the chosen Agent at that tag.
+- In Windows Codex, the actual worktree command ran in the original chat's integrated terminal, and the native project menu ran a separate probe. Full verification of the configured production Action from the native menu, repeat continuation, and preservation of existing Actions remains open as TaskFlow Todo `TF-20261211-9b4151`.
+
+### Verification
+
+- Ubuntu, Windows, and repository checks passed on `main@3301fd311e9c744861d2feebf92cebe95badc5b5`. GitHub canceled the main macOS job twice before assigning a runner. With maintainer approval, this release uses the passing macOS check from PR #169 at `bdec09917f2be8deff1f5c33ea7fb1cfb9c73752`; Git verified that the two file trees are identical. [Main Hooks](https://github.com/hkwuks/TaskFlow/actions/runs/48811943443) · [PR Hooks](https://github.com/hkwuks/TaskFlow/actions/runs/48811822483)
+- Focused regressions covered direct worktree creation and retry, GitHub and GitLab asset discovery, rejection of empty submissions, execution of real check commands, and shared entry points for all five supported Agents.
+- The release commit contains only version metadata, installation examples, marketplace references, and this changelog. Local checks cover repository state, release metadata, Skill formatting, and whitespace.
+
+### Release
+
+- Tag `v1.3.5` selects the same release snapshot in both marketplace catalogs.
+
 ## [1.3.4] — 2026-12-10
 
 ### Fixed

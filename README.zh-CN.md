@@ -215,19 +215,19 @@ TaskFlow 以插件形式分发（Claude Code / Codex / CodeBuddy 同一套市场
 Claude Code 或 Codex 已注册 `taskflow` 市场时，切换到指定版本前，先在对应宿主运行 `claude plugin marketplace remove taskflow` 或 `codex plugin marketplace remove taskflow`，再添加指定版本的市场并重新安装插件。Claude Code 市场来源由管理员管理时，需更新对应设置。
 
 ```bash
-claude plugin marketplace add 'https://github.com/hkwuks/TaskFlow.git#v1.3.1'
+claude plugin marketplace add 'https://github.com/hkwuks/TaskFlow.git#v1.3.5'
 claude plugin install taskflow@taskflow
-codex plugin marketplace add hkwuks/TaskFlow --ref v1.3.1
+codex plugin marketplace add hkwuks/TaskFlow --ref v1.3.5
 codex plugin add taskflow@taskflow
 ```
 
 CodeBuddy、dsh 和 Trae 可以通过检出指定标签选择版本：
 
 ```bash
-git clone --branch v1.3.1 https://github.com/hkwuks/TaskFlow.git taskflow-v1.3.1
-codebuddy plugin marketplace add ./taskflow-v1.3.1
+git clone --branch v1.3.5 https://github.com/hkwuks/TaskFlow.git taskflow-v1.3.5
+codebuddy plugin marketplace add ./taskflow-v1.3.5
 codebuddy plugin install taskflow@taskflow
-dsh plugin --profile web add ./taskflow-v1.3.1
+dsh plugin --profile web add ./taskflow-v1.3.5
 ```
 
 Trae 从这个检出目录复制下文列出的文件。如果 hook 配置引用了该目录，请保留它。
@@ -250,7 +250,7 @@ claude plugin install taskflow@taskflow
 
 ```bash
 claude plugin list
-#   taskflow@taskflow    Version: 1.3.4    Status: ✔ enabled
+#   taskflow@taskflow    Version: 1.3.5    Status: ✔ enabled
 ```
 
 更新已有安装：
@@ -307,7 +307,7 @@ CodeBuddy 读取 `.codebuddy-plugin/marketplace.json` 这份目录，其中带�
 ```bash
 codebuddy plugin list
 #   > taskflow@taskflow
-#     Version: 1.3.4
+#     Version: 1.3.5
 #     Scope: user
 #     Status: enabled
 ```
