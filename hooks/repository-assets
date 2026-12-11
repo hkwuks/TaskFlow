@@ -1,0 +1,355 @@
+#!/usr/bin/env bash
+# Read repository-host assets and verify drafts before the relevant operation.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+
+usage() {
+  cat >&2 <<'EOF'
+usage: repo-rules assets discover [--root <project>] [--platform github|gitlab|other] [--remote <name>]
+       repo-rules assets show pr|issue [--platform <platform>] [--root <project>]
+       repo-rules assets check pr|issue --body-file <draft> [--path <repository-file> | --defer <reason>] [--root <project>]
+       repo-rules assets check ci [--path <repository-file> | --defer <reason>] [--root <project>]
+       repo-rules assets create pr|issue --body-file <customized-template> [--platform <platform>] [--root <project>]
+       repo-rules assets create ci --check-script <tracked-shell-script> --environment <runner-or-image> [--platform <platform>] [--root <project>]
+EOF
+  exit 2
+}
+fail() { printf 'Repository assets: %s\n' "$*" >&2; exit 3; }
+has_reason() {
+  [[ "$1" =~ [^[:space:]] && ! "$1" =~ ^[[:space:]]*(pending|todo|tbd|n/a|none)[[:space:]]*$ ]]
+}
+
+validate_body() {
+  [ "$1" = - ] || { [ -f "$1" ] && [ -r "$1" ]; } || fail 'Supply a readable Markdown body.'
+  awk '
+    function substantive(s, lower) {
+      if (s ~ /^[[:space:]]*$/ || s ~ /^(#+[[:space:]]|```|~~~|[>|][[:space:]]*\||<\/?[[:alpha:]][^>]*>$)/) return 0
+      if (s ~ /^([-*+]|[0-9]+\.)[[:space:]]+\[[ xX]\]/) return 0
+      if (s ~ /^[[:space:][:punct:]]+$/ || s ~ /^\|?[[:space:]]*:?-+:?[[:space:]]*\|[-:|[:space:]]+$/) return 0
+      sub(/^([-*+]|[0-9]+\.)[[:space:]]+/, "", s)
+      lower = tolower(s)
+      gsub(/^[\[<{_*`[:space:]]+|[\]>}_*`[:space:]]+$/, "", lower)
+      if (lower ~ /^(todo|tbd|n\/a|none|no response|未填写|待补|待填写|占位)[.!?[:space:]]*$/) return 0
+      if (lower ~ /^(todo:|placeholder[[:space:]:]|fill in([[:space:]]|$)|insert[[:space:]]|add details([[:space:]]|$)|describe .* here([.!?]|$))/) return 0
+      return 1
+    }
+    { sub(/\r$/, "") }
+    NR == 1 && $0 == "---" { front=1; next }
+    front { if ($0 == "---") front=0; next }
+    {
+      line=$0
+      if (comment) {
+        stop=index(line,"-->")
+        if (!stop) next
+        comment=0; line=substr(line,stop+3)
+      }
+      while ((start=index(line,"<!--"))) {
+        tail=substr(line,start+4); stop=index(tail,"-->")
+        if (!stop) { comment=1; line=substr(line,1,start-1); break }
+        line=substr(line,1,start-1) substr(tail,stop+3)
+      }
+      sub(/^[[:space:]]+/,"",line)
+      if (line !~ /^(=+|-+)[[:space:]]*$/ &&
+          line !~ /^\|?[[:space:]]*:?-+:?[[:space:]]*\|[-:|[:space:]]+$/ &&
+          substantive(previous)) material=1
+      previous=line
+    }
+    END { exit !((material || substantive(previous)) && !front) }
+  ' "$1" || fail 'The draft needs project or task facts. Fill the template with actual details and verification before using it.'
+}
+
+safe_path() {
+  local part path="$anchor" rest="$1"
+  taskflow_project_relative_valid "$rest" || return 1
+  case "$rest" in ''|/*|.|..|.git|.git/*) return 1 ;; esac
+  while [ -n "$rest" ]; do
+    part="${rest%%/*}"
+    if [ "$part" = "$rest" ]; then rest=''; else rest="${rest#*/}"; fi
+    path="$path/$part"
+    [ ! -L "$path" ] || return 1
+    [ -z "$rest" ] || [ ! -e "$path" ] || { [ -d "$path" ] && [ ! -e "$path/.git" ]; } || return 1
+  done
+}
+asset_file() {
+  safe_path "$1" && [ -f "$anchor/$1" ] && [ -s "$anchor/$1" ] && [ -r "$anchor/$1" ]
+}
+
+provider_for_remote() {
+  local url="$1" host
+  case "$url" in
+    *://*)
+      host="${url#*://}"; host="${host%%/*}"; host="${host##*@}"; host="${host%%:*}" ;;
+    *:*) host="${url%%:*}"; host="${host##*@}" ;;
+    *) return 0 ;;
+  esac
+  case "$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')" in
+    github.com) printf 'github\n' ;;
+    gitlab.com) printf 'gitlab\n' ;;
+  esac
+}
+
+detect_provider() {
+  local name url provider github='' gitlab=''
+  [ -z "$platform" ] || return 0
+  if [ -n "$git_root" ]; then
+    if [ -n "$remote" ]; then
+      url="$(git -C "$git_root" remote get-url -- "$remote" 2>/dev/null)" || fail 'The selected Git remote does not exist.'
+      platform="$(provider_for_remote "$url")"
+      [ -n "$platform" ] || platform=unknown
+      return 0
+    fi
+    while IFS= read -r name; do
+      [ -n "$name" ] || continue
+      url="$(git -C "$git_root" remote get-url -- "$name" 2>/dev/null)" || continue
+      provider="$(provider_for_remote "$url")"
+      case "$provider" in github) github=yes ;; gitlab) gitlab=yes ;; esac
+    done < <(git -C "$git_root" remote)
+  fi
+  if [ -n "$github" ] && [ -n "$gitlab" ]; then platform=ambiguous
+  elif [ -n "$github" ]; then platform=github
+  elif [ -n "$gitlab" ]; then platform=gitlab
+  else
+    if provider_has_files github; then github=yes; fi
+    if provider_has_files gitlab; then gitlab=yes; fi
+    case "$github/$gitlab" in
+      yes/yes) platform=ambiguous ;;
+      yes/) platform=github ;;
+      /yes) platform=gitlab ;;
+      *) platform=unknown ;;
+    esac
+  fi
+}
+
+provider_has_files() {
+  local kind
+  for kind in pr issue ci; do
+    if [ -n "$(native_files "$1" "$kind")" ]; then return 0; fi
+  done
+  return 1
+}
+
+native_files() (
+  local path directory
+  shopt -s nullglob nocaseglob
+  cd -- "$anchor" || exit 1
+  case "$1/$2" in
+    github/pr)
+      for directory in . .github docs; do
+        for path in "$directory"/[p]ull_request_template.{md,txt} "$directory"/[p]ull_request_template/*.{md,txt}; do
+          path="${path#./}"
+          if asset_file "$path"; then printf '%s\n' "$path"; fi
+        done
+      done ;;
+    github/issue)
+      for path in [i]ssue_template.md .github/[i]ssue_template.md docs/[i]ssue_template.md \
+        ISSUE_TEMPLATE/*.{md,yml,yaml} .github/ISSUE_TEMPLATE/*.{md,yml,yaml} docs/ISSUE_TEMPLATE/*.{md,yml,yaml}; do
+        case "$(printf '%s' "${path##*/}" | tr '[:upper:]' '[:lower:]')" in config.yml|config.yaml) continue ;; esac
+        if asset_file "$path"; then printf '%s\n' "$path"; fi
+      done ;;
+    github/ci)
+      for path in .github/workflows/*.{yml,yaml}; do
+        if asset_file "$path"; then printf '%s\n' "$path"; fi
+      done ;;
+    gitlab/pr|gitlab/issue)
+      directory=.gitlab/issue_templates
+      [ "$2" != pr ] || directory=.gitlab/merge_request_templates
+      for path in "$directory"/*.md; do
+        if asset_file "$path"; then printf '%s\n' "$path"; fi
+      done ;;
+    gitlab/ci)
+      if asset_file .gitlab-ci.yml; then printf '%s\n' .gitlab-ci.yml; fi ;;
+  esac
+  return 0
+)
+
+report() {
+  local label paths
+  case "$1" in pr) label=PR ;; issue) label=Issue ;; ci) label=CI ;; esac
+  paths="$(native_files "$platform" "$1")"
+  if [ -n "$paths" ]; then
+    while IFS= read -r path; do printf '%s: %s\n' "$label" "$path"; done <<< "$paths"
+  elif [ "$platform" = github ] || [ "$platform" = gitlab ]; then
+    printf '%s: missing (repository files)\n' "$label"
+  else
+    printf '%s: unverified (select the platform or provide a repository file)\n' "$label"
+  fi
+}
+
+write_ci() {
+  if [ "$platform" = github ]; then
+    cat <<EOF
+name: Checks
+on: [pull_request, push]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: '$environment'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run repository checks
+        shell: bash
+        run: bash ./$check_script
+EOF
+  else
+    cat <<EOF
+check:
+  image: '$environment'
+  rules:
+    - if: '\$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '\$CI_COMMIT_BRANCH && \$CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - if: '\$CI_COMMIT_BRANCH'
+  script:
+    - bash ./$check_script
+EOF
+  fi
+}
+
+approve_plan() {
+  local contents record
+  contents="$(bash "$HERE/markdown-field" Content "$1")" || fail 'Cannot read the Plan.'
+  record="$(awk '
+    /^## / { active=($0=="## Repository Asset Checks"); if (active) count++; next }
+    active && /^- CI: / {
+      value=substr($0,7)
+      if (++checks==1) print value
+      if (value !~ /[^[:space:]]/) invalid=1
+    }
+    END { if (invalid || count>1 || (count==1 && checks!=1)) exit 1 }
+  ' <<< "$contents")" || fail 'Provide one non-empty CI entry under Repository Asset Checks.'
+  [ -n "$record" ] || return 0
+  local detail config verification
+  case "$record" in
+    'deferred | '*)
+      has_reason "${record#* | }" || fail 'Explain why CI is deferred and how the change will be verified.' ;;
+    'uses | '*)
+      detail="${record#* | }"
+      [[ "$detail" = *' | '* ]] || fail 'Provide the CI configuration path and planned verification.'
+      config="${detail%% | *}"; verification="${detail#* | }"
+      asset_file "$config" && has_reason "$verification" ||
+        fail 'Name a repository-owned configuration and the real command or job to verify.' ;;
+    *)
+      fail 'Use CI: uses | <repository-file> | <verification>, or CI: deferred | <reason>.' ;;
+  esac
+}
+
+cmd="${1:-}"; [ -n "$cmd" ] || usage
+shift
+case "$cmd" in
+  validate-body) [ "$#" -eq 1 ] || usage; validate_body "$1"; exit 0 ;;
+  discover) kind='' ;;
+  approve-plan|check|show|create) kind="${1:-}"; [ -n "$kind" ] || usage; shift ;;
+  *) usage ;;
+esac
+
+root=''; platform=''; remote=''; path=''; defer=''; body=''; check_script=''; environment=''
+while [ "$#" -gt 0 ]; do
+  [ "$#" -ge 2 ] && [ -n "$2" ] || usage
+  case "$1" in
+    --root) root="$2" ;;
+    --platform) platform="$2" ;;
+    --remote) remote="$2" ;;
+    --path) path="$2" ;;
+    --defer) defer="$2" ;;
+    --body-file) body="$2" ;;
+    --check-script) check_script="$2" ;;
+    --environment) environment="$2" ;;
+    *) usage ;;
+  esac
+  shift 2
+done
+case "$platform" in ''|github|gitlab|other) ;; *) usage ;; esac
+[ -z "$remote" ] || [ -z "$platform" ] || usage
+source "$HERE/project-scope"
+selection=auto
+if [ -n "$root" ]; then selection=exact; else root="$PWD"; fi
+taskflow_project_resolve "$root" "$selection" || fail "$TASKFLOW_PROJECT_ERROR"
+root="$TASKFLOW_PROJECT_ROOT"; git_root="$TASKFLOW_PROJECT_GIT_ROOT"; anchor="${git_root:-$root}"
+
+if [ "$cmd" = approve-plan ]; then approve_plan "$kind"; exit 0; fi
+detect_provider
+case "$cmd/$kind" in
+  discover/)
+    [ -n "$git_root" ] || exit 0
+    printf 'Hosting: %s\n' "$platform"
+    for asset in pr issue ci; do report "$asset"; done
+    case "$platform" in
+      ambiguous|unknown|other)
+        printf '%s\n' 'Select the target with --remote or --platform, or use --path with a repository file for a phase.'
+        ;;
+    esac
+    ;;
+  show/pr|show/issue)
+    case "$platform" in github|gitlab) ;; *) fail 'Select GitHub or GitLab with --platform.' ;; esac
+    if [ "$kind" = pr ]; then
+      cat "$HERE/templates/pull-request.md"
+    else
+      if [ "$platform" = github ]; then
+        printf '%s\n' '---' 'name: Issue report' 'about: Report a problem or propose a concrete change' '---' ''
+      fi
+      cat "$HERE/templates/issue.md"
+    fi
+    ;;
+  check/pr|check/issue|check/ci)
+    if [ "$kind" != ci ]; then
+      [ -n "$body" ] || fail 'Provide the completed submission with --body-file.'
+      validate_body "$body"
+    fi
+    if [ -n "$path" ]; then
+      [ -z "$defer" ] || usage
+      asset_file "$path" || fail 'The supplied path is not a non-empty repository file.'
+      printf 'Read %s: %s\n' "$kind" "$path"
+    elif [ -n "$defer" ]; then
+      has_reason "$defer" || fail 'Give a concrete reason for deferring the missing asset.'
+      printf 'Record the %s deferral and its reason in the task.\n' "$kind"
+    elif [ -n "$(native_files "$platform" "$kind")" ]; then
+      report "$kind"
+    else
+      fail "No verified $kind asset. Read the discovery results, then provide --path or a reason with --defer."
+    fi
+    ;;
+  create/pr|create/issue|create/ci)
+    [ -n "$git_root" ] || fail 'Select a Git repository before installing repository assets.'
+    case "$platform" in github|gitlab) ;; *) fail 'Select GitHub or GitLab with --platform.' ;; esac
+    [ -z "$(native_files "$platform" "$kind")" ] || fail "A $kind asset already exists. Read and preserve the repository's choice."
+    case "$platform/$kind" in
+      github/pr) path=.github/pull_request_template.md ;;
+      github/issue) path=.github/ISSUE_TEMPLATE/taskflow.md ;;
+      github/ci) path=.github/workflows/taskflow-checks.yml ;;
+      gitlab/pr) path=.gitlab/merge_request_templates/Default.md ;;
+      gitlab/issue) path=.gitlab/issue_templates/Default.md ;;
+      gitlab/ci) path=.gitlab-ci.yml ;;
+    esac
+    if [ "$kind" = ci ]; then
+      [[ "$check_script" =~ ^[A-Za-z0-9._/-]+$ ]] && asset_file "$check_script" &&
+        git -C "$anchor" ls-files --error-unmatch -- "$check_script" >/dev/null 2>&1 ||
+        fail 'Provide a tracked repository check script with --check-script. Run and verify the exact command before installing.'
+      bash -n "$anchor/$check_script" || fail 'The check script must be valid Bash for this CI configuration.'
+      [[ "$environment" =~ ^[A-Za-z0-9][A-Za-z0-9._/:-]*$ ]] ||
+        fail 'Provide an explicit runner (GitHub) or Bash-capable image (GitLab) with --environment.'
+    else
+      [ -n "$body" ] && [ "$body" != - ] && [ -f "$body" ] || fail 'Provide the customized template with --body-file.'
+      validate_body "$body"
+      if [ "$platform/$kind" = github/issue ]; then
+        awk 'NR==1 { if ($0 !~ /^---\r?$/) exit 1; next }
+             /^---\r?$/ { closed=1; exit }
+             /^name:[[:space:]]*[^[:space:]]/ { name=1 }
+             /^about:[[:space:]]*[^[:space:]]/ { about=1 }
+             END { if (!closed || !name || !about) exit 1 }' "$body" ||
+          fail 'GitHub Markdown Issue templates need name and about in YAML front matter.'
+      fi
+    fi
+    safe_path "$path" || fail 'The template or CI destination is outside the repository or uses a symbolic link.'
+    [ ! -e "$anchor/$path" ] || fail "The repository already has $path."
+    bash "$HERE/worktree-entry" write "$root" || exit 1
+    mkdir -p -- "$(dirname -- "$anchor/$path")"
+    if [ "$kind" = ci ]; then
+      (set -o noclobber; write_ci >"$anchor/$path")
+    else
+      (set -o noclobber; cat -- "$body" >"$anchor/$path")
+    fi || fail "Could not install $path."
+    printf 'Installed %s. Review the diff and verify it before delivery.\n' "$path"
+    ;;
+  *) usage ;;
+esac

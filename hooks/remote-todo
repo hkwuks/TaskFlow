@@ -586,6 +586,10 @@ if [ "$command" = create ]; then
   IFS="$tab" read -r alias platform host project <<EOF
 $connection
 EOF
+  # Keep trailing newlines and validate the same bytes sent to the remote.
+  issue_body="$(cat -- "$body" && printf '.')" || { echo 'Could not read Issue body.' >&2; exit 2; }
+  issue_body="${issue_body%.}"
+  printf '%s' "$issue_body" | bash "$HERE/repository-assets" validate-body - || exit 2
   id="$supplied_id"
   if [ -z "$id" ]; then id="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"; fi
   [[ "$id" =~ ^[0-9a-f]{32}$ ]] || { echo 'Cannot allocate operation ID.' >&2; exit 2; }
@@ -619,12 +623,12 @@ EOF
   (set -o noclobber; printf 'pending\t%s\t%s\t%s\t%s\n' "$platform" "$host" "$project" "$id" > "$record") || { echo 'Cannot save operation intent.' >&2; exit 2; }
   echo 'Creating remote Issue; concurrent changes may not be detected.' >&2
   if [ "$platform" = github ]; then
-    if response="$({ cat "$body"; printf '\n\n<!-- taskflow-operation:%s -->\n' "$id"; } | gh api "repos/$project/issues" --hostname "$host" --method POST --raw-field "title=$title" --field body=@- 2>/dev/null)"; then :
+    if response="$({ printf '%s\n\n<!-- taskflow-operation:%s -->\n' "$issue_body" "$id"; } | gh api "repos/$project/issues" --hostname "$host" --method POST --raw-field "title=$title" --field body=@- 2>/dev/null)"; then :
     else echo "Result unknown for operation $id; inspect the remote Issue before retrying." >&2; exit 2; fi
     key=number
   else
     encoded="${project//\//%2F}"
-    if response="$({ cat "$body"; printf '\n\n<!-- taskflow-operation:%s -->\n' "$id"; } | glab api "projects/$encoded/issues" --hostname "$host" --method POST --raw-field "title=$title" --field description=@- 2>/dev/null)"; then :
+    if response="$({ printf '%s\n\n<!-- taskflow-operation:%s -->\n' "$issue_body" "$id"; } | glab api "projects/$encoded/issues" --hostname "$host" --method POST --raw-field "title=$title" --field description=@- 2>/dev/null)"; then :
     else echo "Result unknown for operation $id; inspect the remote Issue before retrying." >&2; exit 2; fi
     key=iid
   fi

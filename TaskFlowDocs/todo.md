@@ -35,6 +35,14 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 补齐 PR 与 Issue 模板和 CI 的仓库预检，并要求 AI 填充实际内
+
+- ID: TF-20261211-dfc18c
+- Status: done
+- Goal: 补齐 PR 与 Issue 模板和 CI 的仓库预检，并要求 AI 填充实际内容
+- Task: `TaskFlowDocs/achieved/2026-12-11-repository-collaboration-defaults/`
+- Next action: None — completed and archived.
+
 ## 修复默认仓库规则在跨目录开工、任务提升和计划批准时漏
 
 - ID: TF-20261211-688510

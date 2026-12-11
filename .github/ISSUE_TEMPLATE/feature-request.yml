@@ -1,0 +1,24 @@
+name: Feature request
+description: Propose an improvement to a TaskFlow workflow
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Current workflow and gap
+      description: Describe the task you are trying to complete, the Agent or Agents involved, and what you currently have to do manually.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired outcome
+      description: Give one example from start to finish. Explain how existing tasks or worktrees should behave when they are affected.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Describe what someone should observe to verify the improvement. Link related Tasks, Issues, or Pull Requests if available.
+    validations:
+      required: true

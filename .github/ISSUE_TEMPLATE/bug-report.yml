@@ -1,0 +1,30 @@
+name: Bug report
+description: Report a reproducible TaskFlow problem
+body:
+  - type: input
+    id: environment
+    attributes:
+      label: TaskFlow environment
+      description: Include the TaskFlow version, Agent, OS, and how TaskFlow was installed.
+      placeholder: "Example: TaskFlow v1.3.4, Codex, Windows 11, plugin marketplace"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Describe the task phase, starting workspace, and the command or prompt. Include whether the worktree was new, reused, or already occupied when relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected and actual results
+      description: Explain what TaskFlow should have done and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Include a relevant hook message, CI link, or redacted transcript. Explain what could not be observed. Remove credentials, private paths, and private source material.

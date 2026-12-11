@@ -34,6 +34,7 @@ taskflow/hooks/
 ├── test-write-entry           # resumed writers and external first planning
 ├── reuse-worktree             # journaled reuse and evidence restoration
 ├── test-task-integrity       # planning draft and task layout regression fixture
+├── test-repository-assets # hosting, draft and CI regression fixture
 ├── test-repository-rule-checks # rule routing, approval and archive regression fixture
 ├── test-version-inheritance # prior scope and planned dispositions regression fixture
 ├── task-run                  # claim, checkpoint and resume approved research windows
@@ -81,7 +82,8 @@ taskflow/hooks/
 ├── release-check       # version literals + marketplace pin agree
 ├── repository-check    # read-only governance and fork readiness check; names merged clean worktrees
 ├── remote-topology     # per-remote fork topology + push permission (networked, opt-in, never wired to an event)
-├── repo-rules          # show/install/check a default CONTRIBUTING.md and CODE_STYLE.md for a repo that has none
+├── repo-rules          # repository preflight and default rules, including PR, Issue and CI assets
+├── repository-assets  # hosting discovery, draft checks and explicit asset installation
 ├── templates           # the default rule documents repo-rules installs
 ├── todo-check          # no merge in a commit or rev range dropped a Todo entry
 ├── run-hook.cmd        # cross-platform launcher (polyglot batch/bash)
