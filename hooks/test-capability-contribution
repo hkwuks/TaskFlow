@@ -8,7 +8,9 @@ export TASKFLOW_SESSION_ID=contribution-fixture
 task=2026-12-02-capability-fixture
 git -c init.defaultBranch=main init -q "$fixture/base"
 printf 'Fixture inputs\n' > "$fixture/base/README.md"
-git -C "$fixture/base" add README.md
+printf '# Contribution rules\n' > "$fixture/base/CONTRIBUTING.md"
+printf '# Code style\n' > "$fixture/base/CODE_STYLE.md"
+git -C "$fixture/base" add README.md CONTRIBUTING.md CODE_STYLE.md
 git -C "$fixture/base" -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false commit -qm baseline
 git -C "$fixture/base" worktree add -qb "fix/$task" "$fixture/task checkout"
 cd "$fixture/task checkout"

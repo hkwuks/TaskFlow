@@ -1062,6 +1062,7 @@ case "$command" in
     goal="$(run_task_awk "$todo" TASKFLOW_CMD=get TASKFLOW_ID="$todo_id" TASKFLOW_KEYS="Goal" \
       TASKFLOW_NOTFOUND="Todo entry not found: $todo_id" | sed -n '2p')"
 
+    bash "$SCRIPT_DIR/repo-rules" preflight --root "$root" >&2
     bash "$SCRIPT_DIR/version-baseline" init "$root" "$task" v1 || fail "Git baseline not established; promotion not started"
     scaffold="$work/scaffold"
     mkdir "$scaffold"
@@ -2216,6 +2217,7 @@ STAGE_LINES
     [ "$cap_declared" -eq 0 ] || printf ', %s declared (not host-observed)' "$cap_declared"
     printf '\n'
     bash "$SCRIPT_DIR/version-inheritance" approve "$base" || exit 1
+    bash "$SCRIPT_DIR/repo-rules" approve "$plan" --root "$root" || exit 1
     repository_checks="$(bash "$SCRIPT_DIR/repository-rule-checks" approve "$root" "$base")" || exit 1
     bash "$SCRIPT_DIR/research-planning" "$base" || exit 1
     research_delivery="$(bash "$SCRIPT_DIR/research-delivery" approve "$base")" || exit 1

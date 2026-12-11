@@ -26,7 +26,9 @@ setup_task() {
   checkout="$fixture/$name checkout"
   git -c init.defaultBranch=main init -q "$repo"
   printf '# Fixture\n' > "$repo/README.md"
-  git -C "$repo" add README.md
+  printf '# Contribution rules\n' > "$repo/CONTRIBUTING.md"
+  printf '# Code style\n' > "$repo/CODE_STYLE.md"
+  git -C "$repo" add README.md CONTRIBUTING.md CODE_STYLE.md
   commit_fixture "$repo" base
   git -C "$repo" worktree add -qb "fix/$task" "$checkout"
   cd "$checkout"

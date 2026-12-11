@@ -2295,6 +2295,10 @@ echo "== task approve records the five-field block =="
 # worktree's own git dir — so two tasks in one worktree would share them, which
 # is a collision production cannot have. The fixture is therefore two worktrees
 # of one repository.
+fixture_repository_rules() {
+  printf '# Contribution rules\n' > "$1/CONTRIBUTING.md"
+  printf '# Code style\n' > "$1/CODE_STYLE.md"
+}
 ap_base="$tmp/approve"
 mkdir -p "$ap_base"
 (
@@ -2303,6 +2307,7 @@ mkdir -p "$ap_base"
   git config user.email smoke@example.invalid
   git config user.name smoke
   printf 'fixture\n' > README.md
+  fixture_repository_rules .
   git add -A && git commit -qm base
   git worktree add -q .worktrees/approve -b chore/approve
   git worktree add -q .worktrees/approve-large -b chore/approve-large
@@ -4119,6 +4124,7 @@ echo ok
 gds="$tmp/gate-desync"
 mkdir -p "$gds/repo/TaskFlowDocs/2026-01-01-gds"
 git -C "$gds/repo" init -q
+fixture_repository_rules "$gds/repo"
 printf '# Plan\n> Task version: v1\n> Status: planning\n' > "$gds/repo/TaskFlowDocs/2026-01-01-gds/plan.md"
 gds_store="$(git -C "$gds/repo" rev-parse --absolute-git-dir)/taskflow"
 mkdir -p "$gds_store"
@@ -4171,6 +4177,7 @@ echo "== a release row belongs to the task that earned it =="
 xt_repo="$tmp/task-identity/repo"
 mkdir -p "$xt_repo"
 git -C "$xt_repo" init -q
+fixture_repository_rules "$xt_repo"
 xt_first="$xt_repo/TaskFlowDocs/2026-01-01-first"
 xt_second="$xt_repo/TaskFlowDocs/2026-01-02-second"
 xt_first_name=2026-01-01-first
@@ -4659,6 +4666,7 @@ echo "== a Plan is reviewed before it is approved, and the review says what it c
 pr_root="$tmp/plan-review"
 mkdir -p "$pr_root/TaskFlowDocs/2026-01-01-pr"
 git -C "$pr_root" init -q
+fixture_repository_rules "$pr_root"
 pr_plan="$pr_root/TaskFlowDocs/2026-01-01-pr/plan.md"
 pr_store="$(git -C "$pr_root" rev-parse --absolute-git-dir)/taskflow"
 mkdir -p "$pr_store"
@@ -4867,6 +4875,7 @@ echo "== an unaided declaration releases its stage with no gate on the host =="
 ug="$tmp/unaided-gate"
 mkdir -p "$ug/TaskFlowDocs/2026-09-27-declared"
 git -C "$ug" init -q
+fixture_repository_rules "$ug"
 printf '# Plan\n\n> Task version: v1\n> Status: planning\n\n## Plan Review\n\n- Verdict: sound\n- Coverage: c\n- Verifiability: v\n- Layer ownership: l\n\n## Approval\n\n- Status: requested\n- Approved by: pending\n- Approved at: pending\n- Approved version: pending\n- Approved scope: pending\n\n## Skills / Tools Used\n\n- [PRD] Unaided — no capability applied to this phase; considered: requirements elicitation and framing\n- [Plan] Unaided — no capability applied to this phase; considered: work breakdown and task decomposition\n- [Test] Unaided — no capability applied to this phase; considered: testing strategy\n\n## Steps\n\n### Step 1 — work\n\n- Status: pending\n' > "$ug/TaskFlowDocs/2026-09-27-declared/plan.md"
 printf '# PRD\n\n> Task version: v1\n> Status: planning\n\n## External Facts\n\n- Depends on external facts: no\n- Why not: everything is settled in `hooks/task`.\n' > "$ug/TaskFlowDocs/2026-09-27-declared/prd.md"
 printf '# Todo\n\n## Items\n\n## Declared\n\n- ID: TF-20260927-aaaaaa\n- Status: promoted\n- Priority: normal\n- Owner: Claude\n- Source: smoke fixture\n- Added: 2026-09-27\n- Updated: 2026-09-27\n- Goal: declared fixture\n- Task: `TaskFlowDocs/2026-09-27-declared/`\n- Next action: Approve.\n' > "$ug/TaskFlowDocs/todo.md"
@@ -4930,6 +4939,7 @@ echo "== a version bump inherits the previous version's stage records =="
 vb="$tmp/version-inherit"
 mkdir -p "$vb/TaskFlowDocs/2026-09-27-inherit"
 git -C "$vb" init -q
+fixture_repository_rules "$vb"
 vb_name=2026-09-27-inherit
 vb_plan() {  # vb_plan <version>
   cat > "$vb/TaskFlowDocs/$vb_name/plan.md" <<EOF
@@ -7859,6 +7869,7 @@ echo "== Test stage records matched invocations or unaided decisions =="
 tp="$tmp/test-phase"
 mkdir -p "$tp/TaskFlowDocs/2026-01-01-tp"
 git -C "$tp" init -q
+fixture_repository_rules "$tp"
 tp_plan="$tp/TaskFlowDocs/2026-01-01-tp/plan.md"
 printf '# PRD — Test phase fixture\n> Task version: v1\n> Status: planning\n\n## External Facts\n\n- Depends on external facts: no\n- Why not: everything is settled in `hooks/task`.\n' > "$tp/TaskFlowDocs/2026-01-01-tp/prd.md"
 printf '\n## Requirements\n\nRecord a test stage independently of implementation.\n' >> "$tp/TaskFlowDocs/2026-01-01-tp/prd.md"
@@ -8242,67 +8253,6 @@ if printf '%s\n' "$empty_out" | grep -q 'possible conflict'; then
 fi
 echo ok
 
-echo "== the default-rules reminder fires where a rule is needed and nowhere else =="
-# The reminder rides `prompt-reminder`, which already runs on every prompt. What
-# decides whether it says anything is the Step the Plan is on -- not the wording
-# of the prompt, because a keyword classifier over free text is wrong in both
-# directions and would make the reminder depend on how a sentence was phrased.
-#
-# Every case below is a real Plan written into a real task directory, because
-# the hook reads its Step from `plan.md` and nothing else.
-dr="$tmp/default-rules-reminder"
-mkdir -p "$dr/TaskFlowDocs/repository-docs"
-printf '# Catalog\n' > "$dr/TaskFlowDocs/repository-docs/index.md"
-git -C "$dr" init -q
-git -C "$dr" config user.email smoke@example.invalid
-git -C "$dr" config user.name smoke
-
-# dr_case <name> <step-title> <expect: yes|no> — run the hook and look for the
-# reminder. The task is approved and in progress, which is the state the hook
-# answers at all.
-dr_case() {
-  local name="$1" title="$2" expect="$3" dir="$dr/TaskFlowDocs/2026-01-01-$1"
-  # One task at a time: `summarize-state` prints a line that does not split into
-  # fields when two are active, and the hook then falls through to silence. The
-  # first version left each case's directory behind, so only the alphabetically
-  # last case could ever have passed -- measured 2026-11-01.
-  #
-  # `|| true` because an unmatched glob reaches `rm` as its literal text, which
-  # fails under `set -e` -- and it fails on the first case, before there is any
-  # directory to remove.
-  rm -rf "$dr"/TaskFlowDocs/2026-01-01-* || true
-  mkdir -p "$dir"
-  {
-    printf '# Plan\n> Task version: v1\n> Status: in_progress\n\n## Approval\n\n'
-    printf -- '- Status: approved\n- Approved by: user\n- Approved at: 2026-01-01 00:00 +0000\n'
-    printf -- '- Approved version: v1\n- Approved scope: PRD / Spec / Plan\n\n## Steps\n\n'
-    printf '### Step 1 — %s\n\n- Status: in_progress\n' "$title"
-  } > "$dir/plan.md"
-  local out
-  out="$(printf '{"hook_event_name":"UserPromptSubmit","cwd":"%s"}' "$dr" \
-    | TASKFLOW_REPO_ROOT="$dr" bash "$HERE/prompt-reminder" 2>&1)" || true
-  if [ "$expect" = yes ]; then
-    printf '%s' "$out" | grep -q 'no .*\.md' \
-      || { echo "FAIL '$name' did not offer the default rules"; printf '%s\n' "$out"; exit 1; }
-  else
-    # `&&` as the function's last statement would return 1 here -- correctly, since
-    # the reminder is absent -- and `set -e` would then end the suite with no
-    # message. The `if` form keeps a passing absence from reading as a failure.
-    if printf '%s' "$out" | grep -q 'no .*\.md'; then
-      echo "FAIL '$name' offered the default rules where it should not"
-      printf '%s\n' "$out"
-      exit 1
-    fi
-  fi
-}
-
-# The three moments the user named, plus one Step that is none of them.
-dr_case branch   'Create the branch and worktree'                       yes
-dr_case commit   'Decide where the commit lands'                        yes
-dr_case code     'Implement the parser'                                 yes
-dr_case review   'Review the recorded evidence'                         no
-echo ok
-
 echo "== an achieved Task version has its old/ directory for every version below it =="
 # The half this entry absorbed from TF-20261008-4d37b2. `hooks/version` writes
 # `old/vN/` before bumping the root to `vN+1`, so a missing directory means a
@@ -8423,6 +8373,7 @@ mkdir -p "$kd/.worktrees/t"
 ( cd "$kd" && git worktree add .worktrees/t -b feature/kind >/dev/null 2>&1 ) || {
   echo "FAIL kind fixture worktree"; exit 1; }
 kdw="$kd/.worktrees/t"
+fixture_repository_rules "$kdw"
 
 # --- the flag itself -------------------------------------------------------
 kd_out="$(bash "$HERE/task" promote TF-20260101-kd 2026-01-01-kd small --root "$kdw" 2>&1)" || true

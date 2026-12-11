@@ -90,7 +90,8 @@ task=2026-12-02-rule-fixture
 git -c init.defaultBranch=main init -q "$repo"
 printf '# Fixture\n' > "$repo/README.md"
 rule_source > "$repo/CONTRIBUTING.md"
-git -C "$repo" add -- README.md CONTRIBUTING.md
+printf '# Code style\n' > "$repo/CODE_STYLE.md"
+git -C "$repo" add -- README.md CONTRIBUTING.md CODE_STYLE.md
 commit_fixture "$repo" base
 git -C "$repo" worktree add -qb "fix/$task" "$checkout"
 cd "$checkout"
@@ -235,3 +236,144 @@ cp "$fixture/verified-plan" "$plan"
 bash "$HERE/task" complete "$task" --user-accepted > "$fixture/complete"
 [ -f "TaskFlowDocs/achieved/$task/reference/host results.md" ] && [ ! -e "$dir" ]
 printf '%s\n' 'PASS repository rule routing, approval coverage, evidence drift, and archive enforcement'
+
+# Replay a repo-less chat followed by an explicitly selected development project.
+unset TASKFLOW_TASK_ID
+outside="$fixture/outside chat"
+new_repo="$fixture/skill manager"
+mkdir -p "$outside"
+git -c init.defaultBranch=main init -q "$new_repo"
+printf '# Skill manager\n' > "$new_repo/README.md"
+git -C "$new_repo" add README.md
+commit_fixture "$new_repo" 'first project commit'
+for host in claude-code codex codebuddy dsh trae; do
+  case "$host" in
+    claude-code) manifest=hooks.json ;;
+    *) manifest="hooks-$host.json" ;;
+  esac
+  assert_contains 'prompt-reminder' "$HERE/$manifest"
+  (
+    cd "$outside"
+    if [ "$host" = trae ]; then
+      event='{"hook_event_name":"UserPromptSubmit","prompt":"修复"}'
+    else
+      event="$(printf '{"hook_event_name":"UserPromptSubmit","cwd":"%s","prompt":"修复"}' "$outside")"
+    fi
+    case "$host" in
+      claude-code|dsh|trae) printf '%s\n' "$event" | bash "$HERE/run-hook.cmd" prompt-reminder ;;
+      codex|codebuddy) printf '%s\n' "$event" | bash "$HERE/prompt-reminder" ;;
+    esac
+  ) > "$fixture/$host-reminder"
+  assert_contains 'repo-rules preflight --root <target-project>' "$fixture/$host-reminder"
+done
+[ ! -e "$outside/TaskFlowDocs" ]
+
+(
+  cd "$outside"
+  bash "$HERE/repo-rules" preflight --root "$new_repo"
+) > "$fixture/target-rules"
+assert_contains 'show CONTRIBUTING' "$fixture/target-rules"
+assert_contains 'show CODE_STYLE' "$fixture/target-rules"
+[ ! -e "$new_repo/CONTRIBUTING.md" ] && [ ! -e "$new_repo/CODE_STYLE.md" ]
+[ ! -e "$new_repo/TaskFlowDocs" ]
+
+task=2026-12-11-install-targets
+(
+  cd "$new_repo"
+  bash "$HERE/task-workspace" start "fix/$task" main
+) > "$fixture/start" 2>&1
+assert_contains 'show CONTRIBUTING' "$fixture/start"
+assert_contains 'show CODE_STYLE' "$fixture/start"
+awk '/show CODE_STYLE/ { if (!rule) rule=NR } /Task workspace:/ { if (!workspace) workspace=NR }
+     END { exit !(rule && workspace && rule < workspace) }' "$fixture/start"
+new_checkout="$new_repo/.worktrees/$task"
+cd "$new_checkout"
+bash "$HERE/task" intake 'Fix install targets' fixture --local --kind capability >/dev/null
+entry="$(awk '/^- ID: TF-/{print $3; exit}' TaskFlowDocs/todo.md)"
+bash "$HERE/task" promote "$entry" "$task" small --kind capability > "$fixture/promote" 2>&1
+assert_contains 'show CONTRIBUTING' "$fixture/promote"
+assert_contains 'show CODE_STYLE' "$fixture/promote"
+export TASKFLOW_TASK_ID="$task"
+for stage in PRD Plan Test; do
+  case "$stage" in
+    PRD) considered='requirements elicitation' ;;
+    Plan) considered='work breakdown' ;;
+    Test) considered='testing strategy' ;;
+  esac
+  bash "$HERE/task" unaided "$stage" --considered "$considered" >/dev/null
+done
+dir="TaskFlowDocs/$task"
+plan="$dir/plan.md"
+sed 's/Verify a declared repository rule\./Fix install targets./;s/^> Status: checking$/> Status: planning/' "$fixture/prd" > "$dir/prd.md"
+write_plan applies | sed '/^## Repository Rule Checks/,$d;s/Test the route/配置安装目录/;s/- Status: done/- Status: pending/' > "$fixture/legacy-plan"
+cp "$fixture/legacy-plan" "$plan"
+expect_refusal 'Expected one decision section' bash "$HERE/task" approve "$task" fixture
+cmp -s "$plan" "$fixture/legacy-plan"
+
+rules_decision() {
+  cp "$fixture/legacy-plan" "$plan"
+  {
+    printf '\n## Repository Rule Intake\n\n'
+    printf '%s\n' "$@"
+  } >> "$plan"
+}
+rules_decision '- Scope: development' '- CONTRIBUTING.md: deferred | The user agreed to defer it.'
+expect_refusal 'Resolve CODE_STYLE.md before approval.' bash "$HERE/task" approve "$task" fixture
+rules_decision '- Scope: development' '- CONTRIBUTING.md: deferred | pending' \
+  '- CODE_STYLE.md: deferred | The user agreed to defer it.'
+expect_refusal "Record the user's reason for deferring CONTRIBUTING.md." bash "$HERE/task" approve "$task" fixture
+rules_decision '- Scope: development' '- CONTRIBUTING.md: deferred | User accepted.' \
+  '- CONTRIBUTING.md: deferred | Duplicate entry.' '- CODE_STYLE.md: deferred | User accepted.'
+expect_refusal 'Resolve CONTRIBUTING.md before approval.' bash "$HERE/task" approve "$task" fixture
+printf '%s\n' '~~~markdown' '## Repository Rule Intake' '- Scope: non-development | Hidden example.' '~~~' >> "$fixture/legacy-plan"
+cp "$fixture/legacy-plan" "$plan"
+expect_refusal 'Expected one decision section' bash "$HERE/task" approve "$task" fixture
+rules_decision '- Scope: non-development | Documentation spelling only.'
+bash "$HERE/repo-rules" approve "$plan"
+rules_decision '- Scope: development' '- CONTRIBUTING.md: alternative | ../README.md | User agreed.' \
+  '- CODE_STYLE.md: deferred | User agreed to defer the style handbook.'
+expect_refusal 'Supply a repository-owned file' bash "$HERE/task" approve "$task" fixture
+mkdir -p docs
+printf '# Project policy\n' > 'docs/Team Rules.md'
+rules_decision '- Scope: development' '- CONTRIBUTING.md: alternative | docs/Team Rules.md | User approved the team policy.' \
+  '- CODE_STYLE.md: deferred | User agreed to defer the style handbook.'
+bash "$HERE/repo-rules" approve "$plan"
+bash "$HERE/repo-rules" create CONTRIBUTING >/dev/null
+bash "$HERE/task" approve "$task" fixture > "$fixture/default-approved"
+assert_contains 'approve OK' "$fixture/default-approved"
+[ ! -e CODE_STYLE.md ]
+bash "$HERE/task" state "$task" in_progress >/dev/null
+(
+  cd "$new_repo"
+  bash "$HERE/task-workspace" continue "$entry" "$new_checkout"
+) > "$fixture/continue-approved" 2>&1
+assert_contains 'Phase: in_progress' "$fixture/continue-approved"
+if grep -Fq 'Repository rules missing' "$fixture/continue-approved"; then
+  echo 'Approved tasks must be resumable without another rule prompt.' >&2
+  exit 1
+fi
+printf '{"hook_event_name":"UserPromptSubmit","cwd":"%s"}' "$new_checkout" |
+  bash "$HERE/prompt-reminder" > "$fixture/approved-reminder"
+if grep -Fq 'Repository rules missing' "$fixture/approved-reminder"; then
+  echo 'Approved tasks must not be prompted to resolve defaults again.' >&2
+  exit 1
+fi
+
+scoped="$fixture/shared repository"
+git -c init.defaultBranch=main init -q "$scoped"
+mkdir -p "$scoped/.taskflow" "$scoped/project" "$scoped/independent"
+printf 'project\n' > "$scoped/.taskflow/projects"
+printf '# Shared contribution rules\n' > "$scoped/CONTRIBUTING.md"
+printf '# Subproject code style\n' > "$scoped/project/CODE_STYLE.md"
+bash "$HERE/repo-rules" preflight --root "$scoped/project" > "$fixture/inherited-rules"
+assert_contains '/shared repository/CONTRIBUTING.md' "$fixture/inherited-rules"
+assert_contains '/shared repository/project/CODE_STYLE.md' "$fixture/inherited-rules"
+if grep -Fq 'Repository rules missing' "$fixture/inherited-rules"; then
+  echo 'Applicable root and project rules did not satisfy preflight.' >&2
+  exit 1
+fi
+git -c init.defaultBranch=main init -q "$scoped/independent"
+bash "$HERE/repo-rules" preflight --root "$scoped/independent" > "$fixture/independent-rules"
+assert_contains 'show CONTRIBUTING' "$fixture/independent-rules"
+assert_contains 'show CODE_STYLE' "$fixture/independent-rules"
+printf '%s\n' 'PASS default rule intake, host wiring, project inheritance, and approval'
