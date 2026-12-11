@@ -25,6 +25,7 @@ taskflow/hooks/
 ├── ledger-lock                 # nonblocking guard for task evidence and handoff
 ├── branch-base               # verify selected local base against live target
 ├── task-workspace            # resolve a confirmed Todo or start a development workspace
+├── codex-worktree-action     # prepare and verify a Codex worktree Action request
 ├── start-worktree            # reuse a released archive or create and claim the workspace
 ├── worktree-owner            # per-session membership, release and checked takeover
 ├── worktree-archive          # shared archive association and local commit retention
@@ -50,6 +51,7 @@ taskflow/hooks/
 ├── test-reuse-worktree        # archived worktree reuse fixture
 ├── test-project-scope         # project declaration and routing fixture
 ├── test-project-workspace     # scoped continuation, checkpoints, archive and handoff fixture
+├── test-codex-worktree-action # request routing, worktree creation and repeat execution fixture
 ├── capability-context           # capture task, stage, session and invocation context
 ├── capability-valid             # validate attributed stage releases
 ├── capability-records           # read effective stage records and corrections
