@@ -1,6 +1,6 @@
 # Plan — 修复默认仓库规则漏提醒
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Spec Pointers
 
@@ -86,6 +86,8 @@
 
 ## Verification / Review
 
+- GitHub Hooks 在 ee208d71dc45a68156d5c919aa65d3aa852694ff 上通过 Ubuntu、macOS、Windows 冒烟及该分支的其他适用检查。记录见 [GitHub Actions](https://github.com/hkwuks/TaskFlow/actions/runs/48755984140)。
+
 - 2026-12-11 Step 2: 真实审批回归通过，未处理的缺项会拒绝并保留原 Plan，采纳、可定位替代和明确暂缓可通过。
 
 - 2026-12-11 Step 2: 已接入批准检查，运行批准拒绝、替代、暂缓和继承回归。
@@ -112,7 +114,7 @@
 
 ## Follow-ups
 
-- 用户验收后再执行归档流程。
+- 已收到用户同意合并 CI 通过的 PR，本任务归档随 PR #168 提交。
 
 ## Version History
 
@@ -122,4 +124,4 @@
 
 - Summary and scope: 默认仓库规则发现、目标工作区和批准核对。任务记录见本目录。
 - Base and target: main @ 418628d，hkwuks/TaskFlow。
-- Verification and review boundaries: 见 Verification / Review。完整 CI 和用户验收仍待确认。按用户要求使用独立英文草稿。
+- Verification and review boundaries: 见 Verification / Review。三平台 CI 已通过，合并已获用户同意。英文 PR #168 包含完整任务归档。

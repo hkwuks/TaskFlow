@@ -38,17 +38,10 @@ has an issue number or URL.
 ## 修复默认仓库规则在跨目录开工、任务提升和计划批准时漏
 
 - ID: TF-20261211-688510
-- Status: in_progress
-- Priority: normal
-- Owner: Unknown
-- Source: 用户请求
-- Kind: defect
-- Added: 2026-12-11
-- Updated: 2026-12-11
+- Status: done
 - Goal: 修复默认仓库规则在跨目录开工、任务提升和计划批准时漏提醒的问题
-- Task: `TaskFlowDocs/2026-12-11-default-repository-rules/`
-- Initial files: plan.md=9add0b2b290666087763338bc6bd118f5ac2db1999af91db3caade1101c8f090 prd.md=405531cad3ba53f38801e04fa419f0ecf9a0faac9f4dbaa274507d6ed960dda1 spec.md=cd9f481f3f53e354b2ad9650587a273abb7341988876207a302737cc57a219d9
-- Next action: Complete PRD / Spec / Plan and request approval.
+- Task: `TaskFlowDocs/achieved/2026-12-11-default-repository-rules/`
+- Next action: None — completed and archived.
 
 ## 将 TaskFlow 项目声明迁到 .taskflow/projects 并保留历史工作树核
 
