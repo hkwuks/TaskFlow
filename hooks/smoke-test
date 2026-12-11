@@ -8369,11 +8369,18 @@ echo "== a defect task has to name what investigates the cause =="
 # — a check on how to investigate belongs to the capability, not to this repo.
 kd="$tmp/kind"
 mkdir -p "$kd/.worktrees/t"
-( cd "$kd" && git init -q . && git config user.email smoke@example.invalid && git config user.name smoke && git commit --allow-empty -qm baseline ) >/dev/null 2>&1 || true
+(
+  cd "$kd"
+  git init -q .
+  git config user.email smoke@example.invalid
+  git config user.name smoke
+  fixture_repository_rules .
+  git add -- CONTRIBUTING.md CODE_STYLE.md
+  git commit -qm baseline
+) >/dev/null 2>&1 || { echo "FAIL kind fixture baseline"; exit 1; }
 ( cd "$kd" && git worktree add .worktrees/t -b feature/kind >/dev/null 2>&1 ) || {
   echo "FAIL kind fixture worktree"; exit 1; }
 kdw="$kd/.worktrees/t"
-fixture_repository_rules "$kdw"
 
 # --- the flag itself -------------------------------------------------------
 kd_out="$(bash "$HERE/task" promote TF-20260101-kd 2026-01-01-kd small --root "$kdw" 2>&1)" || true
