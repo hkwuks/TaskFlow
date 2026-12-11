@@ -1,6 +1,6 @@
 # 补齐 PR 与 Issue 模板和 CI 的仓库预检
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Goal
 

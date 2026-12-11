@@ -1,6 +1,6 @@
 # Plan — PR、Issue 模板与 CI 的仓库规则
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Spec Pointers
 
@@ -111,6 +111,8 @@
 
 ## Verification / Review
 
+- GitHub [Hooks 运行 48802029670](https://github.com/hkwuks/TaskFlow/actions/runs/48802029670) 在 `0f1ba12a49fb3051f063532d7eabc16cdaae384d` 上全部通过，包括 Ubuntu、macOS、Windows 冒烟、Todo 合并审计、发布检查和 evals。
+
 - 2026-12-11 Step 3: GitHub/GitLab CI 生成、真实命令失败和成功、Issue 表单、五宿主入口及清单均已复核。
 
 - 2026-12-11 Step 2: 空稿拒绝、有效正文、替代与暂缓、已有模板保留及远端 Issue 模拟均通过。
@@ -121,7 +123,7 @@
 - 模板中只有标题、注释、占位和空表头的稿件被拒。补入仓库事实和实际检查结果后的正文通过。GitHub、GitLab 的远端 Issue 模拟验证空稿不会登记或发送。
 - 两个平台的 CI 生成夹具使用仓库跟踪的 Bash 检查。真实调用成功和失败均经验证，缺失或有语法错误的脚本拒绝安装。
 - TaskFlow 新增带必填字段的 Bug 和功能 Issue 表单，依旧使用原有 PR 模板与 Hooks 工作流。Windows 启动器、Skill 验证、Hooks 清单和 Git 差异检查通过。
-- 五个宿主验证记录见 `reference/host-coverage.md`。实际界面与远端三平台运行待交付阶段核对。
+- 五个宿主入口验证见 `reference/host-coverage.md`。远端三平台已通过。GitHub Issue 表单由默认分支提供，原生 UI 可在合并后读取。
 
 - host-coverage/claude-code: verified | reference/host-coverage.md
 - host-coverage/codex: verified | reference/host-coverage.md
@@ -136,7 +138,7 @@
 
 ## Follow-ups
 
-- 本地实现和回归已完成。待用户验收，交付时在 PR 记录三平台 Hooks 结果。
+- 用户已验收并同意合并。随 PR #170 归档。
 
 ## Version History
 
@@ -147,5 +149,5 @@
 - Summary and scope: GitHub/GitLab 仓库协作资产的预检和按用途核对、AI 填充与空稿拒绝、使用真实脚本的可选 CI 配置，以及 TaskFlow 两份 Issue 表单。
 - Task reference: TF-20261211-dfc18c，PRD、Spec 与 Plan 随同一草稿 PR。
 - Base and target: hkwuks/TaskFlow 的 main 已核对为 18521cc08c844182c538cc36fc611b65c68f2737。
-- Verification: 见 Verification / Review 与 reference/host-coverage.md。英文草稿 PR 列出本地命令和实际结果，远端 Hooks 未完成时保持待核实。
-- Review boundaries: 仅纳入当前任务文件。GitHub Issue 表单原生 UI 与远端三平台 Hooks 尚待验证。
+- Verification: 见 Verification / Review 与 reference/host-coverage.md。英文 PR #170 记录本地命令、实际结果和三平台 Hooks 运行。
+- Review boundaries: 仅纳入当前任务文件。合并后可核对 GitHub Issue 选择器。
