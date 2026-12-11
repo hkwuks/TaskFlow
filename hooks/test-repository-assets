@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+fixture="$1"
+init() { mkdir -p "$1"; git -C "$1" init -q; }
+fail() { printf 'FAIL repository assets: %s\n' "$*" >&2; exit 1; }
+contains() { grep -Fq -- "$2" <<< "$1" || fail "missing '$2': $1"; }
+refuse() { if "$@" >"$fixture/refusal" 2>&1; then fail "unexpected success: $*"; fi; }
+rules() { bash "$HERE/repo-rules" "$@"; }
+
+github="$fixture/github"
+gitlab="$fixture/gitlab"
+init "$github"
+init "$gitlab"
+git -C "$github" remote add origin https://github.com/example/project
+git -C "$gitlab" remote add origin git@gitlab.com:group/project.git
+before="$(git -C "$github" status --porcelain -uall)"
+out="$(rules preflight --root "$github")"
+for kind in PR Issue CI; do contains "$out" "$kind: missing"; done
+[ "$before" = "$(git -C "$github" status --porcelain -uall)" ] || fail 'preflight wrote files'
+mkdir -p "$github/.github/ISSUE_TEMPLATE" "$github/.github/workflows" "$github/packages/app" "$github/.taskflow"
+printf 'packages/app\n' > "$github/.taskflow/projects"
+printf 'blank_issues_enabled: true\n' > "$github/.github/ISSUE_TEMPLATE/config.yml"
+printf '# Changes\nDescribe the affected package and provide evidence.\n' > "$github/.github/pull_request_template.md"
+mkdir -p "$github/docs"
+printf 'Use the package-specific PR format.\n' > "$github/docs/PULL_REQUEST_TEMPLATE.TXT"
+printf 'on: pull_request\njobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: bash ./scripts/check.sh\n' > "$github/.github/workflows/checks.yaml"
+out="$(rules preflight --root "$github/packages/app")"
+contains "$out" 'PR: .github/pull_request_template.md'
+contains "$out" 'PR: docs/PULL_REQUEST_TEMPLATE.TXT'
+contains "$out" 'Issue: missing'
+contains "$out" 'CI: .github/workflows/checks.yaml'
+git -C "$github" remote add mirror git@gitlab.com:group/project.git
+contains "$(rules assets discover --root "$github")" 'Hosting: ambiguous'
+contains "$(rules assets discover --remote origin --root "$github")" 'Hosting: github'
+mkdir -p "$gitlab/.gitlab/issue_templates" "$gitlab/.gitlab/merge_request_templates"
+printf 'Describe the behavior and attach a reproduction.\n' > "$gitlab/.gitlab/issue_templates/Bug.md"
+printf 'Explain the change and attach test output.\n' > "$gitlab/.gitlab/merge_request_templates/Default.md"
+printf 'check:\n  script: bash ./scripts/check.sh\n' > "$gitlab/.gitlab-ci.yml"
+out="$(rules preflight --root "$gitlab")"
+contains "$out" 'PR: .gitlab/merge_request_templates/Default.md'
+contains "$out" 'Issue: .gitlab/issue_templates/Bug.md'
+contains "$out" 'CI: .gitlab-ci.yml'
+
+cat > "$fixture/empty.md" <<'EOF'
+## Summary
+
+<!-- Mention the result.
+This comment is still empty evidence. -->
+- [ ] Run all checks
+[Fill in here]
+TODO
+EOF
+refuse rules assets check pr --root "$github" --remote origin --body-file "$fixture/empty.md"
+printf '## Summary\n\n忽略空提交说明，并添加部署日志核对。\n\n## Verification\n\nbash ./checks.sh verified the log on Windows.\n' > "$fixture/filled.md"
+rules assets check pr --root "$github" --remote origin --body-file "$fixture/filled.md"
+refuse rules assets check issue --root "$github" --remote origin --body-file "$fixture/filled.md"
+rules assets check issue --root "$github" --remote origin --body-file "$fixture/filled.md" --defer 'Issues are managed by the downstream tracker.'
+refuse rules assets check issue --root "$github" --path ../outside.md --body-file "$fixture/filled.md"
+rules assets check issue --root "$gitlab" --platform other --path .gitlab/issue_templates/Bug.md --body-file "$fixture/filled.md"
+contains "$(rules assets show issue --platform github --root "$github")" 'about:'
+contains "$(rules assets show pr --platform gitlab --root "$gitlab")" '## Verification'
+refuse rules assets create pr --root "$github" --remote origin --body-file "$fixture/filled.md"
+
+new="$fixture/new"
+init "$new"
+mkdir -p "$new/scripts"
+refuse rules assets create ci --root "$new" --platform github --check-script scripts/check.sh --environment ubuntu-latest
+cat > "$new/scripts/check.sh" <<'EOF'
+#!/usr/bin/env bash
+[ "$1" = expected ]
+EOF
+git -C "$new" add scripts/check.sh
+printf 'if true; then\n' > "$new/scripts/invalid.sh"
+git -C "$new" add scripts/invalid.sh
+refuse rules assets create ci --root "$new" --platform github --check-script scripts/invalid.sh --environment ubuntu-latest
+refuse rules assets create ci --root "$new" --platform github --check-script 'scripts/check.sh;foo' --environment ubuntu-latest
+rules assets create ci --root "$new" --platform github --check-script scripts/check.sh --environment ubuntu-latest
+grep -q 'run: bash ./scripts/check.sh' "$new/.github/workflows/taskflow-checks.yml"
+contains "$(rules assets discover --root "$new")" 'CI: .github/workflows/taskflow-checks.yml'
+# Run the exact configured command, then arrange inputs for success.
+(cd "$new"; ! bash ./scripts/check.sh)
+printf '#!/usr/bin/env bash\n[ -f scripts/check.sh ]\n' > "$new/scripts/check.sh"
+(cd "$new"; bash ./scripts/check.sh)
+printf -- '---\nname: Project issue\nabout: Record a problem with the log parser\n---\n\nAttach a sample from logs/test.log, with private fields removed.\n' > "$fixture/issue.md"
+rules assets create issue --root "$new" --platform github --body-file "$fixture/issue.md"
+cmp "$fixture/issue.md" "$new/.github/ISSUE_TEMPLATE/taskflow.md"
+refuse rules assets create issue --root "$new" --platform github --body-file "$fixture/issue.md"
+printf '## Repository Asset Checks\n\n- CI: uses | .github/workflows/taskflow-checks.yml | Run bash ./scripts/check.sh and capture exit status.\n' > "$fixture/plan.md"
+rules assets approve-plan "$fixture/plan.md" --root "$new"
+printf '## Repository Asset Checks\n\n- CI: \n' > "$fixture/plan.md"
+refuse rules assets approve-plan "$fixture/plan.md" --root "$new"
+printf '## Repository Asset Checks\n\n- CI: deferred | The check runs in a shared runner; run bash ./scripts/check.sh locally.\n' > "$fixture/plan.md"
+rules assets approve-plan "$fixture/plan.md" --root "$new"
+printf '# Normal plan\n\n~~~markdown\n## Repository Asset Checks\n- CI: TBD\n~~~\n' > "$fixture/plan.md"
+rules assets approve-plan "$fixture/plan.md" --root "$new"
+printf '## Test results\n\n| Command | Result |\n| --- | --- |\n' > "$fixture/empty-table.md"
+refuse rules assets check pr --root "$github" --remote origin --body-file "$fixture/empty-table.md"
+printf '未配置仓库规则时，第二个工作树绕过了批准检查。\n' > "$fixture/chinese.md"
+rules assets check pr --root "$github" --remote origin --body-file "$fixture/chinese.md"
+printf 'None of the relevant worktrees can be selected after archiving.\n' > "$fixture/full-sentence.md"
+rules assets check pr --root "$github" --remote origin --body-file "$fixture/full-sentence.md"
+mkdir -p "$fixture/new-gitlab/scripts"
+init "$fixture/new-gitlab"
+cp "$new/scripts/check.sh" "$fixture/new-gitlab/scripts/check.sh"
+git -C "$fixture/new-gitlab" add scripts/check.sh
+rules assets create ci --root "$fixture/new-gitlab" --platform gitlab --check-script scripts/check.sh --environment bash:5.2
+grep -q 'bash ./scripts/check.sh' "$fixture/new-gitlab/.gitlab-ci.yml"
+grep -q 'merge_request_event' "$fixture/new-gitlab/.gitlab-ci.yml"
+printf '%s\n' 'PASS repository asset discovery, submission checks, and CI commands'

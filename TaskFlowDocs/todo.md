@@ -50,6 +50,14 @@ has an issue number or URL.
 - Initial files: plan.md=4af82637dc0d50e1f5080ff7a1750296c7f5803f8bcb5d50d5c8b3aa9aa7a142 prd.md=d626432632c0da99f3fc6411ca544953fa862c3f86dde0b56616a4b061d95f21 spec.md=380614d7dcc39e898ba3ddb8b0b0c1e8390323bef22a75e1e52ff283ba1d6c4a
 - Next action: Complete PRD / Spec / Plan and request approval.
 
+## 补齐 PR 与 Issue 模板和 CI 的仓库预检，并要求 AI 填充实际内
+
+- ID: TF-20261211-dfc18c
+- Status: done
+- Goal: 补齐 PR 与 Issue 模板和 CI 的仓库预检，并要求 AI 填充实际内容
+- Task: `TaskFlowDocs/achieved/2026-12-11-repository-collaboration-defaults/`
+- Next action: None — completed and archived.
+
 ## 修复默认仓库规则在跨目录开工、任务提升和计划批准时漏
 
 - ID: TF-20261211-688510
