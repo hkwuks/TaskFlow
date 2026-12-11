@@ -88,7 +88,10 @@ printf '%s\n' 'PASS read-only evidence validation, scoped activation, coverage a
 
 repo="$fixture/repo"; work="$fixture/approval checkout"
 git init -qb main "$repo"
-git -C "$repo" -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false commit -qm initial --allow-empty
+printf '# Contribution rules\n' > "$repo/CONTRIBUTING.md"
+printf '# Code style\n' > "$repo/CODE_STYLE.md"
+git -C "$repo" add CONTRIBUTING.md CODE_STYLE.md
+git -C "$repo" -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false commit -qm initial
 git -C "$repo" worktree add -qb feature/research-fixture "$work"
 cd "$work"
 export TASKFLOW_SESSION_ID=research-evidence-fixture

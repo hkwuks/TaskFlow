@@ -486,7 +486,7 @@ repo-root/
         ├── release-check                # version literals + marketplace pin agree
         ├── repository-check             # governance and fork readiness check (read-only)
         ├── remote-topology              # per-remote fork topology + push permission (networked, opt-in)
-        ├── repo-rules                   # show / install / check default repository rules
+        ├── repo-rules                   # preflight / show / install / check default repository rules
         ├── templates                    # the default CONTRIBUTING.md and CODE_STYLE.md
         ├── todo-check                   # no merge in a commit or rev range dropped a Todo entry
         ├── test-capability-attribution  # task and stage attribution regression

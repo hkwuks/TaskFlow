@@ -89,6 +89,9 @@ owner_identity && owner_load && [ "$branch" != @detached ] || blocked 'Select a 
 if [ -z "$known" ] && [ "${branch##*/}" != "$task" ] && [ "${root##*/}" != "$task" ]; then
   blocked "Confirm the original workspace from task records and pass it explicitly ($root contains a possibly inherited task)."
 fi
+case "$phase" in
+  planning|ready) bash "$HERE/repo-rules" preflight --root "$project_root" >&2 ;;
+esac
 taskflow_project_claim "$gitdir" "$project" || blocked 'Select the verified project workspace before continuing.'
 owner_join no || blocked 'Cannot register the session in this development worktree.'
 printf 'Task workspace: %s\nBranch: %s\nTodo: %s\nPlan: %s\nPhase: %s\n' "$root" "${branch#refs/heads/}" "$id" "$plan" "$phase"
