@@ -119,6 +119,7 @@
 - TaskFlow traceability → 本任务 `TF-20261212-dac616`，修复范围为共享 Hook、五宿主指引与回归用例。目标是 `hkwuks/TaskFlow` 的 `main`，建分支基线为 `2a88bdc`。
 - Verification → `git diff --check`、完整 Windows smoke、五宿主事件回放及阶段贡献、版本继承和研究流程的定向验证通过。草稿 PR 首轮 Ubuntu smoke 暴露了恢复用例仍允许把已有调用改为 Unaided 的旧断言。恢复与已有调用冲突两个用例已更新并本地通过。下一轮 Ubuntu 通过恢复用例，并查出技能指南漏写 Unaided 的 Plan 行格式提示。已补回提示，保留对产物参考的链接。
 - Review boundaries → 范围限于本任务及上述文件。用脱敏用例回放宿主事件。额外在 Windows 尝试运行 POSIX smoke 时，隔离目录中的 Bash 缺少共享库而停止。CI 在 Ubuntu 和 macOS 运行 POSIX smoke。
+- 合并 v1.3.6 后，[Hooks CI](https://github.com/hkwuks/TaskFlow/actions/runs/48949935833) 在 2ea88b5 通过。Ubuntu、macOS 和 Windows 冒烟、场景评估及 Todo 合并检查均通过。Todo 冲突按 ID 合并，核对了本任务和已归档的工作树任务两条原记录。
 
 ## Change Log
 
