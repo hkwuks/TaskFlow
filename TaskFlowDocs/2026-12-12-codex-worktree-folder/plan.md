@@ -118,7 +118,7 @@
 ## PR Preparation
 
 - 按仓库 PR 模板填写。Summary 对应目录选择与 Codex Action 兜底，TaskFlow traceability 对应本任务、文件范围及已核实的 hkwuks/TaskFlow main（2a88bdc）。
-- Verification 对应本 Plan 的结果、通过的 Skill 校验和 diff 检查。Hooks CI 由草稿 PR 触发，保留待回填状态。
+- Verification 对应本 Plan 的结果、通过的 Skill 校验和 diff 检查。[Hooks CI](https://github.com/hkwuks/TaskFlow/actions/runs/48941707270) 通过。验证提交为 f5f6659，Ubuntu、macOS 和 Windows 冒烟测试、场景评估与 Todo 合并检查均通过。用户要求 CI 通过后合并，原生菜单整链验收继续由 TF-20261211-9b4151 跟踪。
 - Review boundaries 核对密钥、无关文件、远端和基线，并标明原生菜单验收仍由 TF-20261211-9b4151 跟踪。
 
 ## Change Log
