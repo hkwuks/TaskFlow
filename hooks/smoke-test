@@ -5865,7 +5865,7 @@ echo "== merge driver installation is local, idempotent, and silent =="
 install_root="$tmp/install"
 mkdir -p "$install_root"
 git -C "$install_root" init -q
-expected="bash '$HERE/merge-todo' %O %A %B"
+expected='common=$(git rev-parse --path-format=absolute --git-common-dir) && bash "$common/taskflow/merge-todo" %O %A %B'
 install_out="$(TASKFLOW_REPO_ROOT="$install_root" bash "$HERE/install-git-hygiene" 2>&1)"
 [ -z "$install_out" ] || { echo "FAIL installer was not silent:"; printf '%s\n' "$install_out"; exit 1; }
 [ "$(git -C "$install_root" config --local --get merge.taskflow-todo.driver)" = "$expected" ] \

@@ -5,6 +5,7 @@
 # Everything this writes is repository-local and untracked:
 #   * `merge.taskflow-todo.driver` in the repository's own config, so parallel
 #     task branches merge `TaskFlowDocs/todo.md` by entry
+#   * an atomic driver copy in the Git common directory, outside the plugin cache
 #   * a `TaskFlowDocs/todo.md merge=taskflow-todo` line in `.git/info/attributes`
 #   * local-only ignore rules in `.git/info/exclude`, for the files that belong to one
 #     clone rather than to the repository
@@ -12,7 +13,8 @@
 # Nothing is written outside the repository, and nothing tracked is edited: a
 # fresh clone picks all of it up on its first SessionStart. Idempotent, silent
 # on success, and best-effort — a repository that cannot be configured (no Git,
-# a read-only .git) must not disturb the session.
+# a read-only .git) must not stop SessionStart. An unusable configured driver
+# gets a repair hint when the installer cannot recover it.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -24,24 +26,56 @@ root="$TASKFLOW_PROJECT_GIT_ROOT"
 scope="$TASKFLOW_PROJECT_RELATIVE"
 
 # `TASKFLOW_REPO_ROOT` is the TaskFlow root, which is not necessarily inside a Git
-# repository at all (a fixture, or a project kept out of version control). Every
-# `git` call below is silenced and every failure exits 0: this hook must never
-# print anything a user would see on a repository it cannot configure.
+# repository at all (a fixture, or a project kept out of version control).
 git -C "$root" rev-parse --git-dir >/dev/null 2>&1 || exit 0
 
-# Reachable as a path, not as a program: `merge-todo` is invoked by whatever shell
-# Git uses to run the driver, which is not necessarily this one.
-driver="$HERE/merge-todo"
-if command -v cygpath >/dev/null 2>&1; then
-  # Mixed-mode (`C:/...`) rather than POSIX: it is understood by Git for Windows'
-  # own shell and by `bash.exe`, whichever runs the driver.
-  driver="$(cygpath -m "$driver" 2>/dev/null || printf '%s' "$driver")"
-fi
-wanted="bash '$driver' %O %A %B"
-
+# Resolve the common directory at install time and again at merge time.
+# Linked worktrees share it, and plugin caches may be removed on upgrade.
+wanted='common=$(git rev-parse --path-format=absolute --git-common-dir) && bash "$common/taskflow/merge-todo" %O %A %B'
+legacy_prefix="bash '"
+legacy_suffix="' %O %A %B"
+common="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || exit 0
+driver="$common/taskflow/merge-todo"
 current="$(git -C "$root" config --local --get merge.taskflow-todo.driver 2>/dev/null)" || true
-if [ "$current" != "$wanted" ]; then
-  git -C "$root" config --local merge.taskflow-todo.driver "$wanted" >/dev/null 2>&1 || exit 0
+
+refresh_driver() {
+  local dir="${driver%/*}" staged
+  [ ! -L "$dir" ] && [ ! -L "$driver" ] || return 1
+  if [ -e "$driver" ]; then
+    [ -f "$driver" ] || return 1
+    cmp -s "$HERE/merge-todo" "$driver" && return 0
+  fi
+  mkdir -p -- "$dir" || return 1
+  staged="$(mktemp "$dir/.merge-todo.XXXXXX")" || return 1
+  if cp -- "$HERE/merge-todo" "$staged" && mv -f -- "$staged" "$driver"; then
+    return 0
+  fi
+  rm -f -- "$staged"
+  return 1
+}
+
+warn_unavailable_driver() {
+  local configured
+  case "$current" in
+    "$wanted") configured="$driver" ;;
+    "$legacy_prefix"*"$legacy_suffix")
+      configured="${current#"$legacy_prefix"}"
+      configured="${configured%"$legacy_suffix"}"
+      ;;
+    *) return 0 ;;
+  esac
+  [ -f "$configured" ] && [ -r "$configured" ] && return 0
+  printf '%s\n' 'TaskFlow: Todo merge driver is unavailable. Run the current TaskFlow hooks/install-git-hygiene in this repository when its Git metadata is writable.'
+}
+
+if ! refresh_driver 2>/dev/null; then
+  warn_unavailable_driver
+  exit 0
+fi
+if [ "$current" != "$wanted" ] &&
+   ! git -C "$root" config --local merge.taskflow-todo.driver "$wanted" >/dev/null 2>&1; then
+  warn_unavailable_driver
+  exit 0
 fi
 
 # `info/attributes` rather than the tracked `.gitattributes`: it is per-clone, so a

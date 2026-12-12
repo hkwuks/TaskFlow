@@ -1561,3 +1561,18 @@ has an issue number or URL.
 - Initial files: plan.md=391250d77210963e03f33839c1b6c78370b84a16c70f996acb479efefa1194dc prd.md=04add25ea2bc943a632b2be70ab40236634c43c2ed9a3630f952cadc5f933fb4 spec.md=ae9be29ecac10f138e8b506e80eceb254c2752841aadffdcb52c1c8d61b4012b
 - Next action: Complete PRD / Spec / Plan and request approval.
 
+## 修复 TaskFlow 升级后仓库 Todo 合并驱动仍指向旧插件缓存
+
+- ID: TF-20261213-5e2dee
+- Status: in_progress
+- Priority: normal
+- Owner: Unknown
+- Source: user
+- Kind: defect
+- Added: 2026-12-13
+- Updated: 2026-12-13
+- Goal: 修复 TaskFlow 升级后仓库 Todo 合并驱动仍指向旧插件缓存
+- Task: `TaskFlowDocs/2026-12-13-stable-todo-driver/`
+- Initial files: plan.md=d7418aa90aaae69f266e59ca50b3cf38b05542dcd037f0853500a1738584bc35 prd.md=9503047a05bad35b1184fbe2f7cc9bf6adcbc09039345fba75450df0850051a5 spec.md=0644dacb51611fa990a8ebe6df7e3a96a77344e514f300d6e125eb45f48b26a7
+- Next action: Complete PRD / Spec / Plan and request approval.
+
