@@ -114,6 +114,12 @@
 - 用只读 GitHub 数据回放完整 prior-run 判定。#171 命中运行 48949935833，#172 命中运行 48941707270。两者都复用三个 smoke 作业；#172 的旧 release 作业跳过，保持不可复用。
 - 模板改动、普通待办修改、缺失归档文件和附带其他待办变动均被测试拒绝。未创建新的在线试验 PR。
 
+## Pull Request
+
+- Summary 与 Scope 对应核验归档后的 CI 复用。TaskFlow traceability 记录 TF-20261110-8c4e24、本任务文件、目标 hkwuks/TaskFlow 和 main 基线 a2b0afe。
+- Verification 对应本计划的本地结果、`git diff --check`、Skill 校验及即将运行的 GitHub Hooks。
+- Review boundaries 对应本任务数据、验证边界及已核对的文件范围。用户确认将四个独立工作树的已验证修复一起提 PR，在通过 CI 后归档并合并。
+
 ## Change Log
 
 - v1 编制复现、实现和回归顺序。
