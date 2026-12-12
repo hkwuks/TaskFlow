@@ -1,7 +1,7 @@
 # PRD — 自动更新并校验双语固定版本安装示例
 
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Goal
 
