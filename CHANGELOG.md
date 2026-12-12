@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [1.3.8] — 2026-12-13
+
+### Fixed
+
+- Reuse successful CI jobs when an archive modifies only matching Todo entries and task documents. The Todo merge audit still runs.
+- Update and validate the pinned installation commands in both READMEs during release preparation.
+- Keep the Todo merge driver in the repository's common Git directory. Removing an old plugin cache leaves Git merges operational. A locked or read-only Git configuration produces a repair hint when an existing driver is unusable.
+- Reject dirty initialized submodules when creating or checking a Git version checkpoint, including nested submodules hidden by Git ignore settings.
+
+### Installation
+
+- Both marketplace catalogs use the single `v1.3.8` tag. Both README files contain the matching version-pinned installation commands.
+
+### Verification
+
+- The [main Hooks workflow](https://github.com/hkwuks/TaskFlow/actions/runs/49005364426) passed on `22aca91c7e9c6b16a7a65c98de831de9d2b517c7`, including Ubuntu, macOS, and Windows. The four fixes, task archives and PR verification are recorded in [PR #173](https://github.com/hkwuks/TaskFlow/pull/173).
+- This release commit changes version metadata, installation examples, marketplace references, and this changelog. Release preparation was verified with both README files and both catalogs.
+
+### Release
+
+- Tag `v1.3.8` selects the same release snapshot in both marketplace catalogs.
+
 ## [1.3.7] — 2026-12-12
 
 ### Fixed
