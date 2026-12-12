@@ -92,6 +92,7 @@ for path in "$@"; do
     TaskFlowDocs/*/*) matched=1 ;;
   esac
   case "$path" in
+    hooks/release-check|hooks/release-readme-examples.awk|\
     .claude-plugin/*|.codex-plugin/*|.codebuddy-plugin/*|package.json|CHANGELOG.md|README.md|README.zh-CN.md)
       release=1; matched=1 ;;
   esac

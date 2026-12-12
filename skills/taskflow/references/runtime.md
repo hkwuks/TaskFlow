@@ -488,7 +488,8 @@ repo-root/
         ├── archive                      # full archive transaction (incl. Todo update)
         ├── version                      # archive changed docs + version bump
         ├── reopen                       # retrieve an achieved task
-        ├── release-version              # write the mechanical release version literals
+        ├── release-version     # update release metadata and versioned install examples
+        ├── release-readme-examples.awk # match fixed-version installation commands
         ├── release-check                # version literals + marketplace pin agree
         ├── repository-check             # governance and fork readiness check (read-only)
         ├── remote-topology              # per-remote fork topology + push permission (networked, opt-in)
