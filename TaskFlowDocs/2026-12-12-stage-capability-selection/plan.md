@@ -113,6 +113,13 @@
 - host-coverage/dsh: verified | reference/host-validation.md
 - host-coverage/trae: verified | reference/host-validation.md
 
+## Pull Request
+
+- Summary → 说明四阶段候选核对、受支持的 Unaided 路径和审批前的引用预检。
+- TaskFlow traceability → 本任务 `TF-20261212-dac616`，修复范围为共享 Hook、五宿主指引与回归用例。目标是 `hkwuks/TaskFlow` 的 `main`，建分支基线为 `2a88bdc`。
+- Verification → `git diff --check`、完整 Windows smoke、五宿主事件回放及阶段贡献、版本继承和研究流程的定向验证通过。草稿 PR 启动 GitHub Hooks 检查后补上该次结果。
+- Review boundaries → 范围限于本任务及上述文件。用脱敏用例回放宿主事件。额外在 Windows 尝试运行 POSIX smoke 时，隔离目录中的 Bash 缺少共享库而停止。CI 在 Ubuntu 和 macOS 运行 POSIX smoke。
+
 ## Change Log
 
 - v1 增加四阶段候选核对和只读贡献预检。记录保留任务版本归属，五宿主共用。
