@@ -2236,7 +2236,7 @@ at_store="$(git -C "$at" rev-parse --absolute-git-dir)/taskflow"
 at_rc=0
 # Nothing says which of the two, and there are two: refuse, name both, and write
 # nothing. The exit code is 2 because the caller can fix it by supplying a task.
-at_out="$( cd "$at" && bash "$HERE/task" unaided PRD --considered 'requirements elicitation' --root "$at" 2>&1 )" || at_rc=$?
+at_out="$( cd "$at" && bash "$HERE/task" unaided PRD --considered 'requirements elicitation' --checked 'fixture capability inventory' --none --root "$at" 2>&1 )" || at_rc=$?
 [ "$at_rc" -eq 2 ] || { echo "FAIL ambiguous declaration exited $at_rc, not 2"; printf '%s\n' "$at_out"; exit 1; }
 printf '%s\n' "$at_out" | grep -q 'cannot tell which task this is for' \
   || { echo "FAIL ambiguous declaration did not say why"; printf '%s\n' "$at_out"; exit 1; }
@@ -2248,7 +2248,7 @@ done
   || { echo "FAIL a refused declaration still wrote a release"; cat "$at_store/released"; exit 1; }
 # Standing in a task's own directory is evidence, and it beats directory order:
 # the task sorts second, so the only way it can be named is by where the caller is.
-at_out="$( cd "$at/TaskFlowDocs/2026-01-02-second" && bash "$HERE/task" unaided PRD --considered 'requirements elicitation' --root "$at" 2>&1 )" \
+at_out="$( cd "$at/TaskFlowDocs/2026-01-02-second" && bash "$HERE/task" unaided PRD --considered 'requirements elicitation' --checked 'fixture capability inventory' --none --root "$at" 2>&1 )" \
   || { echo "FAIL cwd did not resolve the task"; printf '%s\n' "$at_out"; exit 1; }
 printf '%s\n' "$at_out" | grep -q 'unaided OK: PRD in 2026-01-02-second' \
   || { echo "FAIL cwd resolved a different task"; printf '%s\n' "$at_out"; exit 1; }
@@ -2257,14 +2257,14 @@ grep -q '^2026-01-02-second|v1|PRD|1|unaided|requirements elicitation$' "$at_sto
 # A subdirectory of the task counts too — the task directory is an ancestor, not
 # an exact match, and a caller reading `reference/` is still in its task.
 mkdir -p "$at/TaskFlowDocs/2026-01-01-first/reference"
-at_out="$( cd "$at/TaskFlowDocs/2026-01-01-first/reference" && bash "$HERE/task" unaided Plan --considered 'work breakdown' --root "$at" 2>&1 )" \
+at_out="$( cd "$at/TaskFlowDocs/2026-01-01-first/reference" && bash "$HERE/task" unaided Plan --considered 'work breakdown' --checked 'fixture capability inventory' --none --root "$at" 2>&1 )" \
   || { echo "FAIL a subdirectory of the task did not resolve"; printf '%s\n' "$at_out"; exit 1; }
 printf '%s\n' "$at_out" | grep -q 'unaided OK: Plan in 2026-01-01-first' \
   || { echo "FAIL a subdirectory resolved the wrong task"; printf '%s\n' "$at_out"; exit 1; }
 # Explicit selection wins over cwd, because it is the caller saying so. Standing
 # in the first task while naming the second must record against the second.
 at_out="$( cd "$at/TaskFlowDocs/2026-01-01-first" && TASKFLOW_TASK_ID=2026-01-02-second \
-  bash "$HERE/task" unaided Test --considered 'testing strategy' --root "$at" 2>&1 )" \
+  bash "$HERE/task" unaided Test --considered 'testing strategy' --checked 'fixture capability inventory' --none --root "$at" 2>&1 )" \
   || { echo "FAIL an explicit TASKFLOW_TASK_ID was ignored"; printf '%s\n' "$at_out"; exit 1; }
 printf '%s\n' "$at_out" | grep -q 'in 2026-01-02-second' \
   || { echo "FAIL cwd overrode an explicit TASKFLOW_TASK_ID"; printf '%s\n' "$at_out"; exit 1; }
@@ -2272,14 +2272,14 @@ printf '%s\n' "$at_out" | grep -q 'in 2026-01-02-second' \
 # candidates are printed so the next attempt can be right.
 at_rc=0
 at_out="$( cd "$at" && TASKFLOW_TASK_ID=2026-09-09-nope \
-  bash "$HERE/task" unaided PRD --considered 'requirements elicitation' --root "$at" 2>&1 )" || at_rc=$?
+  bash "$HERE/task" unaided PRD --considered 'requirements elicitation' --checked 'fixture capability inventory' --none --root "$at" 2>&1 )" || at_rc=$?
 [ "$at_rc" -eq 2 ] || { echo "FAIL an unknown TASKFLOW_TASK_ID exited $at_rc, not 2"; exit 1; }
 printf '%s\n' "$at_out" | grep -q 'is not an active task here' \
   || { echo "FAIL an unknown TASKFLOW_TASK_ID was not explained"; printf '%s\n' "$at_out"; exit 1; }
 # One active task needs no evidence at all: the answer is unambiguous, so the
 # rule that refuses on several must not also refuse here.
 rm -rf "$at/TaskFlowDocs/2026-01-01-first"
-at_out="$( cd "$at" && bash "$HERE/task" unaided PRD --considered 'requirements elicitation' --root "$at" 2>&1 )" \
+at_out="$( cd "$at" && bash "$HERE/task" unaided PRD --considered 'requirements elicitation' --checked 'fixture capability inventory' --none --root "$at" 2>&1 )" \
   || { echo "FAIL a single active task was not resolved"; printf '%s\n' "$at_out"; exit 1; }
 printf '%s\n' "$at_out" | grep -q 'in 2026-01-02-second' \
   || { echo "FAIL a single active task resolved to something else"; printf '%s\n' "$at_out"; exit 1; }
@@ -2451,7 +2451,7 @@ grep -q '^- Status: requested$' "$ap_task/plan.md" || { echo "FAIL unreleased re
 # because the stage lookup reads that file alone; a store whose releases outrun
 # its evidence is now refused outright, which is the point of the check, so a
 # fixture that means "these stages were released" has to mean a consistent store.
-printf 'invoke|some:requirements-skill|2026-09-09-approve-smoke|v1|PRD|smoke|call-prd\nunaided|work breakdown\nunaided|testing strategy\n' > "$ap_store/evidence"
+printf 'invoke|some:requirements-skill|2026-09-09-approve-smoke|v1|PRD|smoke|call-prd\nunaided|work breakdown|2026-09-09-approve-smoke|v1|Plan|fixture capability inventory|none\nunaided|testing strategy|2026-09-09-approve-smoke|v1|Test|fixture capability inventory|none\n' > "$ap_store/evidence"
 ap_release "$ap_store" 2026-09-09-approve-smoke v1 PRD 1 invoke some:requirements-skill
 ap_release "$ap_store" 2026-09-09-approve-smoke v1 Plan 2 unaided 'work breakdown'
 ap_release "$ap_store" 2026-09-09-approve-smoke v1 Test 3 unaided 'testing strategy'
@@ -2579,7 +2579,7 @@ mkdir -p "$ap_large_store"
 # `hooks/task unaided` writes an evidence line with every release it records
 # (`hooks/task`, the two `printf`s at the end of the `unaided)` branch). The
 # fixture has to carry that half too, or `approve` refuses the store outright.
-printf 'unaided|requirements elicitation\nunaided|architecture and design\nunaided|work breakdown\nunaided|testing strategy\n' > "$ap_large_store/evidence"
+printf 'unaided|requirements elicitation|2026-09-09-approve-large|v1|PRD|fixture capability inventory|none\nunaided|architecture and design|2026-09-09-approve-large|v1|Spec|fixture capability inventory|none\nunaided|work breakdown|2026-09-09-approve-large|v1|Plan|fixture capability inventory|none\nunaided|testing strategy|2026-09-09-approve-large|v1|Test|fixture capability inventory|none\n' > "$ap_large_store/evidence"
 ap_release "$ap_large_store" 2026-09-09-approve-large v1 PRD 1 unaided 'requirements elicitation'
 ap_release "$ap_large_store" 2026-09-09-approve-large v1 Spec 2 unaided 'architecture and design'
 ap_release "$ap_large_store" 2026-09-09-approve-large v1 Plan 3 unaided 'work breakdown'
@@ -4083,7 +4083,7 @@ cg_verdict "$cg_task/prd.md" allow
 # An unaided decision is a first-class record, not a blank cheque. The command
 # that writes it is also the only place a concept class is validated.
 cg_unaided() {  # cg_unaided <stage> <class> -> exit code of the command
-  bash "$HERE/task" unaided "$1" --considered "$2" --root "$cg_root/repo" >/dev/null 2>&1
+  bash "$HERE/task" unaided "$1" --considered "$2" --checked 'fixture capability inventory' --none --root "$cg_root/repo" >/dev/null 2>&1
   printf '%s' "$?"
 }
 [ "$(cg_unaided Plan 'just vibes')" = "2" ] || { echo "FAIL unaided accepted an off-vocabulary class"; exit 1; }
@@ -4104,7 +4104,7 @@ mkdir -p "$cvc/repo/TaskFlowDocs/2026-01-01-classes"
 git -C "$cvc/repo" init -q
 printf '# Plan\n> Task version: v1\n' > "$cvc/repo/TaskFlowDocs/2026-01-01-classes/plan.md"
 cvc_unaided() {  # cvc_unaided <stage> <class> -> exit code
-  bash "$HERE/task" unaided "$1" --considered "$2" --root "$cvc/repo" >/dev/null 2>&1
+  bash "$HERE/task" unaided "$1" --considered "$2" --checked 'fixture capability inventory' --none --root "$cvc/repo" >/dev/null 2>&1
   printf '%s' "$?"
 }
 [ "$(cvc_unaided PRD 'divergent exploration')" = "0" ] || { echo "FAIL unaided rejected the ideation class"; exit 1; }
@@ -4308,7 +4308,7 @@ xt_plan "$xt_second" \
 rm -f "$xt_first/plan.md"
 printf '%s|v1|PRD|1|invoke|a:prd\n' "$xt_first_name" > "$xt_store/released"
 printf 'invoke|a:prd\n' > "$xt_store/evidence"
-xt_decl="$(bash "$HERE/task" unaided PRD --considered 'requirements elicitation and framing' --root "$xt_repo" 2>&1)" \
+xt_decl="$(bash "$HERE/task" unaided PRD --considered 'requirements elicitation and framing' --checked 'fixture capability inventory' --none --root "$xt_repo" 2>&1)" \
   || { echo "FAIL unaided refused a stage another task had released"; printf '%s\n' "$xt_decl"; exit 1; }
 case "$xt_decl" in
   *"in $xt_second_name"*) ;;
@@ -4439,7 +4439,7 @@ bash "$HERE/task" recover --root "$gds/repo" >/dev/null 2>&1 \
 # And it never invents a release to fill a gap: after the repair the gate has to
 # release stages the ordinary way, which this checks by declaring one and
 # reading the record back.
-bash "$HERE/task" unaided Spec --considered "architecture and design" --root "$gds/repo" >/dev/null 2>&1 \
+bash "$HERE/task" unaided Spec --considered "architecture and design" --checked 'fixture capability inventory' --none --root "$gds/repo" >/dev/null 2>&1 \
   || { echo "FAIL recover left the store unusable for a later declaration"; exit 1; }
 grep -q "^$rc_name|v1|Spec|" "$rc_rel" \
   || { echo "FAIL no release was written after the repair"; cat "$rc_rel"; exit 1; }
@@ -4474,6 +4474,7 @@ cat > "$rc_plan" <<'RC_PLAN'
 
 - [PRD] `a:one` | prd.md#Requirements | Identify the refusal requirement for a damaged release.
 - [Plan] `a:two` | plan.md#Step 1 — Recover | Separate ledger repair from the approval retry.
+- [Test] `a:three` | plan.md#Step 1 — Recover | Define how to verify the repaired Test release.
 
 ## Plan Review
 
@@ -4508,9 +4509,18 @@ grep -q '^- Approved by: pending$' "$rc_plan" \
 # Repaired, the same document is approvable — the refusal was about the store,
 # not about the task.
 bash "$HERE/task" recover --root "$gds/repo" >/dev/null 2>&1
-bash "$HERE/task" unaided Test --considered "testing strategy" --root "$gds/repo" >/dev/null 2>&1
-sed 's/^- \[Test\].*/- [Test] Unaided — no capability applied to this phase; considered: testing strategy/' "$rc_plan" > "$rc_plan.tmp"
-mv "$rc_plan.tmp" "$rc_plan"
+if rc_out="$(bash "$HERE/task" unaided Test --considered "testing strategy" --checked 'fixture capability inventory' --none --root "$gds/repo" 2>&1)"; then
+  echo "FAIL recover let Unaided overwrite a backed Test invocation"
+  exit 1
+fi
+case "$rc_out" in
+  *"already has a selected or invoked capability"*) ;;
+  *) echo "FAIL recover did not name the observed Test evidence"; printf '%s\n' "$rc_out"; exit 1 ;;
+esac
+bash "$HERE/capability-context" release-test "$gds/repo" "$rc_name" smoke \
+  || { echo "FAIL recover did not permit release of the backed Test invocation"; exit 1; }
+grep -qxF "$rc_name|v1|Test|3|invoke|a:three" "$rc_rel" \
+  || { echo "FAIL the repaired Test release did not reuse the backed invocation"; exit 1; }
 bash "$HERE/task" approve 2026-01-01-gds --root "$gds/repo" >/dev/null 2>&1 \
   || { echo "FAIL approve still refused after the store was repaired"; exit 1; }
 echo ok
@@ -4675,7 +4685,7 @@ mkdir -p "$pr_store"
 printf '# PRD\n> Task version: v1\n> Status: planning\n## External Facts\n- Depends on external facts: no\n- Why not: everything is settled in `hooks/task`.\n' > "$pr_root/TaskFlowDocs/2026-01-01-pr/prd.md"
 # Released for all three stages, so every refusal below is the Plan Review
 # check and not a missing stage. The stage gate has its own sections.
-printf 'unaided|requirements elicitation\nunaided|work breakdown\nunaided|testing strategy\n' > "$pr_store/evidence"
+printf 'unaided|requirements elicitation|2026-01-01-pr|v1|PRD|fixture capability inventory|none\nunaided|work breakdown|2026-01-01-pr|v1|Plan|fixture capability inventory|none\nunaided|testing strategy|2026-01-01-pr|v1|Test|fixture capability inventory|none\n' > "$pr_store/evidence"
 printf '%s|v1|PRD|1|unaided|requirements elicitation\n%s|v1|Plan|2|unaided|work breakdown\n%s|v1|Test|3|unaided|testing strategy\n' \
   2026-01-01-pr 2026-01-01-pr 2026-01-01-pr > "$pr_store/released"
 pr_plan_body() {  # pr_plan_body <plan-review-body>
@@ -4884,11 +4894,11 @@ printf '# Todo\n\n## Items\n\n## Declared\n\n- ID: TF-20260927-aaaaaa\n- Status:
 ug_store="$(git -C "$ug" rev-parse --absolute-git-dir)/taskflow"
 ug_name=2026-09-27-declared
 [ -e "$ug_store/released" ] || echo "  (no release record before the declaration, as on a gate-less host)"
-bash "$HERE/task" unaided PRD  --considered "requirements elicitation and framing" --root "$ug" >/dev/null \
+bash "$HERE/task" unaided PRD  --considered "requirements elicitation and framing" --checked 'fixture capability inventory' --none --root "$ug" >/dev/null \
   || { echo "FAIL unaided PRD"; exit 1; }
-bash "$HERE/task" unaided Plan --considered "work breakdown and task decomposition" --root "$ug" >/dev/null \
+bash "$HERE/task" unaided Plan --considered "work breakdown and task decomposition" --checked 'fixture capability inventory' --none --root "$ug" >/dev/null \
   || { echo "FAIL unaided Plan"; exit 1; }
-bash "$HERE/task" unaided Test --considered "testing strategy" --root "$ug" >/dev/null \
+bash "$HERE/task" unaided Test --considered "testing strategy" --checked 'fixture capability inventory' --none --root "$ug" >/dev/null \
   || { echo "FAIL unaided Test"; exit 1; }
 [ -f "$ug_store/released" ] \
   || { echo "FAIL unaided did not write the release record"; exit 1; }
@@ -4912,20 +4922,20 @@ grep -qx -- '- Status: approved' "$ug/TaskFlowDocs/2026-09-27-declared/plan.md" 
   || { echo "FAIL approve did not write the block"; exit 1; }
 # Idempotent per version and stage: re-declaring must not append a second pair.
 ug_before="$(digest "$ug_store/evidence")$(digest "$ug_store/released")"
-bash "$HERE/task" unaided PRD --considered "requirements elicitation and framing" --root "$ug" >/dev/null \
+bash "$HERE/task" unaided PRD --considered "requirements elicitation and framing" --checked 'fixture capability inventory' --none --root "$ug" >/dev/null \
   || { echo "FAIL re-declaring an already-released stage failed"; exit 1; }
 [ "$ug_before" = "$(digest "$ug_store/evidence")$(digest "$ug_store/released")" ] \
   || { echo "FAIL re-declaring appended a second record"; cat "$ug_store/released"; exit 1; }
 # A rejected class and a missing Task version both refuse before any write.
 ug_before="$(digest "$ug_store/evidence")$(digest "$ug_store/released")"
-if bash "$HERE/task" unaided Spec --considered "not a phase class" --root "$ug" >/dev/null 2>&1; then
+if bash "$HERE/task" unaided Spec --considered "not a phase class" --checked 'fixture capability inventory' --none --root "$ug" >/dev/null 2>&1; then
   echo "FAIL unaided accepted a class outside the vocabulary"; exit 1
 fi
 [ "$ug_before" = "$(digest "$ug_store/evidence")$(digest "$ug_store/released")" ] \
   || { echo "FAIL a rejected class wrote to the store"; exit 1; }
 sed '/^> Task version:/d' "$ug/TaskFlowDocs/2026-09-27-declared/plan.md" > "$ug/p.tmp"
 mv "$ug/p.tmp" "$ug/TaskFlowDocs/2026-09-27-declared/plan.md"
-if bash "$HERE/task" unaided Spec --considered "architecture and design specification" --root "$ug" >/dev/null 2>&1; then
+if bash "$HERE/task" unaided Spec --considered "architecture and design specification" --checked 'fixture capability inventory' --none --root "$ug" >/dev/null 2>&1; then
   echo "FAIL unaided declared a stage whose version it could not read"; exit 1
 fi
 [ "$ug_before" = "$(digest "$ug_store/evidence")$(digest "$ug_store/released")" ] \
@@ -4985,7 +4995,7 @@ vb_store="$(git -C "$vb" rev-parse --absolute-git-dir)/taskflow"
 # v1: declare the three stages and approve, the ordinary path.
 vb_plan v1
 for s in "PRD:requirements elicitation and framing" "Plan:work breakdown and task decomposition" "Test:testing strategy"; do
-  bash "$HERE/task" unaided "${s%%:*}" --considered "${s#*:}" --root "$vb" >/dev/null \
+  bash "$HERE/task" unaided "${s%%:*}" --considered "${s#*:}" --checked 'fixture capability inventory' --none --root "$vb" >/dev/null \
     || { echo "FAIL v1 unaided ${s%%:*}"; exit 1; }
 done
 bash "$HERE/task" approve "$vb_name" --root "$vb" >/dev/null 2>"$vb/approve.err" \
@@ -5024,7 +5034,7 @@ mv "$vb/p.tmp" "$vb/TaskFlowDocs/$vb_name/prd.md"
 sed 's|considered: requirements elicitation and framing$|considered: divergent exploration|' \
   "$vb/TaskFlowDocs/$vb_name/plan.md" > "$vb/p.tmp"
 mv "$vb/p.tmp" "$vb/TaskFlowDocs/$vb_name/plan.md"
-bash "$HERE/task" unaided PRD --considered "divergent exploration" --root "$vb" >/dev/null \
+bash "$HERE/task" unaided PRD --considered "divergent exploration" --checked 'fixture capability inventory' --none --root "$vb" >/dev/null \
   || { echo "FAIL v3 PRD declaration"; exit 1; }
 vb_out3="$tmp/version-inherit-v3.out"
 bash "$HERE/task" approve "$vb_name" --root "$vb" > "$vb_out3" 2>&1 \
@@ -5118,8 +5128,14 @@ printf '{"hook_event_name":"PostToolUse","tool_name":"Skill","cwd":"%s","session
 printf '{"hook_event_name":"PreToolUse","tool_name":"Write","cwd":"%s","session_id":"smoke","tool_input":{"file_path":"%s/TaskFlowDocs/2026-09-27-conflict/prd.md"}}' "$uc" "$uc" | bash "$HERE/capability-gate" >/dev/null
 grep -qxF "$uc_name|v1|PRD|1|invoke|some:cap" "$uc_store/released" \
   || { echo "FAIL the gate did not release the stage against a real invocation"; cat "$uc_store/released"; exit 1; }
-bash "$HERE/task" unaided PRD --considered "requirements elicitation and framing" --root "$uc" >/dev/null \
-  || { echo "FAIL declaring an already-released stage failed"; exit 1; }
+if uc_out="$(bash "$HERE/task" unaided PRD --considered "requirements elicitation and framing" --checked 'fixture capability inventory' --none --root "$uc" 2>&1)"; then
+  echo "FAIL Unaided was accepted over an observed release"
+  exit 1
+fi
+case "$uc_out" in
+  *"already released by an observed capability"*) ;;
+  *) echo "FAIL the conflict message did not name the observed release"; printf '%s\n' "$uc_out"; exit 1 ;;
+esac
 grep -qxF "$uc_name|v1|PRD|1|invoke|some:cap" "$uc_store/released" \
   || { echo "FAIL unaided overwrote the gate's own release line"; cat "$uc_store/released"; exit 1; }
 [ "$(wc -l < "$uc_store/released" | tr -d ' ')" -eq 1 ] \
@@ -7904,7 +7920,7 @@ tp_plan_body() {  # tp_plan_body <test-stage-line>
   } > "$tp_plan"
 }
 tp_unaided() {  # tp_unaided <class> -> "<exit>|<output>"
-  tp_out="$(bash "$HERE/task" unaided Test --considered "$1" --root "$tp" 2>&1)"
+  tp_out="$(bash "$HERE/task" unaided Test --considered "$1" --checked 'fixture capability inventory' --none --root "$tp" 2>&1)"
   printf '%s|%s' "$?" "$tp_out"
 }
 # I1 in one expression: the highest released sequence is the evidence line count.
@@ -7964,7 +7980,7 @@ tp_in_step
 tp_plan_body '- [Test] Unaided — no capability applied to this phase; considered: testing strategy'
 tp_version v1
 printf '%s|v1|PRD|1|invoke|a:prd\n%s|v1|Plan|2|unaided|work breakdown\n%s|v1|Test|3|unaided|testing strategy\n' "$tp_name" "$tp_name" "$tp_name" > "$tp_store/released"
-printf 'invoke|a:prd|%s|v1|PRD|smoke|call-prd\nunaided|work breakdown\nunaided|testing strategy\n' "$tp_name" > "$tp_store/evidence"
+printf 'invoke|a:prd|%s|v1|PRD|smoke|call-prd\nunaided|work breakdown|2026-01-01-tp|v1|Plan|fixture capability inventory|none\nunaided|testing strategy|2026-01-01-tp|v1|Test|fixture capability inventory|none\n' "$tp_name" > "$tp_store/evidence"
 tp_approve() {  # tp_approve -- "<exit>|stderr"
   tp_err="$(bash "$HERE/task" approve 2026-01-01-tp --root "$tp" 2>&1 >/dev/null)"
   printf '%s|%s' "$?" "$tp_err"
@@ -7995,7 +8011,7 @@ case "$tp_res" in
 esac
 # And an invocation agrees only for a capability this Task version released.
 printf '%s|v1|PRD|1|invoke|a:prd\n%s|v1|Plan|2|unaided|work breakdown\n%s|v1|Test|3|invoke|some:test-engineer\n' "$tp_name" "$tp_name" "$tp_name" > "$tp_store/released"
-printf 'invoke|a:prd|%s|v1|PRD|smoke|call-prd\nunaided|work breakdown\ninvoke|some:test-engineer|%s|v1|Test|smoke|call-test\n' "$tp_name" "$tp_name" > "$tp_store/evidence"
+printf 'invoke|a:prd|%s|v1|PRD|smoke|call-prd\nunaided|work breakdown|2026-01-01-tp|v1|Plan|fixture capability inventory|none\ninvoke|some:test-engineer|%s|v1|Test|smoke|call-test\n' "$tp_name" "$tp_name" > "$tp_store/evidence"
 tp_res="$(tp_approve)"
 case "$tp_res" in
   "0|"*) ;;
@@ -8023,7 +8039,7 @@ mkdir -p "$dsp_store"
 printf '2026-01-01-ds|v1|PRD|1|invoke|a:prd\n2026-01-01-ds|v1|Plan|2|unaided|work breakdown\n' > "$dsp_store/released"
 dsp_before="$(digest "$dsp_store/released")"
 for dsp_stage in Test Spec; do
-  dsp_res="$(bash "$HERE/task" unaided "$dsp_stage" --considered 'testing strategy' --root "$dsp" 2>&1)" \
+  dsp_res="$(bash "$HERE/task" unaided "$dsp_stage" --considered 'testing strategy' --checked 'fixture capability inventory' --none --root "$dsp" 2>&1)" \
     && { echo "FAIL $dsp_stage was declared against a store already out of step"; printf '%s\n' "$dsp_res"; exit 1; }
   case "$dsp_res" in
     *"out of step"*"released reaches seq 2"*"evidence holds 0 line"*) ;;
@@ -8519,9 +8535,9 @@ kd_release() {  # kd_release <task-dir> <PRD class>
   # class it reports is the previous case's. Clearing it per case is what makes
   # each assertion about its own input.
   rm -rf "$(git -C "$kdw" rev-parse --absolute-git-dir)/taskflow" "$kd/taskflow-probe"
-  bash "$HERE/task" unaided PRD --considered "$2" --root "$kdw" >/dev/null 2>&1 || true
-  bash "$HERE/task" unaided Plan --considered 'work breakdown' --root "$kdw" >/dev/null 2>&1 || true
-  bash "$HERE/task" unaided Test --considered 'testing strategy' --root "$kdw" >/dev/null 2>&1 || true
+  bash "$HERE/task" unaided PRD --considered "$2" --checked 'fixture capability inventory' --none --root "$kdw" >/dev/null 2>&1 || true
+  bash "$HERE/task" unaided Plan --considered 'work breakdown' --checked 'fixture capability inventory' --none --root "$kdw" >/dev/null 2>&1 || true
+  bash "$HERE/task" unaided Test --considered 'testing strategy' --checked 'fixture capability inventory' --none --root "$kdw" >/dev/null 2>&1 || true
 }
 kd_case() {  # kd_case <label> <kind> <prd-line> <class> <0|1>
   local lbl="$1" k="$2" line="$3" cls="$4" want="$5" out rc
@@ -8554,7 +8570,7 @@ kd_set_prd "$kd_task" defect
 # accepting an invoked investigation must not depend on an unaided declaration.
 kd_gd="$(git -C "$kdw" rev-parse --absolute-git-dir)"
 rm -rf "$kd_gd/taskflow"; mkdir -p "$kd_gd/taskflow"
-printf 'invoke|some:debugger|2026-01-01-kd-defect|v1|PRD|smoke|kd-1\nunaided|work breakdown\nunaided|testing strategy\n' > "$kd_gd/taskflow/evidence"
+printf 'invoke|some:debugger|2026-01-01-kd-defect|v1|PRD|smoke|kd-1\nunaided|work breakdown|2026-01-01-kd-defect|v1|Plan|fixture capability inventory|none\nunaided|testing strategy|2026-01-01-kd-defect|v1|Test|fixture capability inventory|none\n' > "$kd_gd/taskflow/evidence"
 printf '2026-01-01-kd-defect|v1|PRD|1|invoke|some:debugger\n2026-01-01-kd-defect|v1|Plan|2|unaided|work breakdown\n2026-01-01-kd-defect|v1|Test|3|unaided|testing strategy\n' > "$kd_gd/taskflow/released"
 kd_set_plan "$kd_task" '- [PRD] `some:debugger` — purpose: probe; outcome: probe; incorporated: probe'
 printf '\n%s\n\n%s\n' '## Capability Contributions' '- [PRD] `some:debugger` | prd.md#Requirements | Isolate the condition that triggers the defect.' >> "$kd_task/plan.md"
@@ -8562,7 +8578,7 @@ out="$(bash "$HERE/task" approve 2026-01-01-kd-defect --root "$kdw" 2>&1)" && rc
 [ "$rc" -eq 0 ] || { echo "FAIL a defect task naming an invoked investigation capability was refused: $out"; exit 1; }
 echo ok
 
-printf 'unaided|work breakdown\nunaided|testing strategy\n' > "$kd_gd/taskflow/evidence"
+printf 'unaided|work breakdown|2026-01-01-kd-defect|v1|Plan|fixture capability inventory|none\nunaided|testing strategy|2026-01-01-kd-defect|v1|Test|fixture capability inventory|none\n' > "$kd_gd/taskflow/evidence"
 printf '2026-01-01-kd-defect|v1|Plan|1|unaided|work breakdown\n2026-01-01-kd-defect|v1|Test|2|unaided|testing strategy\n' > "$kd_gd/taskflow/released"
 printf '2026-01-01-kd-defect|v1|PRD|some:debugger\n' > "$kd_gd/taskflow/declarations"
 kd_set_plan "$kd_task" '- [PRD] `some:debugger` — purpose: probe; outcome: probe; incorporated: probe'
@@ -8578,7 +8594,7 @@ if bash "$HERE/task" approve 2026-01-01-kd-defect --root "$kdw" >/dev/null 2>&1;
   echo 'FAIL conflicting declarations were accepted' >&2; exit 1
 fi
 : > "$kd_gd/taskflow/declarations"
-printf 'invoke|some:DeclaredDebugger|2026-01-01-kd-defect|v1|PRD|smoke|kd-2\nunaided|work breakdown\nunaided|testing strategy\n' > "$kd_gd/taskflow/evidence"
+printf 'invoke|some:DeclaredDebugger|2026-01-01-kd-defect|v1|PRD|smoke|kd-2\nunaided|work breakdown|2026-01-01-kd-defect|v1|Plan|fixture capability inventory|none\nunaided|testing strategy|2026-01-01-kd-defect|v1|Test|fixture capability inventory|none\n' > "$kd_gd/taskflow/evidence"
 printf '2026-01-01-kd-defect|v1|PRD|1|invoke|some:DeclaredDebugger\n2026-01-01-kd-defect|v1|Plan|2|unaided|work breakdown\n2026-01-01-kd-defect|v1|Test|3|unaided|testing strategy\n' > "$kd_gd/taskflow/released"
 kd_set_plan "$kd_task" '- [PRD] `some:DeclaredDebugger` — purpose: probe; outcome: probe; incorporated: probe'
 printf '\n%s\n\n%s\n' '## Capability Contributions' '- [PRD] `some:DeclaredDebugger` | prd.md#Requirements | Isolate the condition that triggers the defect.' >> "$kd_task/plan.md"

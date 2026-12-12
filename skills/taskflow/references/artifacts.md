@@ -96,7 +96,7 @@ TaskFlowDocs/
 
 It is a declaration, not an inference. A PRD with no `## Task Kind` is not refused — it was written before the field existed, and refusing it would rewrite history to fit an implementation — and neither is one that says `capability`, because only an explicit `defect` opts a task into the stricter check.
 
-**What the check can and cannot tell.** It can tell that a defect task named a capability of the investigating kind, or that it recorded the absence deliberately through `task unaided PRD --considered 'root cause investigation'`. It cannot tell whether that capability was any good, or whether its findings were right — a name matching the vocabulary passes. That ceiling is stated rather than papered over: closing it would mean writing an investigation method into TaskFlow, and the workflow's own boundary says that method belongs to the capability it came from.
+**What the check can and cannot tell.** It can tell that a defect task named a capability of the investigating kind, or that it recorded where it checked for root cause investigation capabilities and why none fit through `task unaided PRD`. For Unaided, approval checks the reviewed record for the stage. The Agent assesses whether the capability fits the task and whether its findings support the requirements.
 
 ## Spec outline for large tasks
 
@@ -225,7 +225,7 @@ It lives in the Plan rather than in a file of its own because this repository ad
 
 List a capability only after an actual invocation attempt. Discovery or selection is not use. A failed or unavailable optional invocation may be recorded when relevant, but it has no incorporated conclusion and does not block the base flow unless it is required for correctness. The phase-to-concept table in `SKILL.md` says what class to look for; this rule says what may be recorded afterwards.
 
-`## Skills / Tools Used` is required, not optional, and reports actual stage-tagged invocations, declarations or unaided decisions. Observed calls are bound to the task, version, stage and session selected before the call. For Test, use `capability-context release-test` to release a matching observed call; `task unaided Test` records an unaided decision. Unbound legacy evidence cannot release a new stage. See `SKILL.md` for commands. An unaided example is `Unaided — no capability applied to this phase; considered: <concept class>`.
+`## Skills / Tools Used` is required, not optional, and reports actual stage-tagged invocations, declarations or unaided decisions. Observed calls are bound to the task, version, stage and session selected before the call. For Test, use `capability-context release-test` to release a matching observed call; `task unaided Test` records an unaided decision. Unbound legacy evidence cannot release a new stage. Unaided requires the actual availability source and either no candidates found or a reason for each considered candidate. See `SKILL.md` for commands. An unaided example is `Unaided — no capability applied to this phase; considered: <concept class>`.
 
 For a version transition with an inheritance baseline, keep the exact `## Version Inheritance` heading and the disposition fields defined in [Versioning and recovery](versioning-and-recovery.md). Use current headings for retained and revised destinations.
 

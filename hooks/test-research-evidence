@@ -146,10 +146,10 @@ prepare() {
   export TASKFLOW_TASK_ID="$slug"
   task_dir="TaskFlowDocs/$slug"
   ready_plan "$size" > "$task_dir/plan.md"
-  task_command unaided PRD --considered 'requirements elicitation and framing' >/dev/null
-  task_command unaided Plan --considered 'work breakdown and task decomposition' >/dev/null
-  task_command unaided Test --considered 'testing strategy' >/dev/null
-  if [ "$size" = large ]; then task_command unaided Spec --considered 'architecture and design specification' >/dev/null; fi
+  task_command unaided PRD --considered 'requirements elicitation and framing' --checked 'fixture capability inventory' --none >/dev/null
+  task_command unaided Plan --considered 'work breakdown and task decomposition' --checked 'fixture capability inventory' --none >/dev/null
+  task_command unaided Test --considered 'testing strategy' --checked 'fixture capability inventory' --none >/dev/null
+  if [ "$size" = large ]; then task_command unaided Spec --considered 'architecture and design specification' --checked 'fixture capability inventory' --none >/dev/null; fi
 }
 commit_fixture() {
   git add -- TaskFlowDocs

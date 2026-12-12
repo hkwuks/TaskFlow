@@ -213,7 +213,7 @@ judge_path() {
   # it, and closing that would need signing, which v1 deliberately does not do.
   case "$file_path" in
     */taskflow/current-project|*/taskflow/capability-contexts|*/taskflow/capability-pending|*/taskflow/capability-revisions|*/taskflow/evidence|*/taskflow/released|*/taskflow/declarations|*/taskflow/evidence/*|*/taskflow/released/*|*/taskflow/declarations/*)
-      deny "TaskFlow capability store is not writable by the agent. Record a stage with: bash hooks/task declared STAGE --capability 'name' or bash hooks/task unaided STAGE --considered 'concept class'"
+      deny "TaskFlow capability store is not writable by the agent. Record a stage with: bash hooks/task declared STAGE --capability 'name' or bash hooks/task unaided STAGE --considered 'concept class' --checked 'actual source' --none if you found no candidates"
       ;;
   esac
   case "$base" in
@@ -241,7 +241,7 @@ taskflow_project_resolve "$task_dir" ||
   deny "TaskFlow documents must belong to the selected project. Verify the existing directory before writing."
 
 git_dir="$(git -C "$task_dir" rev-parse --absolute-git-dir 2>/dev/null)" || git_dir=""
-[ -n "$git_dir" ] || deny "TaskFlow pre-write gate: cannot locate the git directory for this task, so stage [$stage] cannot be checked. This is a gate problem, not a rule you broke. Record the stage with:  bash hooks/task unaided $stage --considered '$(stage_class "$stage")'"
+[ -n "$git_dir" ] || deny "TaskFlow pre-write gate: cannot locate the git directory for this task, so stage [$stage] cannot be checked. Open the task's Git worktree and retry the phase check."
 
 if [ -z "${TASKFLOW_LOCKED_GIT_DIR:-}" ]; then
   source "$HERE/ledger-lock"
@@ -273,7 +273,7 @@ if ! stale_msg="$(bash "$HERE/approval-check" --stale-only "$task_dir/plan.md" 2
 fi
 
 version="$(sed -n 's/^> Task version: \(v[0-9][0-9]*\)$/\1/p' "$task_dir/plan.md" | sed -n '1p')"
-[ -n "$version" ] || deny "TaskFlow pre-write gate: cannot read the Plan task version, so stage [$stage] cannot be checked. This is a gate problem, not a rule you broke. If the Plan is fine, record the stage with:  bash hooks/task unaided $stage --considered '$(stage_class "$stage")'"
+[ -n "$version" ] || deny "TaskFlow pre-write gate: cannot read the Plan task version, so stage [$stage] cannot be checked. This is a gate problem, not a rule you broke. If the Plan is fine, review available capabilities before retrying this stage"
 
 store="$git_dir/taskflow"
 evidence="$store/evidence"
@@ -319,7 +319,13 @@ fi
 # first one's row, reads it as its own, and is released by a record it never
 # earned. Measured 2026-10-26: two tasks at `v1` in one repository, the second
 # released with no row written and no evidence spent.
-if bash "$HERE/capability-valid" "$released" "$evidence" "$task_name" "$version" "$stage"; then return 0; fi
+if bash "$HERE/capability-valid" "$released" "$evidence" "$task_name" "$version" "$stage"; then
+  if bash "$HERE/capability-valid" "$released" "$evidence" "$task_name" "$version" "$stage" --reviewed ||
+     bash "$HERE/approval-check" "$task_dir/plan.md" >/dev/null 2>&1; then
+    return 0
+  fi
+  deny "TaskFlow stage [$stage] has a category-only Unaided record. Check available capabilities, run bash hooks/task correct-stage $stage --reason 'Review available candidates', and record the actual decision before writing."
+fi
 
 # Keep sequence integrity while matching unspent records by task, version, stage and session.
 total=0
@@ -463,7 +469,7 @@ if [ -f "$released" ]; then
     old_note=" Note: $old_rows row(s) in $(printf '%s' "$released" | tr '\134' '/') predate the task name on a release and belong to no task, so they no longer count as anybody's release; they still hold their sequences, so nothing was double-spent. The historical rows are preserved."
   fi
 fi
-deny "TaskFlow pre-write gate blocked stage [$stage]: $detail. TaskFlow is entered before the work. Choose a capability for the phase. Before calling it, run bash <installed-taskflow>/hooks/capability-context stage <worktree> <task-id> <stage> <session-id> <selected-capability>. If the host cannot supply a session and call identity, record the actual invocation using bash hooks/task declared. Link its contribution to the current artifact in the Plan. If no capability fits this phase, declare it:  bash hooks/task unaided $stage --considered '$class'.$classes_note$old_note"
+deny "TaskFlow pre-write gate blocked stage [$stage]: $detail. TaskFlow is entered before the work. Check which available skills, tools, MCP or agents can help form this stage artifact. Use a suitable candidate. Before calling it, run bash <installed-taskflow>/hooks/capability-context stage <worktree> <task-id> <stage> <session-id> <selected-capability>. If the host cannot supply a session and call identity, record the actual invocation using bash hooks/task declared. Link its contribution to the current artifact and run bash hooks/task contribution $stage before requesting approval. If no capability fits, record the decision with bash hooks/task unaided $stage --considered '$class' --checked 'actual availability source' and append --none if you found no candidates, or repeat --reject 'candidate' 'reason for this stage' for each candidate considered.$classes_note$old_note"
 }
 
 # Judge every target the event named. `deny` exits inside `judge_path`, so a

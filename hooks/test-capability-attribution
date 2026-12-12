@@ -25,7 +25,7 @@ TASKFLOW_TASK_ID=2026-01-02-new bash "$HERE/task" declared PRD --capability 'act
 verdict="$(printf '%s\n' "$event" | bash "$HERE/capability-gate")"
 [ -z "$verdict" ] || { echo 'FAIL declaration over legacy release'; failed=1; }
 rm "$gitdir/taskflow/declarations"
-TASKFLOW_TASK_ID=2026-01-02-new bash "$HERE/task" unaided PRD --considered 'root cause' --root "$repo" >/dev/null
+TASKFLOW_TASK_ID=2026-01-02-new bash "$HERE/task" unaided PRD --considered 'root cause' --checked 'fixture capability inventory' --none --root "$repo" >/dev/null
 [ "$(wc -l < "$gitdir/taskflow/released" | tr -d ' ')" = 2 ] || { echo 'FAIL unaided over legacy release'; failed=1; }
 verdict="$(printf '%s\n' "$event" | bash "$HERE/capability-gate")"
 [ -z "$verdict" ] || { echo 'FAIL unaided stage blocked'; failed=1; }

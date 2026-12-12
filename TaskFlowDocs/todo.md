@@ -35,12 +35,12 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
-## 修复 Codex 工作树入口指引和 Action 兜底目录一致性
+## 修复四阶段漏选可用工具、Unaided 无核对证据及能力贡献引用
 
-- ID: TF-20261212-ad74c7
+- ID: TF-20261212-dac616
 - Status: done
-- Goal: 修复 Codex 工作树入口指引和 Action 兜底目录一致性
-- Task: `TaskFlowDocs/achieved/2026-12-12-codex-worktree-folder/`
+- Goal: 修复四阶段漏选可用工具、Unaided 无核对证据及能力贡献引用错误过晚暴露
+- Task: `TaskFlowDocs/achieved/2026-12-12-stage-capability-selection/`
 - Next action: None — completed and archived.
 
 ## 实测 Codex 原生 TaskFlow Action 创建项目工作树并在原聊天接续
@@ -1536,4 +1536,12 @@ has an issue number or URL.
 - Goal: Replace the untranslated Chinese Trae UI switch name in the English docs with its documented English label (Import Hook configuration in CLAUDE), verified against docs.trae.ai
 - Task: None — direct docs change in `docs/trae-lang`; the English text now cites the English doc set and its labels, `README.zh-CN.md` keeps the Chinese pair.
 - Next action: None — completed.
+
+## 修复 Codex 工作树入口指引和 Action 兜底目录一致性
+
+- ID: TF-20261212-ad74c7
+- Status: done
+- Goal: 修复 Codex 工作树入口指引和 Action 兜底目录一致性
+- Task: `TaskFlowDocs/achieved/2026-12-12-codex-worktree-folder/`
+- Next action: None — completed and archived.
 

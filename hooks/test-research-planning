@@ -39,8 +39,8 @@ setup_task() {
   export TASKFLOW_TASK_ID="$task"
   dir="TaskFlowDocs/$task"
   plan="$dir/plan.md"
-  bash "$HERE/task" unaided PRD --considered 'requirements elicitation' >/dev/null
-  bash "$HERE/task" unaided Test --considered 'testing strategy' >/dev/null
+  bash "$HERE/task" unaided PRD --considered 'requirements elicitation' --checked 'fixture capability inventory' --none >/dev/null
+  bash "$HERE/task" unaided Test --considered 'testing strategy' --checked 'fixture capability inventory' --none >/dev/null
 }
 
 commit_fixture() {
@@ -171,7 +171,7 @@ PLAN
 
 setup_task unaided small
 write_profile experiment > "$dir/prd.md"
-bash "$HERE/task" unaided Plan --considered 'experiment breakdown and divergent exploration' >/dev/null
+bash "$HERE/task" unaided Plan --considered 'experiment breakdown and divergent exploration' --checked 'fixture capability inventory' --none >/dev/null
 write_case unaided > "$fixture/experiment"
 sed '/^- Data freeze:/d' "$fixture/experiment" > "$plan"
 expect_refusal 'Fill in Data freeze' approve
