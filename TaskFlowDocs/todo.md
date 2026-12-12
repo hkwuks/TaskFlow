@@ -1543,17 +1543,10 @@ has an issue number or URL.
 ## 修复双语 README 固定版本安装示例的自动更新与发布校验
 
 - ID: TF-20261213-160884
-- Status: in_progress
-- Priority: normal
-- Owner: Unknown
-- Source: user
-- Kind: defect
-- Added: 2026-12-13
-- Updated: 2026-12-13
+- Status: done
 - Goal: 修复双语 README 固定版本安装示例的自动更新与发布校验
-- Task: `TaskFlowDocs/2026-12-13-release-install-examples/`
-- Initial files: plan.md=391250d77210963e03f33839c1b6c78370b84a16c70f996acb479efefa1194dc prd.md=04add25ea2bc943a632b2be70ab40236634c43c2ed9a3630f952cadc5f933fb4 spec.md=ae9be29ecac10f138e8b506e80eceb254c2752841aadffdcb52c1c8d61b4012b
-- Next action: Complete PRD / Spec / Plan and request approval.
+- Task: `TaskFlowDocs/achieved/2026-12-13-release-install-examples/`
+- Next action: None — completed and archived.
 
 ## 修复 TaskFlow 升级后仓库 Todo 合并驱动仍指向旧插件缓存
 
