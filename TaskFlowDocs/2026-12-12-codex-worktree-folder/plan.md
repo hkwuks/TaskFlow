@@ -115,6 +115,12 @@
 - host-coverage/dsh: verified | reference/host-validation.md
 - host-coverage/trae: verified | reference/host-validation.md
 
+## PR Preparation
+
+- 按仓库 PR 模板填写。Summary 对应目录选择与 Codex Action 兜底，TaskFlow traceability 对应本任务、文件范围及已核实的 hkwuks/TaskFlow main（2a88bdc）。
+- Verification 对应本 Plan 的结果、通过的 Skill 校验和 diff 检查。Hooks CI 由草稿 PR 触发，保留待回填状态。
+- Review boundaries 核对密钥、无关文件、远端和基线，并标明原生菜单验收仍由 TF-20261211-9b4151 跟踪。
+
 ## Change Log
 
 - v1 实现直接入口指引与 Action 请求目录绑定，记录 Windows Git 集成和五宿主的共享入口验证。
