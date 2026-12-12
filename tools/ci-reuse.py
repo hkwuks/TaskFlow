@@ -62,6 +62,63 @@ def docs_only(raw):
         return False
 
 
+def archived_entries_only(before, after, deleted, added):
+    old_sections = re.split(rb"(?m)(?=^## )", before)
+    new_sections = re.split(rb"(?m)(?=^## )", after)
+    if len(old_sections) != len(new_sections):
+        return False
+
+    changed = False
+    for old, new in zip(old_sections, new_sections):
+        if old == new:
+            continue
+        changed = True
+        fields = re.findall(rb"(?m)^- (ID|Status|Goal|Task): (.+)$", old)
+        values = dict(fields)
+        if len(fields) != 4 or set(values) != {b"ID", b"Status", b"Goal", b"Task"}:
+            return False
+        todo_id = values[b"ID"]
+        task_match = re.fullmatch(
+            rb"`(TaskFlowDocs/\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]*)/`", values[b"Task"]
+        )
+        if (not old.startswith(b"## ") or values[b"Status"] != b"in_progress" or not task_match
+                or not re.fullmatch(rb"TF?-\d{8}-[0-9a-f]+", todo_id)):
+            return False
+        id_line = b"\n- ID: " + todo_id + b"\n"
+        if before.count(id_line) != 1 or after.count(id_line) != 1:
+            return False
+
+        active = task_match[1]
+        archive = active.replace(b"TaskFlowDocs/", b"TaskFlowDocs/achieved/", 1)
+        if any(active + doc not in deleted or archive + doc not in added for doc in (b"/prd.md", b"/plan.md")):
+            return False
+        expected = b"\n".join((
+            old.splitlines()[0], b"", b"- ID: " + todo_id, b"- Status: done",
+            b"- Goal: " + values[b"Goal"], b"- Task: \x60" + archive + b"/\x60",
+            "- Next action: None — completed and archived.".encode(),
+        ))
+        if new.rstrip(b"\n") != expected:
+            return False
+    return changed
+
+
+def reusable_followup(old, head):
+    diff = ("git", "diff", "--no-renames", "--name-only", "-z")
+    raw = run(*diff, old, head)
+    todo = b"TaskFlowDocs/todo.md"
+    paths = raw.split(b"\x00")
+    if todo not in paths:
+        return docs_only(raw)
+    if not docs_only(b"\x00".join(path for path in paths if path != todo)):
+        return False
+
+    before = run("git", "show", f"{old}:TaskFlowDocs/todo.md")
+    after = run("git", "show", f"{head}:TaskFlowDocs/todo.md")
+    deleted = set(run(*diff, "--diff-filter=D", old, head).split(b"\x00"))
+    added = set(run(*diff, "--diff-filter=A", old, head).split(b"\x00"))
+    return archived_entries_only(before, after, deleted, added)
+
+
 def successful_jobs(jobs, expected_head):
     names = [job.get("name") for job in jobs]
     return {job.get("name") for job in jobs if names.count(job.get("name")) == 1
@@ -94,7 +151,7 @@ def find_reusable(current):
         try:
             old = candidate["head_sha"]
             run("git", "merge-base", "--is-ancestor", old, current["head"])
-            if not docs_only(run("git", "diff", "--no-renames", "--name-only", "-z", old, current["head"])):
+            if not reusable_followup(old, current["head"]):
                 continue
             # The prior PR must not control the workflow, metadata writer or
             # earlier classifier that produced its claimed baseline.
