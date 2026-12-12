@@ -276,17 +276,10 @@ has an issue number or URL.
 ## 排查任务版本 Git 回退点检查的子模块忽略规则及子目录 root
 
 - ID: TF-20261112-f593c5
-- Status: in_progress
-- Priority: normal
-- Owner: Unknown
-- Source: direct user request
-- Kind: defect
-- Added: 2026-11-12
-- Updated: 2026-12-13
+- Status: done
 - Goal: 排查任务版本 Git 回退点检查的子模块忽略规则及子目录 root 边界
-- Task: `TaskFlowDocs/2026-12-13-submodule-checkpoint/`
-- Initial files: plan.md=819a98a45392cfb7fb20c25b6d36373b4aed7ee0250ac072c39578f2d02f3ec1 prd.md=68566c48acfb32a8af4c60b4310ad5e59da626c04d68a0d3e50e3e800ac97c7c spec.md=3bfef1ca5c794d4db463571e5d5edeafbba71a7de2338fa3dde19216b69d1282
-- Next action: Complete PRD / Spec / Plan and request approval.
+- Task: `TaskFlowDocs/achieved/2026-12-13-submodule-checkpoint/`
+- Next action: None — completed and archived.
 
 ## 调查并修复 TaskFlow 能力选择与计划审查未解决实际问题，复
 

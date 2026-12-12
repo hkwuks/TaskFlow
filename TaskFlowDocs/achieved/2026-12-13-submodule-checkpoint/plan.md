@@ -1,7 +1,7 @@
 # Plan — 版本回退点检查不漏掉子模块改动
 
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Spec Pointers
 
