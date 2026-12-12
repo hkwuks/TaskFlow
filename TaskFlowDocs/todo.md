@@ -307,17 +307,10 @@ has an issue number or URL.
 ## 在真实 GitHub PR 中验证已合并的文档跟进 CI 复用及失败回退
 
 - ID: TF-20261110-8c4e24
-- Status: in_progress
-- Priority: normal
-- Owner: Unknown
-- Source: follow-up:2026-11-10-ci-docs-followup
-- Kind: capability
-- Added: 2026-11-10
-- Updated: 2026-12-13
+- Status: done
 - Goal: 在真实 GitHub PR 中验证已合并的文档跟进 CI 复用及失败回退
-- Task: `TaskFlowDocs/2026-12-13-ci-archive-reuse/`
-- Initial files: plan.md=4e916f7582595b0058f9d48840603f92efc7658c97282731a30bb7f9f5250d7b prd.md=cb2ee127bf7554a6c59cecf4d726bd824ee32eba055605525d2e0075690cb901 spec.md=7f2a7061dbbeab49a3bb1cb0c942dd2b692164e09d64ed6d46ca9aa15891bafe
-- Next action: Complete PRD / Spec / Plan and request approval.
+- Task: `TaskFlowDocs/achieved/2026-12-13-ci-archive-reuse/`
+- Next action: None — completed and archived.
 
 ## 在可用的真实宿主会话中验证 TaskFlow 能力对齐及基础工作区
 
