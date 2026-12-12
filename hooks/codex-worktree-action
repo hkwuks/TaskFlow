@@ -36,15 +36,42 @@ load_request() {
       IFS= read -r request_base &&
       IFS= read -r request_base_commit &&
       IFS= read -r request_project &&
+      IFS= read -r request_parent &&
       IFS= read -r end || return 1
     if IFS= read -r trailing || [ -n "$trailing" ]; then return 1; fi
   } <<< "$contents"
-  [ "$schema" = taskflow-codex-action-v1 ] && [ "$end" = '=end' ] &&
+  [ "$schema" = taskflow-codex-action-v2 ] && [ "$end" = '=end' ] &&
     valid_session "$request_session" && [ "$1" = "$(request_path "$request_session")" ] &&
-    valid_branches "$request_branch" "$request_base" &&
+    valid_branches "$request_branch" "$request_base" && entry_valid_worktree_parent "$request_parent" &&
     [[ "$request_base_commit" =~ ^[0-9a-f]{40,64}$ ]] &&
     { [ "$request_project" = . ] || taskflow_project_relative_valid "$request_project"; } || return 1
   request_sum="$(printf '%s\n' "$contents" | git -C "$main" hash-object --stdin)"
+}
+
+check_request_store() {
+  local real_main relative folder tracked
+  real_main="$(cd -- "$main" && pwd -P)" || blocked 'Cannot resolve the base checkout path.'
+  for relative in .taskflow .taskflow/local "$store_relative"; do
+    folder="$main/$relative"
+    [ ! -L "$folder" ] && { [ ! -e "$folder" ] || [ -d "$folder" ]; } ||
+      blocked "Unsafe Action data directory: $folder."
+    [ ! -d "$folder" ] || [ "$(cd -- "$folder" && pwd -P)" = "${real_main%/}/$relative" ] ||
+      blocked "Unexpected physical Action data directory: $folder."
+  done
+  [ -d "$store" ] || return 0
+  [ ! -L "$store/.gitignore" ] && { [ ! -e "$store/.gitignore" ] || [ -f "$store/.gitignore" ]; } ||
+    blocked "Unsafe ignore file in the Action request store: $store."
+  tracked="$(git -C "$main" ls-files -- "$store_relative")" || blocked 'Cannot check tracked Action request files.'
+  [ -z "$tracked" ] ||
+    blocked "Keep tracked files outside the local Action request store: $store."
+  for relative in .gitignore .request-lock check.request request.check; do
+    git -C "$main" check-ignore -q -- "$store_relative/$relative" ||
+      blocked "Ignore the local Action request store before continuing: $store_relative/."
+  done
+}
+
+no_request() {
+  blocked 'No request for the current Codex chat. Prepare it in that chat first. Requests from older versions need to be prepared again. Existing worktrees can be continued in the original chat.'
 }
 
 lock_requests() {
@@ -58,7 +85,8 @@ lock_requests() {
 }
 
 result() (
-  root="$main/.worktrees/${request_branch#*/}"
+  entry_worktree_parent "$main" "$request_parent" >/dev/null 2>&1 || return 1
+  root="$main/$request_parent/${request_branch#*/}"
   [ -d "$root" ] && [ ! -L "$root" ] &&
     [ "$(git -C "$root" rev-parse --show-toplevel 2>/dev/null)" = "$root" ] &&
     [ "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)" = "$main_git" ] &&
@@ -97,7 +125,7 @@ pick_request() {
   if [ -n "$current" ]; then
     valid_session "$current" || blocked 'Invalid Codex chat ID.'
     selected="$(request_path "$current")"
-    load_request "$selected" || blocked 'No request for the current Codex chat. Prepare it in that chat first.'
+    load_request "$selected" || no_request
     return
   fi
   for file in "$store"/*.request; do
@@ -116,7 +144,7 @@ pick_request() {
     count="$completed_count"
   fi
   case "$count" in
-    0) blocked 'No prepared request. Return to the Codex chat to prepare one.' ;;
+    0) blocked 'No prepared request. Return to the original Codex chat to prepare one. Requests from older versions need to be prepared again.' ;;
     1) selected="${pending[0]}"; load_request "$selected" || blocked 'Request no longer available.'; return ;;
   esac
   echo 'Select the TaskFlow request for your Codex chat:' >&2
@@ -125,7 +153,7 @@ pick_request() {
     load_request "$file" || blocked 'Request changed while listing it.'
     shown[index]="$request_sum"
     index=$((index + 1))
-    printf '  %d. %s (base %s, project %s, chat %s)\n' "$index" "$request_branch" "$request_base" "$request_project" "$request_session" >&2
+    printf '  %d. %s (base %s, project %s, chat %s, directory %s)\n' "$index" "$request_branch" "$request_base" "$request_project" "$request_session" "$request_parent" >&2
   done
   printf 'Number (Enter cancels): ' >&2
   IFS= read -r answer || exit 2
@@ -167,13 +195,9 @@ main="$(sed -n '1s/^worktree //p' <<< "$trees")"
 main_git="$(git -C "$main" rev-parse --absolute-git-dir)" || blocked 'Cannot resolve the base Git directory.'
 [ "$main_git" = "$(git -C "$current_root" rev-parse --path-format=absolute --git-common-dir)" ] ||
   blocked 'Base checkout does not belong to this Git repository.'
-store="$main/.worktrees/.taskflow-codex"
-for folder in "$main/.worktrees" "$store"; do
-  [ ! -L "$folder" ] && { [ ! -e "$folder" ] || [ -d "$folder" ]; } ||
-    blocked "Unsafe Action data directory: $folder"
-done
-git -C "$main" check-ignore -q -- .worktrees/.taskflow-codex/check.request ||
-  blocked 'Ignore the project .worktrees/ directory before preparing a local request.'
+store_relative=.taskflow/local/codex-actions
+store="$main/$store_relative"
+check_request_store
 
 case "$operation" in
   prepare)
@@ -183,23 +207,34 @@ case "$operation" in
     valid_branches "$1" "$base" || blocked 'Invalid development branch or base branch.'
     base_commit="$(git -C "$main" rev-parse --verify "refs/heads/$base^{commit}" 2>/dev/null)" ||
       blocked "Local base branch does not exist: $base."
-    mkdir -p -- "$store" || blocked 'Cannot create the ignored request directory.'
+    parent="$(entry_worktree_parent "$main" "${TASKFLOW_WORKTREE_DIR:-}")" ||
+      blocked 'Choose a valid project worktree directory before preparing a request.'
+    if [ ! -d "$store" ]; then
+      mkdir -p -- "${store%/*}" || blocked 'Cannot create the local Action data directory.'
+      if mkdir -- "$store" 2>/dev/null; then
+        (set -o noclobber; printf '*\n' > "$store/.gitignore") ||
+          blocked 'Cannot initialize the ignore rule for local Action requests.'
+      fi
+      [ -d "$store" ] || blocked 'Cannot create the local Action request store.'
+      check_request_store
+    fi
     lock_requests
     selected="$(request_path "$session")"
     [ ! -L "$selected" ] && { [ ! -e "$selected" ] || [ -f "$selected" ]; } || blocked 'Unsafe request file.'
+    git -C "$main" check-ignore -q -- "$selected" || blocked 'The selected Action request path must be ignored.'
     temp="$(mktemp "$store/request.XXXXXXXX")" || blocked 'Cannot stage a request.'
-    if ! printf '%s\n' taskflow-codex-action-v1 "$session" "$1" "$base" "$base_commit" "$current_project" '=end' > "$temp" ||
+    if ! printf '%s\n' taskflow-codex-action-v2 "$session" "$1" "$base" "$base_commit" "$current_project" "$parent" '=end' > "$temp" ||
       ! mv -f -- "$temp" "$selected"; then
       rm -f -- "$temp"
       blocked 'Cannot save the request.'
     fi
-    printf 'Prepared for Codex chat %s: %s (base %s, project %s). Click the project Action to continue.\n' "$session" "$1" "$base" "$current_project"
+    printf 'Prepared for Codex chat %s: %s (base %s, project %s, directory %s). Click the project Action to continue.\n' "$session" "$1" "$base" "$current_project" "$parent"
     ;;
   status|clear)
     session="${TASKFLOW_SESSION_ID:-${CODEX_THREAD_ID:-}}"
     [ -n "$session" ] && valid_session "$session" || blocked 'Set TASKFLOW_SESSION_ID to the original Codex chat ID.'
     selected="$(request_path "$session")"
-    load_request "$selected" || blocked 'No request for the current Codex chat.'
+    load_request "$selected" || no_request
     if [ "$operation" = status ]; then
       result || blocked "Request $request_branch has no verified TaskFlow workspace yet. Check its Action terminal."
     else
@@ -219,7 +254,7 @@ case "$operation" in
     load_request "$selected" && [ "$selected_sum" = "$request_sum" ] ||
       blocked 'Request changed before execution. Re-open the Action.'
     result && exit 0
-    target="$main/.worktrees/${request_branch#*/}"
+    target="$main/$request_parent/${request_branch#*/}"
     if [ -e "$target" ] || [ -L "$target" ] ||
       git -C "$main" show-ref --verify --quiet "refs/heads/$request_branch"; then
       blocked "Existing branch or path for $request_branch has no matching TaskFlow record. Inspect it in the original chat."
@@ -231,7 +266,7 @@ case "$operation" in
       [ "${TASKFLOW_PROJECT_RELATIVE:-.}" = "$request_project" ] ||
       blocked 'The TaskFlow project declaration changed since this request was prepared.'
     cd -- "$TASKFLOW_PROJECT_ROOT"
-    if ! TASKFLOW_SESSION_ID="$request_session" TASKFLOW_WORKTREE_DIR=.worktrees \
+    if ! TASKFLOW_SESSION_ID="$request_session" TASKFLOW_WORKTREE_DIR="$request_parent" \
       bash "$HERE/task-workspace" start "$request_branch" "$request_base" >&2; then
       blocked "Request $request_branch (base $request_base) retained. Retry after the error is resolved."
     fi

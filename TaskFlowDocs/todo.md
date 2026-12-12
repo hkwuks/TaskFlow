@@ -35,6 +35,21 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 修复 Codex 工作树入口指引和 Action 兜底目录一致性
+
+- ID: TF-20261212-ad74c7
+- Status: in_progress
+- Priority: normal
+- Owner: Unknown
+- Source: 用户确认直接创建优先，Action 作为兜底
+- Kind: defect
+- Added: 2026-12-12
+- Updated: 2026-12-12
+- Goal: 修复 Codex 工作树入口指引和 Action 兜底目录一致性
+- Task: `TaskFlowDocs/2026-12-12-codex-worktree-folder/`
+- Initial files: plan.md=e708532dbb581834488a5f8e07c70b0ee3698bd6943ea05405ff1d3c45cc319e prd.md=483dcb584c1963b4e509903270a155f2873971c19bc4b676964231bc2c12b6d1 spec.md=ec66796ba8308f5eaa930f1b0a79ff924f3e5edb6f51e95b85f4593e200db8e9
+- Next action: 等待用户验收直接创建的指引、Action 请求目录与回读结果。
+
 ## 实测 Codex 原生 TaskFlow Action 创建项目工作树并在原聊天接续
 
 - ID: TF-20261211-9b4151
