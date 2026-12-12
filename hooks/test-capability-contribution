@@ -24,9 +24,38 @@ store="$(git rev-parse --absolute-git-dir)/taskflow"
 
 refuse() {
   local expected="$1"; shift
-  if "$@" > "$fixture/refused" 2>&1; then echo "FAIL unexpected success: $*" >&2; exit 1; fi
+  if "$@" > "$fixture/refused" 2>&1; then
+    echo "FAIL expected refusal ($expected): $*" >&2
+    cat "$fixture/refused" >&2
+    exit 1
+  fi
   grep -Fq -- "$expected" "$fixture/refused" || { cat "$fixture/refused" >&2; exit 1; }
 }
+
+for stage_and_class in 'PRD:requirements elicitation' 'Spec:architecture and design' 'Plan:work breakdown' 'Test:testing strategy'; do
+  refuse 'Record where you checked' bash "$HERE/task" unaided "${stage_and_class%%:*}" --considered "${stage_and_class#*:}"
+done
+[ ! -e "$store/evidence" ] && [ ! -e "$store/released" ] || {
+  echo 'FAIL category alone wrote stage evidence' >&2
+  exit 1
+}
+
+refuse 'Name the actual capability source' bash "$HERE/task" unaided Plan --considered 'work breakdown' --checked 'TODO' --none
+refuse 'only when you found no candidates' bash "$HERE/task" unaided Plan --considered 'work breakdown' --checked 'available skills' --none --reject fixture:lookup 'Results only list files.'
+refuse 'why that candidate cannot help' bash "$HERE/task" unaided Plan --considered 'work breakdown' --checked 'available skills' --reject fixture:lookup ''
+refuse 'Candidate listed twice' bash "$HERE/task" unaided Plan --considered 'work breakdown' --checked 'available skills' \
+  --reject fixture:lookup 'Returns filenames.' --reject fixture:lookup 'Only lists files.'
+
+# Explicit selection and a pending invocation both preclude a contradictory decision.
+bash "$HERE/capability-context" stage . "$task" Spec "$TASKFLOW_SESSION_ID" mcp__fixture__design
+refuse 'already has a selected or invoked capability' bash "$HERE/task" unaided Spec --considered 'architecture and design' --checked 'available tools' --none
+cwd="$(pwd)"
+printf '{"hook_event_name":"PreToolUse","tool_name":"mcp__fixture__design","cwd":"%s","session_id":"%s","tool_use_id":"design"}' "$cwd" "$TASKFLOW_SESSION_ID" |
+  bash "$HERE/capability-context" start
+refuse 'already has a selected or invoked capability' bash "$HERE/task" unaided Spec --considered 'architecture and design' --checked 'available tools' --none
+printf '{"hook_event_name":"PostToolUse","tool_name":"mcp__fixture__design","cwd":"%s","session_id":"%s","tool_use_id":"design"}' "$cwd" "$TASKFLOW_SESSION_ID" |
+  bash "$HERE/capability-evidence" >/dev/null
+refuse 'already has a selected or invoked capability' bash "$HERE/task" unaided Spec --considered 'architecture and design' --checked 'available tools' --none
 
 cat > "$dir/prd.md" <<'PRD'
 # PRD
@@ -79,16 +108,33 @@ PLAN
 }
 bash "$HERE/task" declared PRD --capability CodeGraph >/dev/null
 bash "$HERE/task" declared Plan --capability fixture:options >/dev/null
-bash "$HERE/task" unaided Test --considered 'testing strategy' >/dev/null
+bash "$HERE/task" unaided Test --considered 'testing strategy' --checked 'fixture capability inventory' --none >/dev/null
+grep -Fqx "unaided|testing strategy|$task|v1|Test|fixture capability inventory|none" "$store/evidence"
+refuse 'already recorded as Unaided' bash "$HERE/capability-context" stage . "$task" Test "$TASKFLOW_SESSION_ID" fixture:test
 bad_prd='- [PRD] Declared `CodeGraph` — looked up the repository implementation.'
 write_plan "$bad_prd" > "$plan"
 cp "$plan" "$fixture/original-plan"
+refuse '- [PRD] `CodeGraph` | prd.md#<exact current heading>' bash "$HERE/task" contribution PRD
+cmp "$fixture/original-plan" "$plan"
 refuse 'stage [PRD] needs one matching capability contribution' bash "$HERE/task" approve "$task" fixture
 cmp "$fixture/original-plan" "$plan"
 write_plan "$bad_prd" '- [PRD] `CodeGraph` | prd.md#External Facts | Locate the current implementation.' > "$plan"
 refuse 'contribution must point to a unique section with current artifact content' bash "$HERE/task" approve "$task" fixture
 write_plan "$bad_prd" '- [PRD] `CodeGraph` | prd.md#Removed section | Locate the current implementation.' > "$plan"
+refuse 'contribution must point to a unique section with current artifact content' bash "$HERE/task" contribution PRD
 refuse 'contribution must point to a unique section with current artifact content' bash "$HERE/task" approve "$task" fixture
+write_plan "$bad_prd" '- [PRD] Declared `CodeGraph`: Found the requirements.' > "$plan"
+refuse 'needs one matching capability contribution' bash "$HERE/task" contribution PRD
+write_plan "$bad_prd" '- [PRD] `fixture:wrong` | prd.md#Requirements | Proposed a requirement.' > "$plan"
+refuse 'needs one matching capability contribution' bash "$HERE/task" contribution PRD
+write_plan "$bad_prd" '- [PRD] `CodeGraph` | prd.md#Requirements | Clarified the completeness requirement from the current inputs.' > "$plan"
+cp "$plan" "$fixture/valid-plan"
+cp "$store/evidence" "$fixture/precheck-evidence"
+bash "$HERE/task" contribution PRD | grep -F 'contribution OK: PRD'
+bash "$HERE/task" contribution Plan | grep -F 'contribution OK: Plan'
+bash "$HERE/task" contribution Test | grep -F 'contribution OK: Test'
+cmp "$fixture/valid-plan" "$plan"
+cmp "$fixture/precheck-evidence" "$store/evidence"
 
 # Hold a pending completion from before the correction.
 cwd="$(pwd)"
@@ -107,11 +153,21 @@ grep -Fq "$task|v1|PRD|" "$store/capability-revisions"
 printf '{"hook_event_name":"PostToolUse","cwd":"%s","session_id":"%s","tool_name":"mcp__fixture__lookup","tool_use_id":"stale"}' "$cwd" "$TASKFLOW_SESSION_ID" |
   bash "$HERE/capability-evidence"
 if grep -q mcp__fixture__lookup "$store/evidence"; then echo 'FAIL stale callback reactivated a corrected stage' >&2; exit 1; fi
-bash "$HERE/task" unaided PRD --considered 'requirements elicitation' >/dev/null
+bash "$HERE/task" unaided PRD --considered 'requirements elicitation' --checked 'fixture capability inventory' \
+  --reject fixture:lookup 'Lists files and cannot elicit missing requirements.' \
+  --reject fixture:runner 'Runs commands and cannot compare requirements.' >/dev/null
+grep -Fqx "unaided|requirements elicitation|$task|v1|PRD|fixture capability inventory|rejected|fixture:lookup|Lists files and cannot elicit missing requirements.|fixture:runner|Runs commands and cannot compare requirements." "$store/evidence"
 unaided_prd='- [PRD] Unaided — considered: requirements elicitation.'
 write_plan "$unaided_prd" '- [PRD] `CodeGraph` | prd.md#Requirements | Left over from the prior classification.' > "$plan"
 refuse 'is Unaided and cannot carry a tool contribution' bash "$HERE/task" approve "$task" fixture
 write_plan "$unaided_prd" > "$plan"
+cp "$store/evidence" "$fixture/reviewed-evidence"
+awk -F'|' -v OFS='|' '$1 == "unaided" && $5 == "Test" {$4="v2"} {print}' "$fixture/reviewed-evidence" > "$store/evidence"
+refuse 'has no recorded capability choice' bash "$HERE/task" contribution Test
+awk -F'|' '$5 == "Test" && $1 == "unaided" {$0="unaided|testing strategy"} {print}' "$fixture/reviewed-evidence" > "$store/evidence"
+refuse 'category-only Unaided record' bash "$HERE/task" contribution Test
+refuse 'category-only Unaided record' bash "$HERE/task" approve "$task" fixture
+cp "$fixture/reviewed-evidence" "$store/evidence"
 bash "$HERE/task" approve "$task" fixture | grep -F 'approve OK'
 refuse 'already approved' bash "$HERE/task" correct-stage PRD --reason 'Approved history must not be changed.'
 cmp "$store/declarations" "$fixture/original-declarations"

@@ -252,7 +252,7 @@ try {
         $verdict = Invoke-Hook 'capability-gate' $ev
         if ($verdict.Output -notmatch '"permissionDecision":"deny"') { throw "gate released a second stage on spent evidence: $ev" }
     }
-    Invoke-TaskFlow (@('unaided', 'Spec', '--considered', 'architecture and design') + @('--root', $gateRepo))
+    Invoke-TaskFlow (@('unaided', 'Spec', '--considered', 'architecture and design', '--checked', 'fixture capability inventory', '--none') + @('--root', $gateRepo))
     foreach ($ev in $specEvents) {
         $verdict = Invoke-Hook 'capability-gate' $ev
         if ($verdict.Output -match '"permissionDecision":"deny"') { throw "gate denied a stage the escape hatch had released: $ev" }

@@ -803,11 +803,69 @@ run_task_awk() {  # run_task_awk <file> [key=value ...]
   env TASKFLOW_TODAY="$today" TASKFLOW_ENDS_NL=0 "$@" awk "$TASK_AWK" "$file"
 }
 
+
+stage_record() {  # stage_record <git-dir> <task> <version> <stage>
+    local cap_git_dir="$1" task="$2" approved_version="$3" stage="$4"
+    local cap_released="$1/taskflow/released" cap_evidence="$1/taskflow/evidence"
+    local active_releases active_declarations epoch record inherited inherited_version
+    local declared_rows declared_count inherited_declaration decl_ver release_ver
+    active_releases="$(capability_records "$cap_git_dir/taskflow" released "$task" '' "$stage")" ||
+      fail "Cannot read active releases for [$stage]"
+    active_declarations="$(capability_records "$cap_git_dir/taskflow" declarations "$task" '' "$stage")" ||
+      fail "Cannot read active declarations for [$stage]"
+    epoch="$(capability_epoch "$cap_git_dir/taskflow" "$task" "$approved_version" "$stage")" ||
+      fail "Cannot read stage corrections for [$stage]"
+    record="$(printf '%s\n' "$active_releases" | awk -F'|' -v v="$approved_version" \
+      '$2 == v { keep = $0 } END { if (keep != "") print keep }')"
+    if [ -n "$record" ] && ! bash "$SCRIPT_DIR/capability-valid" "$cap_released" "$cap_evidence" "$task" "$approved_version" "$stage"; then record=""; fi
+    if [ -n "$active_declarations" ]; then
+      declared_rows="$(printf '%s\n' "$active_declarations" | awk -F'|' -v v="$approved_version" '$2 == v { print $4 }')"
+      declared_count="$(printf '%s\n' "$declared_rows" | awk 'NF { n++ } END { print n+0 }')"
+      [ "$declared_count" -le 1 ] || fail "stage [$stage] has conflicting declarations"
+      if [ "$declared_count" -eq 1 ]; then
+        [ -z "$record" ] || fail "stage [$stage] has both a declaration and a release"
+        record="$task|$approved_version|$stage|0|declared|$declared_rows"
+      fi
+    fi
+    # A version bump does not re-enter the phase, so the record this task last
+    # wrote for the stage still stands.
+    inherited=""
+    if [ -z "$record" ] && [ "${epoch%%|*}" = 0 ]; then
+      inherited="$(printf '%s\n' "$active_releases" | rel_inherit "$task" "$approved_version" "$stage")"
+      if [ -n "$inherited" ]; then
+        inherited_version="$(printf '%s\n' "$inherited" | cut -d'|' -f2)"
+        bash "$SCRIPT_DIR/capability-valid" "$cap_released" "$cap_evidence" "$task" "$inherited_version" "$stage" || inherited=""
+      fi
+      record="$inherited"
+    fi
+    if [ -n "$active_declarations" ] && [ "${epoch%%|*}" = 0 ] && { [ -z "$record" ] || [ -n "$inherited" ]; }; then
+      inherited_declaration="$(printf '%s\n' "$active_declarations" | awk -F'|' -v t="$task" -v v="$approved_version" -v s="$stage" '$1 == t && $3 == s && substr($2,2)+0 < substr(v,2)+0 { n=substr($2,2)+0; if (n > best) { best=n; cap=$4; count=1 } else if (n == best) count++ } END { if (count > 1) print "CONFLICT"; else if (best) print t "|v" best "|" s "|0|declared|" cap }')"
+      [ "$inherited_declaration" != CONFLICT ] || fail "stage [$stage] has conflicting inherited declarations"
+      if [ -n "$inherited_declaration" ]; then
+        decl_ver="$(printf '%s' "$inherited_declaration" | cut -d'|' -f2 | cut -c2-)"
+        release_ver=0
+        [ -z "$inherited" ] || release_ver="$(printf '%s' "$inherited" | cut -d'|' -f2 | cut -c2-)"
+        [ "$decl_ver" -ne "$release_ver" ] || fail "stage [$stage] has conflicting inherited records"
+        if [ "$decl_ver" -gt "$release_ver" ]; then inherited="$inherited_declaration"; record="$inherited_declaration"; fi
+      fi
+    fi
+    printf '%s\n' "$record"
+}
+
+require_unaided_review() {  # require_unaided_review <git-dir> <task> <record>
+    local git_dir="$1" task="$2" version stage kind
+    IFS='|' read -r _ version stage _ kind _ <<< "$3"
+    [ "$kind" = unaided ] || return 0
+    bash "$SCRIPT_DIR/capability-valid" "$git_dir/taskflow/released" "$git_dir/taskflow/evidence" \
+      "$task" "$version" "$stage" --reviewed ||
+      fail "stage [$stage] has a category-only Unaided record. Check the current candidates. Use task correct-stage $stage --reason 'Review available candidates' for a record in the current version, then record the actual decision."
+}
+
 # --- argument handling -----------------------------------------------------
-[ "$#" -ge 1 ] || fail "usage: task intake|promote|unpromote|state|item-state|next|remove|get|progress|approve|declared|unaided|correct-stage|external|recover|complete ..."
+[ "$#" -ge 1 ] || fail "usage: task intake|promote|unpromote|state|item-state|next|remove|get|progress|approve|declared|unaided|contribution|correct-stage|external|recover|complete ..."
 command="$1"; shift
 case "$command" in
-  declared|unaided|correct-stage|approve) source "$SCRIPT_DIR/capability-records" ;;
+  declared|unaided|contribution|correct-stage|approve) source "$SCRIPT_DIR/capability-records" ;;
 esac
 
 # Ledger-aware commands share the nonblocking handoff lock. The task command
@@ -1211,7 +1269,7 @@ case "$command" in
     printf 'Task workspace: %s\nBranch: %s\n' "$workspace" "$branch"
     if [ -n "$TASKFLOW_PROJECT_RELATIVE" ]; then printf 'Task project: %s\n' "$root"; fi
     echo 'Tell the user the task workspace and branch.'
-    echo 'Before drafting, consider available capabilities (skills, tools, MCP, agents) for the current phase; use those that help, or work unaided.'
+    echo 'Before drafting PRD, Spec, Plan, or Test, check the available capabilities. Use a suitable candidate or record the availability source and the reason for working Unaided.'
     ;;
 
   # Only an untouched, untracked scaffold can be withdrawn automatically.
@@ -1476,6 +1534,38 @@ case "$command" in
     printf 'declared OK: %s in %s -> %s (not host-observed)\n' "$stage" "$active" "$capability"
     ;;
 
+  contribution)
+    split_root "$@"
+    [ "${#rest[@]}" -eq 1 ] || { echo 'usage: task contribution <PRD|Spec|Plan|Test> [--root <path>]' >&2; exit 2; }
+    stage="${rest[0]}"
+    case "$stage" in
+      PRD) artifact=prd.md ;;
+      Spec) artifact=spec.md ;;
+      Plan|Test) artifact=plan.md ;;
+      *) echo 'Choose PRD, Spec, Plan, or Test.' >&2; exit 2 ;;
+    esac
+    active="$(resolve_active_task "$root")" || exit 2
+    task_paths "$root" "$active"
+    version="$(bash "$SCRIPT_DIR/markdown-field" 'Task version' "$plan")" || exit 1
+    git_dir="$(git -C "$root" rev-parse --absolute-git-dir)" || exit 1
+    record="$(stage_record "$git_dir" "$active" "$version" "$stage")" || exit 1
+    [ -n "$record" ] || fail "stage [$stage] has no recorded capability choice. Record the actual invocation or reviewed Unaided decision first."
+    if ! bash "$SCRIPT_DIR/approval-check" "$plan" >/dev/null 2>&1; then
+      require_unaided_review "$git_dir" "$active" "$record"
+    fi
+    IFS='|' read -r _ _ _ _ kind capability <<< "$record"
+    [ "$kind" != unaided ] || capability=''
+    if ! bash "$SCRIPT_DIR/capability-contribution" "$base" "$stage" "$capability" preflight; then
+      if [ -n "$capability" ]; then
+        printf 'In ## Capability Contributions, use one line:\n- [%s] %s%s%s | %s#<exact current heading> | <specific change the capability made to the artifact>\n' \
+          "$stage" '`' "$capability" '`' "$artifact" >&2
+        [ "$stage" != Test ] || printf 'Test can also reference a section in spec.md.\n' >&2
+      fi
+      exit 1
+    fi
+    printf 'contribution OK: %s in %s (%s)\n' "$stage" "$active" "$version"
+    ;;
+
   correct-stage)
     split_root "$@"
     [ "${#rest[@]}" -eq 3 ] && [ "${rest[1]}" = --reason ] ||
@@ -1524,20 +1614,57 @@ case "$command" in
     # needs-user-input, and an unusable invocation here is exactly that — the
     # caller must supply the missing input. `fail` is the house helper for
     # argument errors and exits 1, so do not tidy this branch back onto it.
-    unaided_usage='usage: task unaided <PRD|Spec|Plan|Test> --considered "<concept class>" [--root <path>]'
-    [ "${#rest[@]}" -eq 3 ] || { echo "$unaided_usage" >&2; exit 2; }
+    unaided_usage='usage: task unaided <PRD|Spec|Plan|Test> --considered "<concept class>" --checked "<availability source>" (--none | --reject "<candidate>" "<reason>" [--reject ...]) [--root <path>]'
+    unaided_input_error() {
+      printf '%s\n%s\n' "$1" "$unaided_usage" >&2
+      exit 2
+    }
+    review_text() {
+      case "$1" in *'|'*|*$'\n'*|*$'\r'*|*$'\t'*) return 1 ;; esac
+      printf '%s\n' "$1" | awk '
+        {
+          gsub(/^[[:space:]]+|[[:space:]]+$/, "")
+          value=tolower($0)
+          if (value ~ /[^[:space:][:punct:]]/ && value !~ /^(todo|tbd|pending|unknown|none|n\/a|待定|待补|未知)[.]?$/) {
+            print
+            exit
+          }
+          exit 1
+        }
+      '
+    }
+    [ "${#rest[@]}" -ge 6 ] && [ "${rest[1]}" = --considered ] && [ "${rest[3]}" = --checked ] ||
+      unaided_input_error 'Record where you checked available capabilities and the result before writing.'
     stage="${rest[0]}"
-    considered="${rest[2]}"
-    [ "${rest[1]}" = "--considered" ] || { echo "$unaided_usage" >&2; exit 2; }
-    case "$stage" in
-      PRD|Spec|Plan|Test) ;;
-      *) echo "stage must be PRD, Spec, Plan, or Test: $stage" >&2; exit 2 ;;
-    esac
-    [ -n "$considered" ] || { echo "--considered must not be empty" >&2; exit 2; }
+    case "$stage" in PRD|Spec|Plan|Test) ;; *) unaided_input_error "Invalid stage: $stage." ;; esac
+    considered="$(review_text "${rest[2]}")" || unaided_input_error 'Provide a single, non-placeholder concept class.'
     printf '%s' "$considered" | grep -qiE "$concept_class_re" || {
       printf 'concept class must name a phase-table class: %s\n' "$(printf '%s' "$concept_class_re" | sed 's/|/, /g')" >&2
       exit 2
     }
+    checked="$(review_text "${rest[4]}")" || unaided_input_error 'Name the actual capability source you checked.'
+    decision="${rest[5]}"
+    review="$checked"
+    case "$decision" in
+      --none)
+        [ "${#rest[@]}" -eq 6 ] || unaided_input_error 'Use --none only when you found no candidates.'
+        review="$review|none"
+        ;;
+      --reject)
+        review="$review|rejected"
+        candidates='|'
+        for ((i=5; i<${#rest[@]}; i+=3)); do
+          [ "${rest[i]}" = --reject ] && [ "$((i+2))" -lt "${#rest[@]}" ] ||
+            unaided_input_error 'Give each rejected candidate a name and a reason specific to this stage.'
+          candidate="$(review_text "${rest[i+1]}")" || unaided_input_error 'Give the rejected candidate a name.'
+          reason="$(review_text "${rest[i+2]}")" || unaided_input_error 'Give a reason why that candidate cannot help this stage.'
+          case "$candidates" in *"|$candidate|"*) unaided_input_error "Candidate listed twice: $candidate." ;; esac
+          candidates="$candidates$candidate|"
+          review="$review|$candidate|$reason"
+        done
+        ;;
+      *) unaided_input_error 'Use an applicable candidate, or report --none or each --reject.' ;;
+    esac
     # Resolve before writing a byte. `resolve_active_task` refuses with exit 2
     # when it cannot tell which task this is for, and that code has to survive:
     # it is the difference between "your input is missing something" and "this
@@ -1575,15 +1702,33 @@ case "$command" in
     if [ -n "$existing" ]; then
       fail "stage already declared as a capability; unaided was not recorded"
     fi
-    # Idempotent per task version and stage, the same key the gate uses when it
-    # skips a document whose stage it already released. The task name is part of
-    # that key for the same reason it is in the gate: without it a declaration
-    # here returns "already released" on a row another task wrote, and prints the
-    # other task's name while doing it.
     if bash "$SCRIPT_DIR/capability-valid" "$released" "$evidence" "$active" "$unaided_version" "$stage"; then
-      printf 'unaided OK: %s in %s -> %s (already released)\n' "$stage" "$active" "$considered"
+      current_release="$(capability_records "$git_dir/taskflow" released "$active" "$unaided_version" "$stage" | tail -1)"
+      [ "$(printf '%s\n' "$current_release" | cut -d'|' -f5)" = unaided ] ||
+        fail "stage already released by an observed capability; Unaided was not recorded"
+      bash "$SCRIPT_DIR/capability-valid" "$released" "$evidence" "$active" "$unaided_version" "$stage" --reviewed ||
+        fail "stage has a category-only Unaided record. Use task correct-stage $stage --reason 'Review available candidates' and record the decision again."
+      printf 'unaided OK: %s in %s (already released)\n' "$stage" "$active"
       exit 0
     fi
+    store="$git_dir/taskflow"
+    epoch="$(capability_epoch "$store" "$active" "$unaided_version" "$stage")" ||
+      fail 'Cannot read stage corrections.'
+    # Selection, in-flight invocation and successful invocation are all positive
+    # evidence. Check the same task and version under the shared writer lock.
+    for ledger in capability-contexts capability-pending evidence released; do
+      [ ! -L "$store/$ledger" ] || fail "Invalid capability ledger: $ledger."
+    done
+    for ledger in capability-contexts capability-pending evidence; do
+      [ -f "$store/$ledger" ] || continue
+      selected="$(awk -F'|' -v ledger="$ledger" -v t="$active" -v v="$unaided_version" \
+        -v s="$stage" -v generation="${epoch%%|*}" -v floor="${epoch#*|}" '
+        ledger == "capability-contexts" && NF == 6 && $2 == t && $3 == v && $4 == s && $6 == generation {print $5; exit}
+        ledger == "capability-pending" && NF == 7 && $3 == t && $4 == v && $5 == s && $7 == generation {print $6; exit}
+        ledger == "evidence" && NF == 7 && FNR > floor && $1 == "invoke" && $3 == t && $4 == v && $5 == s {print $2; exit}
+      ' "$store/$ledger")" || fail "Cannot read $ledger."
+      [ -z "$selected" ] || fail "stage already has a selected or invoked capability ($selected). Use it, or correct the stage before recording Unaided."
+    done
     consumed=0
     if [ -f "$released" ]; then
       consumed="$(rel_max_seq "$released")"
@@ -1604,11 +1749,12 @@ case "$command" in
     # against a sequence nothing backs is what makes the desync permanent.
     [ "$consumed" -le "$total" ] \
       || fail "capability store out of step under $git_dir/taskflow: released reaches seq $consumed but evidence holds $total line(s). Repair it first:  bash hooks/task recover  — it keeps every release whose record still exists and discards only the ones whose record is gone, after which each discarded stage has to be declared again. Removing $git_dir/taskflow also works and discards every release, not only the unbacked ones."
-    considered="$(printf '%s' "$considered" | tr -d '|\r\n')"
     mkdir -p "$git_dir/taskflow" || fail "cannot create the capability store under $git_dir"
     # A declaration appends its own evidence; existing unconsumed calls stay intact.
-    printf 'unaided|%s\n' "$considered" >> "$evidence"
-    printf '%s|%s|%s|%s|unaided|%s\n' "$active" "$unaided_version" "$stage" "$((total + 1))" "$considered" >> "$released"
+    printf 'unaided|%s|%s|%s|%s|%s\n' "$considered" "$active" "$unaided_version" "$stage" "$review" >> "$evidence" ||
+      fail 'Cannot write Unaided decision evidence.'
+    printf '%s|%s|%s|%s|unaided|%s\n' "$active" "$unaided_version" "$stage" "$((total + 1))" "$considered" >> "$released" ||
+      fail 'Cannot release the stage. Retry the command to register the decision.'
     printf 'unaided OK: %s in %s -> %s\n' "$stage" "$active" "$considered"
     ;;
 
@@ -1726,7 +1872,7 @@ case "$command" in
     [ -s "$released" ] && kept="$(rel_max_seq "$released")"
     printf 'recover OK: discarded %s release line(s) whose record is gone; released now reaches seq %s with %s evidence line(s)\n' \
       "$discarded" "$kept" "$total"
-    printf 'Every release whose record still exists was kept. The stages those %s line(s) named are unreleased again, so each has to be declared or re-run: bash hooks/task unaided <stage> --considered "<concept class>"\n' "$discarded"
+    printf 'Every release whose record still exists was kept. The stages those %s line(s) named are unreleased again, so each has to be declared or re-run: bash hooks/task unaided <stage> --considered "<concept class>" --checked "<source>" with --none or --reject entries\n' "$discarded"
     ;;
 
   approve)
@@ -2065,7 +2211,7 @@ $pr_what"
 
   $tk_pr_line
 
-A defect task's requirements come from finding out why the behaviour is wrong, so the phase that writes them has to have consulted something that does that — or record that nothing available does, with 'bash hooks/task unaided PRD --considered \"root cause investigation\"' and an [PRD] Unaided line carrying that class. What the capability then does is its own business; this check only asks whether one was named."
+A defect task's requirements come from finding out why the behaviour is wrong, so the phase that writes them has to have consulted something that does that — or record that nothing available does, with 'bash hooks/task unaided PRD --considered \"root cause investigation\" --checked \"<availability source>\" and --none or --reject entries' and an [PRD] Unaided line carrying that class. What the capability then does is its own business; this check only asks whether one was named."
     fi
 
     approved_version="$(bash "$SCRIPT_DIR/markdown-field" 'Task version' "$plan")"
@@ -2074,62 +2220,23 @@ A defect task's requirements come from finding out why the behaviour is wrong, s
     cap_unaided=0
     cap_declared=0
     require_stage() {
-      local stage="$1" stage_lines line record kind capability cap_hit active_releases active_declarations epoch
+      local stage="$1" stage_lines line record kind capability cap_hit record_version
       stage_lines="$(printf '%s\n' "$cap_skills" | grep -E "^- \\[${stage}\\] " || true)"
       if [ -z "$(printf '%s' "$stage_lines" | tr -d '[:space:]')" ]; then
         # The remedy is named for `Test` because its stage has no document: every
         # other stage's remedy is to re-run the phase with a capability invoked,
         # and there is no phase to re-run for a stage the gate cannot see.
         if [ "$stage" = "Test" ]; then
-          fail "approve blocked: missing stage [$stage]. Declare it in one line: - [Test] ... ; or record the phase with: bash hooks/task unaided Test --considered 'testing strategy'"
+          fail "approve blocked: missing stage [$stage]. Declare it in one line: - [Test] ... ; or record the phase with: bash hooks/task unaided Test --considered 'testing strategy' --checked '<availability source>' and --none or --reject entries"
         fi
         fail "approve blocked: missing stage [$stage]"
       fi
-      active_releases="$(capability_records "$cap_git_dir/taskflow" released "$task" '' "$stage")" ||
-        fail "approve blocked: cannot read active releases for [$stage]"
-      active_declarations="$(capability_records "$cap_git_dir/taskflow" declarations "$task" '' "$stage")" ||
-        fail "approve blocked: cannot read active declarations for [$stage]"
-      epoch="$(capability_epoch "$cap_git_dir/taskflow" "$task" "$approved_version" "$stage")" ||
-        fail "approve blocked: cannot read stage corrections for [$stage]"
-      record="$(printf '%s\n' "$active_releases" | awk -F'|' -v v="$approved_version" \
-        '$2 == v { keep = $0 } END { if (keep != "") print keep }')"
-      if [ -n "$record" ] && ! bash "$SCRIPT_DIR/capability-valid" "$cap_released" "$cap_evidence" "$task" "$approved_version" "$stage"; then record=""; fi
-      if [ -n "$active_declarations" ]; then
-        declared_rows="$(printf '%s\n' "$active_declarations" | awk -F'|' -v v="$approved_version" '$2 == v { print $4 }')"
-        declared_count="$(printf '%s\n' "$declared_rows" | awk 'NF { n++ } END { print n+0 }')"
-        [ "$declared_count" -le 1 ] || fail "approve blocked: stage [$stage] has conflicting declarations"
-        if [ "$declared_count" -eq 1 ]; then
-          [ -z "$record" ] || fail "approve blocked: stage [$stage] has both a declaration and a release"
-          record="$task|$approved_version|$stage|0|declared|$declared_rows"
-        fi
-      fi
-      # A version bump does not re-enter the phase, so the record this task last
-      # wrote for the stage still stands.
-      inherited=""
-      if [ -z "$record" ] && [ "${epoch%%|*}" = 0 ]; then
-        inherited="$(printf '%s\n' "$active_releases" | rel_inherit "$task" "$approved_version" "$stage")"
-        if [ -n "$inherited" ]; then
-          inherited_version="$(printf '%s\n' "$inherited" | cut -d'|' -f2)"
-          bash "$SCRIPT_DIR/capability-valid" "$cap_released" "$cap_evidence" "$task" "$inherited_version" "$stage" || inherited=""
-        fi
-        record="$inherited"
-      fi
-      if [ -n "$active_declarations" ] && [ "${epoch%%|*}" = 0 ] && { [ -z "$record" ] || [ -n "$inherited" ]; }; then
-        inherited_declaration="$(printf '%s\n' "$active_declarations" | awk -F'|' -v t="$task" -v v="$approved_version" -v s="$stage" '$1 == t && $3 == s && substr($2,2)+0 < substr(v,2)+0 { n=substr($2,2)+0; if (n > best) { best=n; cap=$4; count=1 } else if (n == best) count++ } END { if (count > 1) print "CONFLICT"; else if (best) print t "|v" best "|" s "|0|declared|" cap }')"
-        [ "$inherited_declaration" != CONFLICT ] || fail "approve blocked: stage [$stage] has conflicting inherited declarations"
-        if [ -n "$inherited_declaration" ]; then
-          decl_ver="$(printf '%s' "$inherited_declaration" | cut -d'|' -f2 | cut -c2-)"
-          release_ver=0
-          [ -z "$inherited" ] || release_ver="$(printf '%s' "$inherited" | cut -d'|' -f2 | cut -c2-)"
-          [ "$decl_ver" -ne "$release_ver" ] || fail "approve blocked: stage [$stage] has conflicting inherited records"
-          if [ "$decl_ver" -gt "$release_ver" ]; then inherited="$inherited_declaration"; record="$inherited_declaration"; fi
-        fi
-      fi
+      record="$(stage_record "$cap_git_dir" "$task" "$approved_version" "$stage")" || exit 1
       if [ -z "$record" ]; then
-        fail "approve blocked: stage [$stage] was never released by the pre-write gate, and no earlier version of this task released it either.$(rel_old_note "$cap_released") Re-run that phase with a capability invoked, or declare it: bash hooks/task unaided $stage --considered '<concept class>'"
+        fail "approve blocked: stage [$stage] was never released by the pre-write gate, and no earlier version of this task released it either.$(rel_old_note "$cap_released") Re-run that phase with a capability invoked, or declare it: bash hooks/task unaided $stage --considered '<concept class>' --checked '<availability source>' with --none or --reject entries"
       fi
-      kind="$(printf '%s' "$record" | cut -d'|' -f5)"
-      capability="$(printf '%s' "$record" | cut -d'|' -f6)"
+      require_unaided_review "$cap_git_dir" "$task" "$record"
+      IFS='|' read -r _ record_version _ _ kind capability <<< "$record"
       # Every line the section devotes to this stage is evidence, not just the
       # first. One phase can invoke more than once -- a stage is recorded as a line
       # each time a capability helped it -- and reading only the first meant a
@@ -2195,8 +2302,8 @@ STAGE_LINES
       # Named, not silent: an inherited stage wrote no row at this version, so a
       # reader comparing `released` with the Plan would otherwise find a stage
       # that passed with nothing behind it and read that as a hole.
-      if [ -n "$inherited" ]; then
-        printf 'stage [%s] inherited from %s (no record in %s)\n' "$stage" "$(printf '%s' "$inherited" | cut -d'|' -f2)" "$approved_version"
+      if [ "$record_version" != "$approved_version" ]; then
+        printf 'stage [%s] inherited from %s (no record in %s)\n' "$stage" "$record_version" "$approved_version"
       fi
     }
     require_stage PRD
@@ -2206,7 +2313,7 @@ STAGE_LINES
     # existence test to hang it on, and inferring one (a Step mentioning tests,
     # a path-shaped file) would be a second standard for what counts. A task
     # that wrote no tests declares that in one line instead:
-    #   bash hooks/task unaided Test --considered 'testing strategy'
+    #   bash hooks/task unaided Test --considered 'testing strategy' --checked '<source>' --none
     # Measured 2026-10-24: 77 of 85 archived Plans ran tests and none recorded
     # the phase at all, which is what a requirement nobody carries looks like.
     require_stage Test

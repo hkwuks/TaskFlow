@@ -30,6 +30,13 @@ case "$mode" in
     [ "$(taskflow_project_binding "$gitdir")" = "${TASKFLOW_PROJECT_RELATIVE:-.}" ] || exit 1
     [ "$(sed -n 's/^> Task version: \(v[0-9][0-9]*\)$/\1/p' "$plan" | sed -n '1p')" = "$version" ] || { echo 'task changed during stage selection' >&2; exit 1; }
     store="$gitdir/taskflow"
+    if [ -f "$store/released" ] && bash "$HERE/capability-valid" "$store/released" "$store/evidence" "$task" "$version" "$stage"; then
+      release="$(capability_records "$store" released "$task" "$version" "$stage" | tail -1)"
+      if [ "$(printf '%s\n' "$release" | cut -d'|' -f5)" = unaided ]; then
+        echo "Stage [$stage] is already recorded as Unaided. Use task correct-stage before selecting a capability." >&2
+        exit 1
+      fi
+    fi
     epoch="$(capability_epoch "$store" "$task" "$version" "$stage")"
     contexts="$store/capability-contexts"
     tmp="$store/capability-contexts.tmp"
@@ -129,7 +136,7 @@ case "$mode" in
         epoch="$(capability_epoch "$store" "$task" "$version" "$stage")"
         evidence="$store/evidence"
         if [ "$capability" = "$selected" ] && [ "$generation" = "${epoch%%|*}" ] && [ ! -L "$evidence" ]; then
-          if [ ! -f "$evidence" ] || ! awk -F'|' -v session="$sid" -v call="$call" 'NF == 7 && $6 == session && $7 == call {found=1} END {exit !found}' "$evidence"; then
+          if [ ! -f "$evidence" ] || ! awk -F'|' -v session="$sid" -v call="$call" 'NF == 7 && $1 == "invoke" && $6 == session && $7 == call {found=1} END {exit !found}' "$evidence"; then
             printf 'invoke|%s|%s|%s|%s|%s|%s\n' "$capability" "$task" "$version" "$stage" "$sid" "$call" >> "$evidence" || exit 0
           fi
         fi

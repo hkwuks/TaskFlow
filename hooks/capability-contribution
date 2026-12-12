@@ -2,10 +2,14 @@
 # An approval needs an actual contribution and a section in the current artifact.
 set -euo pipefail
 export LC_ALL=C
-[ "$#" -eq 3 ] || exit 2
+case "$#:${4:-}" in
+  3:) context='approve blocked' ;;
+  4:preflight) context='contribution check failed' ;;
+  *) exit 2 ;;
+esac
 dir="$1"; stage="$2"; capability="$3"; plan="$1/plan.md"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-fail() { printf 'approve blocked: stage [%s] %s\n' "$stage" "$*" >&2; exit 1; }
+fail() { printf '%s: stage [%s] %s\n' "$context" "$stage" "$*" >&2; exit 1; }
 scan='
   {
     sub(/\r$/, ""); sub(/[ \t]+$/, "")

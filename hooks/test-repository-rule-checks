@@ -99,9 +99,9 @@ bash "$HERE/task" intake 'Verify a declared repository rule' fixture --local --k
 entry="$(awk '/^- ID: TF-/{print $3; exit}' TaskFlowDocs/todo.md)"
 bash "$HERE/task" promote "$entry" "$task" small --kind capability >/dev/null
 export TASKFLOW_TASK_ID="$task"
-bash "$HERE/task" unaided PRD --considered 'requirements elicitation' >/dev/null
-bash "$HERE/task" unaided Plan --considered 'work breakdown' >/dev/null
-bash "$HERE/task" unaided Test --considered 'testing strategy' >/dev/null
+bash "$HERE/task" unaided PRD --considered 'requirements elicitation' --checked 'fixture capability inventory' --none >/dev/null
+bash "$HERE/task" unaided Plan --considered 'work breakdown' --checked 'fixture capability inventory' --none >/dev/null
+bash "$HERE/task" unaided Test --considered 'testing strategy' --checked 'fixture capability inventory' --none >/dev/null
 dir="TaskFlowDocs/$task"
 plan="$dir/plan.md"
 cat > "$dir/prd.md" <<'PRD'
@@ -300,7 +300,7 @@ for stage in PRD Plan Test; do
     Plan) considered='work breakdown' ;;
     Test) considered='testing strategy' ;;
   esac
-  bash "$HERE/task" unaided "$stage" --considered "$considered" >/dev/null
+  bash "$HERE/task" unaided "$stage" --considered "$considered" --checked 'fixture capability inventory' --none >/dev/null
 done
 dir="TaskFlowDocs/$task"
 plan="$dir/plan.md"
