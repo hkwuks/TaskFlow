@@ -1,7 +1,7 @@
 # Plan — Codex 工作树入口与 Action 兜底目录
 
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Spec Pointers
 

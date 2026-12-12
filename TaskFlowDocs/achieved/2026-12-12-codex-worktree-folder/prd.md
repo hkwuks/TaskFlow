@@ -1,7 +1,7 @@
 # 修复 Codex 工作树入口指引和 Action 兜底目录一致性
 
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Goal
 
