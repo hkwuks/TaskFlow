@@ -148,7 +148,9 @@ to be verified.
 
 ### Codex project Action for worktrees
 
-Use the [native project Action interface](https://learn.chatgpt.com/docs/environments/local-environment#actions) to add one **TaskFlow worktree** Action when a project wants user-triggered creation in its own `.worktrees/`. From the TaskFlow installation that will service the Action, print the appropriate command:
+In a local Codex chat, use `bash <hooks>/task-workspace start <type>/<slug> [base]` from the intended project's base checkout when the current chat permits that worktree path. Set `TASKFLOW_WORKTREE_DIR` when the project specifies a worktree directory name. Follow the chat's placement rules when requesting approval for Git metadata writes. After success, link the verified checkout and use its path in subsequent commands in the same chat.
+
+When the user needs to trigger creation and the host allows that operation, add one **TaskFlow worktree** Action through the [native project Action interface](https://learn.chatgpt.com/docs/environments/local-environment#actions). From the TaskFlow installation that will service the Action, print the appropriate command:
 
 ```bash
 bash <hooks>/task-workspace action command unix
@@ -163,7 +165,9 @@ From a Git checkout of the intended project, including its declared subproject w
 TASKFLOW_SESSION_ID=<codex-chat-id> bash <hooks>/task-workspace action prepare feature/<slug> <base>
 ```
 
-TaskFlow saves the local request in the primary checkout's ignored `.worktrees/.taskflow-codex/` directory. Share the branch and base with the user. The user clicks **TaskFlow worktree** in Codex. The Action chooses the matching request when the terminal exposes `CODEX_THREAD_ID`. With no chat ID it shows a numbered branch, base, project and chat list when there is more than one candidate. An exposed chat ID without a request stops.
+Set `TASKFLOW_WORKTREE_DIR` at preparation if the project specifies a worktree directory name. Prepare applies the same resolution as the direct entry and records the selected directory in the request. TaskFlow keeps requests in the base checkout's ignored `.taskflow/local/codex-actions/` directory. The terminal uses the prepared directory during creation and verification. Share the branch, base and directory with the user before they click **TaskFlow worktree**.
+
+The Action chooses the matching request when the terminal exposes `CODEX_THREAD_ID`. With no chat ID and multiple candidates, it lists their branches, bases, projects, chats and directories. If an older request was prepared in `.worktrees/.taskflow-codex/`, prepare it again from the original chat. Keep and verify any existing worktree there through the normal TaskFlow continuation.
 
 The Action runs the existing start command and reports baseline or Git errors in its terminal. Resolve the error and click again. A fast-forward preserves the saved local base commit. If a rewrite drops that commit, verify the new history in the original chat and prepare again. If a previous attempt produced a worktree that still matches the request and TaskFlow's recorded session and baseline, the Action returns it directly. A partial or conflicting checkout needs inspection in the original chat. If a terminated process left a request lock and the Action reports it, verify the recorded terminal process has stopped and the requested Git state is understood before removing that one lock file.
 
@@ -173,7 +177,7 @@ Back in the original chat, run `task-workspace action status` with that same ses
 
 | Host | Entry |
 | --- | --- |
-| Codex desktop | Project Action can be configured for a local project. Verify the actual terminal and chat ID behavior before relying on account- or platform-specific details. |
+| Codex desktop | Use `task-workspace start` when the current chat permits the project worktree path. Use the configured project Action when the user needs to trigger creation and the host allows it. Verify the terminal and chat ID behavior for the project. |
 | Codex CLI | Use the existing `task-workspace start` entry. The project Action belongs to the desktop interface. |
 | Claude Code, CodeBuddy, dsh, Trae | Use the existing `task-workspace start` entry. The Codex project Action adds no host integration for these agents. |
 

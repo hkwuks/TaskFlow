@@ -35,6 +35,14 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 修复 Codex 工作树入口指引和 Action 兜底目录一致性
+
+- ID: TF-20261212-ad74c7
+- Status: done
+- Goal: 修复 Codex 工作树入口指引和 Action 兜底目录一致性
+- Task: `TaskFlowDocs/achieved/2026-12-12-codex-worktree-folder/`
+- Next action: None — completed and archived.
+
 ## 实测 Codex 原生 TaskFlow Action 创建项目工作树并在原聊天接续
 
 - ID: TF-20261211-9b4151
