@@ -148,9 +148,9 @@ to be verified.
 
 ### Codex project Action for worktrees
 
-In a local Codex chat, use `bash <hooks>/task-workspace start <type>/<slug> [base]` from the intended project's base checkout. Set `TASKFLOW_WORKTREE_DIR` when the project specifies a worktree directory name. If the host requires approval to write Git metadata, request approval for that command. After success, link the verified checkout and use its path in subsequent commands in the same chat.
+In a local Codex chat, use `bash <hooks>/task-workspace start <type>/<slug> [base]` from the intended project's base checkout when the current chat permits that worktree path. Set `TASKFLOW_WORKTREE_DIR` when the project specifies a worktree directory name. Follow the chat's placement rules when requesting approval for Git metadata writes. After success, link the verified checkout and use its path in subsequent commands in the same chat.
 
-For user-triggered creation, add one **TaskFlow worktree** Action through the [native project Action interface](https://learn.chatgpt.com/docs/environments/local-environment#actions). From the TaskFlow installation that will service the Action, print the appropriate command:
+When the user needs to trigger creation and the host allows that operation, add one **TaskFlow worktree** Action through the [native project Action interface](https://learn.chatgpt.com/docs/environments/local-environment#actions). From the TaskFlow installation that will service the Action, print the appropriate command:
 
 ```bash
 bash <hooks>/task-workspace action command unix
@@ -177,7 +177,7 @@ Back in the original chat, run `task-workspace action status` with that same ses
 
 | Host | Entry |
 | --- | --- |
-| Codex desktop | Start with `task-workspace start` from the current local chat. Use the configured project Action when the user needs to trigger creation. Verify the terminal and chat ID behavior for the project. |
+| Codex desktop | Use `task-workspace start` when the current chat permits the project worktree path. Use the configured project Action when the user needs to trigger creation and the host allows it. Verify the terminal and chat ID behavior for the project. |
 | Codex CLI | Use the existing `task-workspace start` entry. The project Action belongs to the desktop interface. |
 | Claude Code, CodeBuddy, dsh, Trae | Use the existing `task-workspace start` entry. The Codex project Action adds no host integration for these agents. |
 
