@@ -1,7 +1,7 @@
 # PRD — 归档待办条目时复用已通过的 CI
 
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Goal
 
