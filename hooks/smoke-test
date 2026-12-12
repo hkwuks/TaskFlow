@@ -4474,6 +4474,7 @@ cat > "$rc_plan" <<'RC_PLAN'
 
 - [PRD] `a:one` | prd.md#Requirements | Identify the refusal requirement for a damaged release.
 - [Plan] `a:two` | plan.md#Step 1 — Recover | Separate ledger repair from the approval retry.
+- [Test] `a:three` | plan.md#Step 1 — Recover | Define how to verify the repaired Test release.
 
 ## Plan Review
 
@@ -4508,9 +4509,18 @@ grep -q '^- Approved by: pending$' "$rc_plan" \
 # Repaired, the same document is approvable — the refusal was about the store,
 # not about the task.
 bash "$HERE/task" recover --root "$gds/repo" >/dev/null 2>&1
-bash "$HERE/task" unaided Test --considered "testing strategy" --checked 'fixture capability inventory' --none --root "$gds/repo" >/dev/null 2>&1
-sed 's/^- \[Test\].*/- [Test] Unaided — no capability applied to this phase; considered: testing strategy/' "$rc_plan" > "$rc_plan.tmp"
-mv "$rc_plan.tmp" "$rc_plan"
+if rc_out="$(bash "$HERE/task" unaided Test --considered "testing strategy" --checked 'fixture capability inventory' --none --root "$gds/repo" 2>&1)"; then
+  echo "FAIL recover let Unaided overwrite a backed Test invocation"
+  exit 1
+fi
+case "$rc_out" in
+  *"already has a selected or invoked capability"*) ;;
+  *) echo "FAIL recover did not name the observed Test evidence"; printf '%s\n' "$rc_out"; exit 1 ;;
+esac
+bash "$HERE/capability-context" release-test "$gds/repo" "$rc_name" smoke \
+  || { echo "FAIL recover did not permit release of the backed Test invocation"; exit 1; }
+grep -qxF "$rc_name|v1|Test|3|invoke|a:three" "$rc_rel" \
+  || { echo "FAIL the repaired Test release did not reuse the backed invocation"; exit 1; }
 bash "$HERE/task" approve 2026-01-01-gds --root "$gds/repo" >/dev/null 2>&1 \
   || { echo "FAIL approve still refused after the store was repaired"; exit 1; }
 echo ok
@@ -5118,8 +5128,14 @@ printf '{"hook_event_name":"PostToolUse","tool_name":"Skill","cwd":"%s","session
 printf '{"hook_event_name":"PreToolUse","tool_name":"Write","cwd":"%s","session_id":"smoke","tool_input":{"file_path":"%s/TaskFlowDocs/2026-09-27-conflict/prd.md"}}' "$uc" "$uc" | bash "$HERE/capability-gate" >/dev/null
 grep -qxF "$uc_name|v1|PRD|1|invoke|some:cap" "$uc_store/released" \
   || { echo "FAIL the gate did not release the stage against a real invocation"; cat "$uc_store/released"; exit 1; }
-bash "$HERE/task" unaided PRD --considered "requirements elicitation and framing" --checked 'fixture capability inventory' --none --root "$uc" >/dev/null \
-  || { echo "FAIL declaring an already-released stage failed"; exit 1; }
+if uc_out="$(bash "$HERE/task" unaided PRD --considered "requirements elicitation and framing" --checked 'fixture capability inventory' --none --root "$uc" 2>&1)"; then
+  echo "FAIL Unaided was accepted over an observed release"
+  exit 1
+fi
+case "$uc_out" in
+  *"already released by an observed capability"*) ;;
+  *) echo "FAIL the conflict message did not name the observed release"; printf '%s\n' "$uc_out"; exit 1 ;;
+esac
 grep -qxF "$uc_name|v1|PRD|1|invoke|some:cap" "$uc_store/released" \
   || { echo "FAIL unaided overwrote the gate's own release line"; cat "$uc_store/released"; exit 1; }
 [ "$(wc -l < "$uc_store/released" | tr -d ' ')" -eq 1 ] \
