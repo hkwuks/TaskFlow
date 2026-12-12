@@ -1,6 +1,6 @@
 {
   "name": "taskflow",
-  "version": "1.3.5+codex.20261212",
+  "version": "1.3.6+codex.20261212",
   "description": "PRD/Spec/Plan task workflow skill with host/harness hooks (Claude Code, Codex)",
   "author": {
     "name": "TaskFlow",

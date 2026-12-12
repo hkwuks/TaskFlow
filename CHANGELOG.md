@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## [1.3.6] — 2026-12-12
+
+### Fixed
+
+- Use the direct TaskFlow worktree entry in Codex when the current chat permits the project path. Keep the user-triggered project Action available where supported. [#172](https://github.com/hkwuks/TaskFlow/pull/172)
+- Apply the same directory rules to direct creation and Action preparation. Save the chosen directory in the request so execution, retries, and status use the same location, including for projects that already use `.worktree` or an explicit workspace directory.
+
+### Installation and known limitations
+
+- Select `v1.3.6` for a version-pinned install. Both marketplace catalogs use this single tag.
+- Prepare pending Action requests again after upgrading so they record the target directory. Existing Git worktrees remain available for verified continuation.
+- End-to-end testing of the configured Action from the Codex native menu remains open as `TF-20261211-9b4151`.
+
+### Verification
+
+- The [main Hooks workflow](https://github.com/hkwuks/TaskFlow/actions/runs/48944611453) passed on `578c7d3f4ea595419dc95333005b6e22400a5b4c`, including Ubuntu, macOS, and Windows smoke tests. The Windows integration tests exercised the default, singular, and explicit workspace directories, request retries, and legacy requests.
+- A separate local Windows smoke run stopped after its checkout became unavailable. The GitHub Actions Windows smoke checks passed.
+- This release commit contains only version metadata, installation examples, marketplace references, and this changelog. Local release checks cover repository state, metadata, the Skill, and whitespace.
+
+### Release
+
+- Tag `v1.3.6` selects the same release snapshot in both marketplace catalogs.
+
 ## [1.3.5] — 2026-12-12
 
 ### Added

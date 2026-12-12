@@ -2,6 +2,21 @@
 # Shared preflight for linked worktree writers. Automatic hooks stay offline.
 # A receipt belongs to one checkout and branch; the verified commit must
 # remain in its history. A handoff can therefore retain receipts for resume.
+entry_valid_worktree_parent() {
+  [[ "$1" =~ ^[.]?[a-zA-Z0-9_-][.a-zA-Z0-9_-]*$ && "$1" != *. && "$1" != .[gG][iI][tT] ]]
+}
+
+entry_worktree_parent() {
+  local checkout="$1" parent="${2:-}"
+  if [ -z "$parent" ]; then
+    parent=.worktrees
+    if [ -d "$checkout/.worktree" ] && [ ! -d "$checkout/.worktrees" ]; then parent=.worktree; fi
+  fi
+  entry_valid_worktree_parent "$parent" || { echo 'Invalid worktree directory name.' >&2; return 2; }
+  [ ! -L "$checkout/$parent" ] || { echo "Unexpected symlink at $checkout/$parent." >&2; return 1; }
+  printf '%s\n' "$parent"
+}
+
 entry_receipt() {
   local key relative="${project_relative:-}"
   key="$(

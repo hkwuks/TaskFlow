@@ -21,14 +21,7 @@ bash "$HERE/repo-rules" preflight --root "$TASKFLOW_PROJECT_ROOT" >&2
 if ! git -C "$root" rev-parse --verify "refs/heads/$base^{commit}" >/dev/null 2>&1 && [ -z "$(git -C "$root" rev-list -1 --all)" ]; then
   echo 'No initial Git commit. Confirm which files belong in the baseline before making the first commit.' >&2; exit 3
 fi
-# A project may use the singular spelling or specify its established parent.
-parent="${TASKFLOW_WORKTREE_DIR:-}"
-if [ -z "$parent" ]; then
-  parent=.worktrees
-  if [ -d "$root/.worktree" ] && [ ! -d "$root/.worktrees" ]; then parent=.worktree; fi
-fi
-[[ "$parent" =~ ^[.]?[a-zA-Z0-9_-][.a-zA-Z0-9_-]*$ && "$parent" != *. && "$parent" != .[gG][iI][tT] ]] || { echo 'Invalid worktree directory name.' >&2; exit 2; }
-[ ! -L "$root/$parent" ] || { echo "Unexpected symlink at $root/$parent." >&2; exit 1; }
+parent="$(entry_worktree_parent "$root" "${TASKFLOW_WORKTREE_DIR:-}")"
 target="$root/$parent/$slug"
 sha="$(bash "$HERE/branch-base" "$root" "$base")"
 taskflow_project_at_commit "$root" "$sha" "$project_relative" || {

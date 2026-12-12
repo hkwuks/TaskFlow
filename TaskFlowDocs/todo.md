@@ -1544,3 +1544,11 @@ has an issue number or URL.
 - Task: None — direct docs change in `docs/trae-lang`; the English text now cites the English doc set and its labels, `README.zh-CN.md` keeps the Chinese pair.
 - Next action: None — completed.
 
+## 修复 Codex 工作树入口指引和 Action 兜底目录一致性
+
+- ID: TF-20261212-ad74c7
+- Status: done
+- Goal: 修复 Codex 工作树入口指引和 Action 兜底目录一致性
+- Task: `TaskFlowDocs/achieved/2026-12-12-codex-worktree-folder/`
+- Next action: None — completed and archived.
+
