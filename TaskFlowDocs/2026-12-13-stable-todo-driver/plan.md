@@ -118,6 +118,12 @@
 - host-coverage/dsh: verified | reference/host-validation.md
 - host-coverage/trae: verified | reference/host-validation.md
 
+## Pull Request
+
+- Summary 与 Scope 对应升级后持续可用的 Todo 合并驱动。TaskFlow traceability 记录 TF-20261213-5e2dee、本任务文件、目标 hkwuks/TaskFlow 和 main 基线 a2b0afe。
+- Verification 对应本计划的本地结果、`git diff --check`、Skill 校验及即将运行的 GitHub Hooks。
+- Review boundaries 对应本任务数据、验证边界及已核对的文件范围。用户确认将四个独立工作树的已验证修复一起提 PR，在通过 CI 后归档并合并。
+
 ## Change Log
 
 - v1 按已确认的失败处理定义修复和回归。
