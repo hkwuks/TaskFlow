@@ -1,7 +1,7 @@
 # Plan — 插件升级后保持 Todo 合并驱动可用
 
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Spec Pointers
 
