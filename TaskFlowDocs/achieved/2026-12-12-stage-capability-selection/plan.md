@@ -1,7 +1,7 @@
 # Plan — 阶段工具选择和贡献引用
 
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Spec Pointers
 

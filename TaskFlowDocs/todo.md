@@ -38,17 +38,10 @@ has an issue number or URL.
 ## 修复四阶段漏选可用工具、Unaided 无核对证据及能力贡献引用
 
 - ID: TF-20261212-dac616
-- Status: in_progress
-- Priority: normal
-- Owner: Unknown
-- Source: 用户请求
-- Kind: defect
-- Added: 2026-12-12
-- Updated: 2026-12-12
+- Status: done
 - Goal: 修复四阶段漏选可用工具、Unaided 无核对证据及能力贡献引用错误过晚暴露
-- Task: `TaskFlowDocs/2026-12-12-stage-capability-selection/`
-- Initial files: plan.md=584f13b54b9a8796ccfd622aa993fbe35132dc9966f81c7c92a6e396d4d24073 prd.md=847e44a62bd4cd4d9fb9076bbf1bed298477fbab475f294310b9803f5fe6ba34 spec.md=f31d12a97dc370466a01153384c1dc7f3a19ac6a33dff28e5d9aa5afd6f2410a
-- Next action: 等待用户验收四阶段候选核对与贡献预检。
+- Task: `TaskFlowDocs/achieved/2026-12-12-stage-capability-selection/`
+- Next action: None — completed and archived.
 
 ## 实测 Codex 原生 TaskFlow Action 创建项目工作树并在原聊天接续
 
