@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [1.3.7] — 2026-12-12
+
+### Fixed
+
+- Check available capabilities before drafting PRD, Spec, Plan, and Test artifacts. If no suitable capability is available, record the sources checked and the reason for using the Unaided path. [#171](https://github.com/hkwuks/TaskFlow/pull/171)
+- Add `task contribution <stage>` to check the recorded capability, the current artifact section, and the actual contribution before requesting approval. Use the same checks for Claude Code, Codex, CodeBuddy, dsh, and Trae.
+- Update the English and Chinese version-pinned installation examples to use this release's tag.
+
+### Installation and migration
+
+- Select the single `v1.3.7` tag to install this version. Existing draft records that identify only a capability category can be completed with the concrete candidate and outcome before approval. Previously approved stage records remain valid.
+
+### Verification
+
+- The [main Hooks workflow](https://github.com/hkwuks/TaskFlow/actions/runs/48953333316) passed on `eaad00dce516b4ed78777b5cffcaebe7c9308567`, including the Ubuntu, macOS, and Windows smoke checks.
+- Regression fixtures exercise the five Agent entry points, unaided decisions, and contribution validation. They replay synthetic host events.
+- The release commit contains version metadata, installation examples, marketplace references, and this changelog. Local checks cover repository state, release metadata, the Skill, and whitespace.
+
+### Release
+
+- Tag `v1.3.7` selects the same release snapshot in both marketplace catalogs.
+
 ## [1.3.6] — 2026-12-12
 
 ### Fixed

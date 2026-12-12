@@ -12,7 +12,7 @@
       "source": {
         "source": "url",
         "url": "https://github.com/hkwuks/TaskFlow.git",
-        "ref": "v1.3.6"
+        "ref": "v1.3.7"
       },
       "author": {
         "name": "TaskFlow"
