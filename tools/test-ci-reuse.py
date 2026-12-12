@@ -62,6 +62,55 @@ class ReuseTests(unittest.TestCase):
         self.assertEqual(result, {"smoke": True, "release": False, "evals": True})
         self.assertEqual(source, CANDIDATE["html_url"])
 
+    def test_reuses_only_archived_todo_entries_with_matching_task_files(self):
+        todo = b"TaskFlowDocs/todo.md"
+        task = b"TaskFlowDocs/2026-12-12-example"
+        archived = task.replace(b"TaskFlowDocs/", b"TaskFlowDocs/achieved/")
+        removed = [task + b"/plan.md", task + b"/prd.md"]
+        added = [archived + b"/plan.md", archived + b"/prd.md"]
+        paths = b"\0".join([todo, *removed, *added, b""])
+        template = b"# Todo\n\n## Item template\noriginal template\n\n## Items\n\n"
+        entry = b"## Example\n\n- ID: TF-20261212-a1b2c3\n- Status: in_progress\n- Goal: Fix example\n- Task: " + bytes([96]) + task + b"/" + bytes([96]) + b"\n"
+        closed = (entry.replace(b"in_progress", b"done").replace(task, archived)
+                  + "- Next action: None — completed and archived.\n".encode())
+        unchanged = b"\n## Other entry\n\n- ID: TF-20261212-123abc\n- Status: inbox\n"
+        before = template + entry + unchanged
+        after = template + closed + unchanged
+        jobs = [{"name": name, "head_sha": OLD, "status": "completed", "conclusion": "success"}
+                for name in reuse.JOBS["smoke"]]
+
+        def api(path):
+            if "/workflows/" in path:
+                return {"workflow_runs": [CANDIDATE]}
+            if "/artifacts?" in path:
+                return {"artifacts": [ARTIFACT]}
+            return {"jobs": jobs, "total_count": len(jobs)}
+
+        def command(*args):
+            if args[1] == "show":
+                return before if args[2].startswith(OLD) else current_todo
+            if args[1] == "diff" and "--name-only" in args:
+                if "--diff-filter=D" in args:
+                    return b"\0".join([*removed, b""])
+                if "--diff-filter=A" in args:
+                    return b"\0".join([*current_added, b""])
+                return paths
+            return b""
+
+        scenarios = (
+            ("archive", after, added, True),
+            ("template", after.replace(b"original template", b"changed template"), added, False),
+            ("ordinary todo", before.replace(b"Fix example", b"Different goal"), added, False),
+            ("unrelated edit", after.replace(b"Other entry", b"Changed entry"), added, False),
+            ("documents absent", after, [], False),
+        )
+        for name, current_todo, current_added, expected in scenarios:
+            with self.subTest(name=name), patch.object(reuse, "api", side_effect=api), patch.object(
+                reuse, "run", side_effect=command
+            ), patch.object(reuse, "metadata_from_artifact", return_value=META):
+                result, _ = reuse.find_reusable(CURRENT)
+                self.assertEqual(result["smoke"], expected)
+
     def test_force_push_nonancestor_and_unavailable_api_fail_closed(self):
         with patch.object(reuse, "api", return_value={"workflow_runs": [CANDIDATE]}), patch.object(reuse, "run", side_effect=subprocess.CalledProcessError(1, "git")):
             result, source = reuse.find_reusable(CURRENT)

@@ -14,6 +14,7 @@
 #
 # Every check runs before replacing an input file.
 set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 LC_ALL=C
 export LC_ALL
 
@@ -100,7 +101,7 @@ readme_versions() { sed -n 's/^#.*Version:[[:space:]]*\([^[:space:]]*\).*/\1/p' 
 # Runs the script into a temp file on the same filesystem and proves the result before
 # recording it. Nothing is moved until every file has staged and verified.
 stage() {
-  local path="$1" script="$2" expected="$3" tmp got all want
+  local path="$1" script="$2" expected="$3" tmp updated got all want
   tmp="$(mktemp "$work/rewrite.XXXXXX")"
   if ! sed -f "$script" "$path" > "$tmp"; then
     rm -f "$tmp"
@@ -109,6 +110,10 @@ stage() {
   fi
   case "$path" in
     README.md|README.zh-CN.md)
+      updated="$(mktemp "$work/readme.XXXXXX")"
+      awk -v readme="$path" -v release="$expected" -v rewrite=1 \
+        -f "$SCRIPT_DIR/release-readme-examples.awk" "$tmp" > "$updated" || exit 3
+      mv -f "$updated" "$tmp"
       # Every `Version:` sample line, not only the first: a release moves both.
       all="$(readme_versions "$tmp")"
       got="$(printf '%s\n' "$all" | grep -c -x -F "$expected" || true)"
@@ -203,3 +208,4 @@ while IFS="$(printf '\t')" read -r path tmp count; do
 done < "$work/stage"
 
 echo "release-version OK: $current -> $new ($literals literals in $files files)"
+echo 'Updated version-pinned installation commands in both READMEs.'

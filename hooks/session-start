@@ -189,7 +189,7 @@ else
   # that keep `personal.md` and `sessions.md` out of `git status`. Also best-effort
   # and independent of any task state: a repository that has not adopted TaskFlow
   # still gets all of it installed.
-  bash "${PLUGIN_ROOT}/hooks/install-git-hygiene" || true
+  hygiene_notice="$(bash "${PLUGIN_ROOT}/hooks/install-git-hygiene")" || true
 
   # Synchronize the routing record, then derive compact context from it and task state.
   if ! state_summary="$(bash "${PLUGIN_ROOT}/hooks/summarize-state" 2>&1)"; then
@@ -207,6 +207,9 @@ else
     exit 1
   fi
   state_summary="${state_summary}${state_summary:+$'\n'}${docs_context}"
+  if [ -n "$hygiene_notice" ]; then
+    state_summary="${state_summary}${state_summary:+$'\n'}$hygiene_notice"
+  fi
   if [ -n "$TASKFLOW_PROJECT_RELATIVE" ]; then
     state_summary="$state_summary"$'\n'"- TaskFlow project: $TASKFLOW_PROJECT_RELATIVE (Git worktree: $tree_root)"
   fi

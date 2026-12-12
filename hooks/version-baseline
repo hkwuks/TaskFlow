@@ -31,7 +31,16 @@ if [ -n "$hidden" ]; then
   exit 1
 fi
 # Porcelain quotes unusual path names, so a newline in a file name is not lost.
-status="$(git -C "$root" status --porcelain --untracked-files=all -- . "${excluded[@]}")" || { echo 'cannot inspect Git worktree' >&2; exit 1; }
+status="$(git -C "$root" status --porcelain --untracked-files=all --ignore-submodules=none -- . "${excluded[@]}")" || { echo 'cannot inspect Git worktree' >&2; exit 1; }
+# The top-level option does not override ignore rules inside nested submodules.
+if [ -z "$status" ] && [ -f "$root/.gitmodules" ]; then
+  status="$(git -C "$root" submodule foreach --quiet --recursive '
+    changes="$(git status --porcelain --untracked-files=all --ignore-submodules=none)" || exit 1
+    if [ -n "$changes" ]; then
+      printf "%s:\n%s\n" "$displaypath" "$changes"
+    fi
+  ')" || { echo 'cannot inspect initialized Git submodules' >&2; exit 1; }
+fi
 if [ -n "$status" ]; then
   printf 'repository changes must be committed before %s %s:\n%s\n' "$action" "$version" "$status" >&2
   exit 1

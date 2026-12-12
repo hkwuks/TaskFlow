@@ -151,4 +151,65 @@ check check "$linked" "$task" v1
 orphan="$(printf 'unrelated history\n' | git -C "$linked" commit-tree HEAD^{tree})"
 git -C "$linked" update-ref HEAD "$orphan"
 reject check check "$linked" "$task" v1
+# Git may hide submodule changes even while inspecting the whole parent tree.
+module_source="${fixture}-module-source"
+git init -q -b main "$module_source"
+git -C "$module_source" config user.name 'Fixture Test'
+git -C "$module_source" config user.email 'fixture@example.invalid'
+printf 'tracked\n' > "$module_source/code.txt"
+git -C "$module_source" add code.txt
+git -C "$module_source" commit -qm baseline
+nested_source="${fixture}-nested-source"
+git init -qb main "$nested_source"
+git -C "$nested_source" config user.name 'Fixture Test'
+git -C "$nested_source" config user.email 'fixture@example.invalid'
+printf 'nested\n' > "$nested_source/code.txt"
+git -C "$nested_source" add code.txt
+git -C "$nested_source" commit -qm baseline
+git -C "$module_source" -c protocol.file.allow=always submodule add -q "$nested_source" nested
+git -C "$module_source" commit -qm nested-module
+git -C "$fixture" -c protocol.file.allow=always submodule add -q "$module_source" deps/module
+git -C "$fixture" -c protocol.file.allow=always submodule update --init --recursive -q
+module="$fixture/deps/module"
+git -C "$module" config user.name 'Fixture Test'
+git -C "$module" config user.email 'fixture@example.invalid'
+git -C "$fixture" config submodule.deps/module.ignore all
+mkdir -p "$fixture/.taskflow" "$fixture/components/example"
+printf 'components/example\n' > "$fixture/.taskflow/projects"
+printf 'component\n' > "$fixture/components/example/README.md"
+git -C "$fixture" add .taskflow/projects components/example/README.md TaskFlowDocs
+git -C "$fixture" commit -qm submodule-and-project
+scope="$fixture/components/example"
+task=2026-12-13-submodule-fixture
+check init "$scope" "$task" v1
+check check "$scope" "$task" v1
+
+printf 'dirty tracked content\n' >> "$module/code.txt"
+[ -z "$(git -C "$fixture" status --porcelain)" ] || { echo 'fixture did not hide the tracked submodule change' >&2; exit 1; }
+reject check check "$scope" "$task" v1
+reject check init "$scope" "$task" v2
+git -C "$module" add code.txt
+reject check check "$scope" "$task" v1
+git -C "$module" commit -qm child-update
+reject check check "$scope" "$task" v1
+git -C "$fixture" add deps/module
+reject check check "$scope" "$task" v1
+git -C "$fixture" commit -qm parent-pointer
+check check "$scope" "$task" v1
+
+printf 'untracked\n' > "$module/untracked.txt"
+[ -z "$(git -C "$fixture" status --porcelain)" ] || { echo 'fixture did not hide the untracked submodule file' >&2; exit 1; }
+reject check check "$scope" "$task" v1
+rm -- "$module/untracked.txt"
+check check "$scope" "$task" v1
+git -C "$module" config submodule.nested.ignore all
+printf 'hidden nested edit\n' >> "$module/nested/code.txt"
+[ -z "$(git -C "$fixture" status --porcelain --ignore-submodules=none)" ] ||
+  { echo 'fixture did not reproduce top-level status missing a nested edit' >&2; exit 1; }
+reject check check "$scope" "$task" v1
+git -C "$module/nested" restore -- code.txt
+check check "$scope" "$task" v1
+check init "$scope" "$task" v2
+check check "$scope" "$task" v2
+echo 'PASS: submodule changes outside a declared project cannot hide from its checkpoint'
 printf 'PASS: real Git checkpoints, lifecycle and worktree isolation; fixtures retained at %s and %s\n' "$fixture" "$linked"

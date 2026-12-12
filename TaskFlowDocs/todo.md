@@ -276,16 +276,10 @@ has an issue number or URL.
 ## 排查任务版本 Git 回退点检查的子模块忽略规则及子目录 root
 
 - ID: TF-20261112-f593c5
-- Status: inbox
-- Priority: normal
-- Owner: Unknown
-- Source: direct user request
-- Kind: defect
-- Added: 2026-11-12
-- Updated: 2026-11-12
+- Status: done
 - Goal: 排查任务版本 Git 回退点检查的子模块忽略规则及子目录 root 边界
-- Task: Not promoted.
-- Next action: Clarify and promote when ready.
+- Task: `TaskFlowDocs/achieved/2026-12-13-submodule-checkpoint/`
+- Next action: None — completed and archived.
 
 ## 调查并修复 TaskFlow 能力选择与计划审查未解决实际问题，复
 
@@ -306,16 +300,10 @@ has an issue number or URL.
 ## 在真实 GitHub PR 中验证已合并的文档跟进 CI 复用及失败回退
 
 - ID: TF-20261110-8c4e24
-- Status: inbox
-- Priority: normal
-- Owner: Unknown
-- Source: follow-up:2026-11-10-ci-docs-followup
-- Kind: capability
-- Added: 2026-11-10
-- Updated: 2026-11-10
+- Status: done
 - Goal: 在真实 GitHub PR 中验证已合并的文档跟进 CI 复用及失败回退
-- Task: Not promoted.
-- Next action: Clarify and promote when ready.
+- Task: `TaskFlowDocs/achieved/2026-12-13-ci-archive-reuse/`
+- Next action: None — completed and archived.
 
 ## 在可用的真实宿主会话中验证 TaskFlow 能力对齐及基础工作区
 
@@ -1543,5 +1531,21 @@ has an issue number or URL.
 - Status: done
 - Goal: 修复 Codex 工作树入口指引和 Action 兜底目录一致性
 - Task: `TaskFlowDocs/achieved/2026-12-12-codex-worktree-folder/`
+- Next action: None — completed and archived.
+
+## 修复双语 README 固定版本安装示例的自动更新与发布校验
+
+- ID: TF-20261213-160884
+- Status: done
+- Goal: 修复双语 README 固定版本安装示例的自动更新与发布校验
+- Task: `TaskFlowDocs/achieved/2026-12-13-release-install-examples/`
+- Next action: None — completed and archived.
+
+## 修复 TaskFlow 升级后仓库 Todo 合并驱动仍指向旧插件缓存
+
+- ID: TF-20261213-5e2dee
+- Status: done
+- Goal: 修复 TaskFlow 升级后仓库 Todo 合并驱动仍指向旧插件缓存
+- Task: `TaskFlowDocs/achieved/2026-12-13-stable-todo-driver/`
 - Next action: None — completed and archived.
 

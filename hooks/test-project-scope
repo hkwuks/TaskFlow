@@ -27,7 +27,32 @@ host_event() {
 }
 index_at() { [ -f "$1/TaskFlowDocs/repository-docs/index.md" ]; }
 
+# A cache removed during an upgrade leaves an unusable but recognizable driver.
+legacy_driver="bash '$fixture/removed cache/merge-todo' %O %A %B"
+git -C "$repo" config --local merge.taskflow-todo.driver "$legacy_driver"
+common="$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)"
+: > "$common/config.lock"
+host_event SessionStart session-start "$repo/plain/deep" > "$fixture/locked.out"
+grep -F 'Todo merge driver is unavailable' "$fixture/locked.out" >/dev/null ||
+  fail 'starting with a broken driver under a config lock did not give a repair hint'
+grep -F 'additionalContext' "$fixture/locked.out" >/dev/null ||
+  fail 'a broken driver interrupted the startup context'
+[ "$(git -C "$repo" config --local --get merge.taskflow-todo.driver)" = "$legacy_driver" ] ||
+  fail 'a locked Git config was changed'
+rm -- "$common/config.lock"
+
 host_event SessionStart session-start "$repo/plain/deep" > "$fixture/root.out"
+driver_copy="$common/taskflow/merge-todo"
+cmp -s "$HERE/merge-todo" "$driver_copy" || fail 'the common Git directory did not receive the driver'
+installed="$(git -C "$repo" config --local --get merge.taskflow-todo.driver)"
+[[ "$installed" == *'--git-common-dir'* && "$installed" != *"$fixture/removed cache"* ]] ||
+  fail 'Git did not switch to a cache independent command'
+if grep -Fq 'Todo merge driver is unavailable' "$fixture/root.out"; then
+  fail 'a successful repair still reported the stale driver'
+fi
+printf '# prior driver version\n' > "$driver_copy"
+host_event SessionStart session-start "$repo/plain/deep" > "$fixture/refreshed.out"
+cmp -s "$HERE/merge-todo" "$driver_copy" || fail 'a new plugin run did not refresh the common copy'
 index_at "$repo" || fail 'starting in a plain child missed the existing root project'
 [ ! -e "$repo/plain/deep/TaskFlowDocs" ] || fail 'created an index in a plain child'
 
