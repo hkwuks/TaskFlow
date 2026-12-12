@@ -4,6 +4,7 @@
 # Every version literal a release has to move must agree, and the marketplace pin
 # must resolve to the commit it names. Not attached to automatic hooks.
 set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 LC_ALL=C
 export LC_ALL
 
@@ -251,6 +252,10 @@ EOF
 }
 check_readme_values README.md "$readme_v"
 check_readme_values README.zh-CN.md "$readme_zh_v"
+for readme in README.md README.zh-CN.md; do
+  awk -v readme="$readme" -v release="$claude_v" \
+    -f "$SCRIPT_DIR/release-readme-examples.awk" "$readme" || needs=1
+done
 
 # A published self-pinning catalog and its manifests live in the same tag.
 release_tag="v$claude_v"

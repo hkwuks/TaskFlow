@@ -80,7 +80,8 @@ taskflow/hooks/
 ├── archive             # full archive transaction (incl. Todo update)
 ├── version             # atomic version transition (changed docs only)
 ├── reopen              # retrieve an achieved task
-├── release-version     # write the eight mechanical release version literals
+├── release-version     # update release metadata and versioned install examples
+├── release-readme-examples.awk # match fixed-version installation commands
 ├── release-check       # version literals + marketplace pin agree
 ├── repository-check    # read-only governance and fork readiness check; names merged clean worktrees
 ├── remote-topology     # per-remote fork topology + push permission (networked, opt-in, never wired to an event)
