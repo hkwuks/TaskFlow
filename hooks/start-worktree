@@ -70,6 +70,6 @@ taskflow_ledger_acquire "$gitdir" || { echo "Created $root; inspect ownership an
 trap taskflow_ledger_release EXIT
 owner_load && [ "$branch" = "refs/heads/$new_branch" ] && [ "$head" = "$sha" ] &&
   taskflow_project_claim "$gitdir" "$project_relative" &&
-  owner_join yes && entry_record "$base" "$sha" || { echo 'Created worktree; could not register its verified start.' >&2; exit 1; }
-printf 'Task workspace: %s\nBranch: %s\nBase: %s %s\n' "$target" "$new_branch" "$base" "$sha"
+  owner_join yes && entry_record "$base" "$sha" created || { echo 'Created worktree; could not register its verified start.' >&2; exit 1; }
+printf 'Worktree origin: created\nTask workspace: %s\nBranch: %s\nBase: %s %s\n' "$target" "$new_branch" "$base" "$sha"
 [ -z "$project_relative" ] || printf 'Task project: %s/%s\n' "$target" "$project_relative"

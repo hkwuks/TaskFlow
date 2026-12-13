@@ -32,7 +32,17 @@ entry_record() {
   local tmp
   entry_receipt || return 1
   tmp="$(mktemp "$gitdir/taskflow/base.XXXXXXXX")" || return 1
-  printf '%s\n' "$1" "$2" > "$tmp" && mv -f "$tmp" "$base_file" || { rm -f "$tmp"; return 1; }
+  printf '%s\n' "$1" "$2" > "$tmp" || { rm -f "$tmp"; return 1; }
+  if [ -n "${3:-}" ]; then
+    case "$3" in created|reused) ;; *) rm -f "$tmp"; return 1 ;; esac
+    printf '%s\n' "$3" >> "$tmp" || { rm -f "$tmp"; return 1; }
+  fi
+  mv -f "$tmp" "$base_file" || { rm -f "$tmp"; return 1; }
+}
+entry_origin() {
+  local base sha origin
+  { IFS= read -r base && IFS= read -r sha && IFS= read -r origin; } < "$base_file" || return 1
+  case "$origin" in created|reused) printf '%s\n' "$origin" ;; *) return 1 ;; esac
 }
 entry_cached() {
   local base sha

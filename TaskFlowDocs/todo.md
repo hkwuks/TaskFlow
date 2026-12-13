@@ -35,6 +35,21 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 复用工作树时明确告知用户复用情况与工作区位置
+
+- ID: TF-20261213-acebb0
+- Status: in_progress
+- Priority: normal
+- Owner: Unknown
+- Source: 用户请求，2026-12-13
+- Kind: capability
+- Added: 2026-12-13
+- Updated: 2026-12-13
+- Goal: 复用工作树时明确告知用户复用情况与工作区位置
+- Task: `TaskFlowDocs/2026-12-13-worktree-reuse-notice/`
+- Initial files: plan.md=d395bdbf6851c7e795f68e379e783636a9376fb80a986c23bfe20c5cd7fb98c3 prd.md=b180671feab862c249c2db889498efe8e784305fcf96711ba358c315195ebb44
+- Next action: Complete PRD / Spec / Plan and request approval.
+
 ## 修复四阶段漏选可用工具、Unaided 无核对证据及能力贡献引用
 
 - ID: TF-20261212-dac616

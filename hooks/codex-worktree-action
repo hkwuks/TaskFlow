@@ -114,7 +114,8 @@ result() (
     if [ "$member" = "$request_session" ]; then local_member_found=yes; break; fi
   done
   [ "$local_member_found" = yes ] || return 1
-  printf 'Task workspace: %s\nBranch: %s\nBase: %s\n' "$root" "$request_branch" "$request_base"
+  origin="$(entry_origin)" || origin=unknown
+  printf 'Worktree origin: %s\nTask workspace: %s\nBranch: %s\nBase: %s\n' "$origin" "$root" "$request_branch" "$request_base"
   if [ -n "$project_relative" ]; then printf 'Task project: %s/%s\n' "$root" "$project_relative"; fi
 )
 

@@ -413,8 +413,9 @@ owner_hash="$(hash_file "$store/ownership")" || fail 'Cannot verify target owner
 write_field target-owner-hash "$owner_hash"
 if [ "$command" = start ]; then
   taskflow_project_claim "$gitdir" "$project_relative" || fail 'Cannot record the target project; recover the handoff.'
-  entry_record "$base_branch" "$base_sha" || fail 'Cannot record planning base; recover the handoff.'
+  entry_record "$base_branch" "$base_sha" reused || fail 'Cannot record planning base; recover the handoff.'
 fi
 write_field phase verified
 mv "$journal" "$snapshot/journal" || fail 'Could not preserve completed handoff journal.'
+printf 'Worktree origin: reused\n'
 printf 'Handoff %s: %s on branch %s at %s. Previous ledger snapshot: %s\n' "$command" "$root" "$new_branch" "$base_sha" "$snapshot"
