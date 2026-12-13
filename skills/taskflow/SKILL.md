@@ -45,6 +45,8 @@ Use `repo-rules assets show pr|issue` as a starting point when the repository la
 
 For work that configures or changes CI, add `## Repository Asset Checks` to the Plan with `- CI: uses | <repository-relative-file> | <job and real verification>` for an existing configuration, or `- CI: deferred | <reason and proposed local checks>` if new CI is still planned or its configuration lives outside the repository. Read the relevant config and confirm its job and trigger. When authorized to create it, `repo-rules assets create ci --check-script <tracked-script> --environment <runner-or-image>` configures a project check that already has a Bash entry point. Run the exact command in a suitable environment and verify that failures are reported. If no verified command exists, record the missing evidence and applicable local checks. A release-only job or a successful placeholder provides no evidence about testing the change.
 
+After any verified workspace selection, tell the user the actual worktree path and current branch in the chat. When the result says `Worktree origin: reused`, explicitly say the worktree was reused. A `created` result means a new worktree, and `existing` means continuation of the current task. For an `unknown` origin, report the verified path and branch without guessing. Do not report a failed handoff as successful. Apply the same rule after a direct start, explicit start or resume handoff, and Codex Action status or retry. Do not rely on a tool's terminal output reaching the user.
+
 ## Source of truth
 
 ### Project scope in a Git repository

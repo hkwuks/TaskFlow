@@ -35,6 +35,14 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 复用工作树时明确告知用户复用情况与工作区位置
+
+- ID: TF-20261213-acebb0
+- Status: done
+- Goal: 复用工作树时明确告知用户复用情况与工作区位置
+- Task: `TaskFlowDocs/achieved/2026-12-13-worktree-reuse-notice/`
+- Next action: None — completed and archived.
+
 ## 修复四阶段漏选可用工具、Unaided 无核对证据及能力贡献引用
 
 - ID: TF-20261212-dac616

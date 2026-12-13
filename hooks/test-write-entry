@@ -102,6 +102,7 @@ deny resume --version v9
 grep -q 'Plan changed' "$tmp/reason"
 [ "$(bash "$HERE/worktree-owner" status --root "$wt")" = "$before" ]
 resume --version v1 > "$tmp/location"
+grep -Fxq 'Worktree origin: existing' "$tmp/location"
 grep -Fq "Task workspace: $(git -C "$wt" rev-parse --show-toplevel)" "$tmp/location"
 grep -Fq "Todo: $id" "$tmp/location"
 git -C "$wt" add TaskFlowDocs && git -C "$wt" commit -qm 'active task'

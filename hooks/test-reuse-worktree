@@ -50,6 +50,7 @@ printf 'keep ignored\n' > "$wt/ignored-cache"
 printf 'uncommitted\n' > "$wt/dirty"
 if bash "$HERE/reuse-worktree" start "$task" feature/new main "$base" --confirmed-idle --root "$wt" > "$fixture/dirty-out" 2>&1; then echo 'FAIL dirty worktree reused'; exit 1; fi
 [ "$(git -C "$wt" symbolic-ref --short HEAD)" = feature/old ] || exit 1
+if grep -q '^Worktree origin: reused$' "$fixture/dirty-out"; then echo 'FAIL failed handoff reported success'; exit 1; fi
 rm "$wt/dirty"
 mkdir "$repo/.worktrees/new"
 if bash "$HERE/reuse-worktree" start "$task" feature/new main "$base" --confirmed-idle --root "$wt" > "$fixture/path-collision" 2>&1; then echo 'FAIL occupied target reused'; exit 1; fi
@@ -176,6 +177,7 @@ wins=0
 if wait "$first"; then wins=$((wins+1)); fi
 if wait "$second"; then wins=$((wins+1)); fi
 [ "$wins" -eq 1 ] || { cat "$fixture/race1" "$fixture/race2"; exit 1; }
+grep -hFx "Worktree origin: reused" "$fixture/race1" "$fixture/race2" >/dev/null || { echo "FAIL explicit reuse not identified"; exit 1; }
 wt="$repo/.worktrees/new"
 [[ "$(owner status)" = 'occupied '*session=fixture-owner ]] || exit 1
 [ -d "$wt" ] && [ ! -e "$repo/.worktrees/old" ] || { echo 'FAIL worktree not renamed'; exit 1; }
@@ -242,6 +244,7 @@ grep -q 'differs from its snapshot commit' "$fixture/conflict-resume"
 [ "$(cat "$gitdir/taskflow/evidence")" = 'next evidence' ]
 git -C "$repo" branch -d feature/old
 bash "$HERE/reuse-worktree" resume "$next_task" "$task" feature/old "$snapshot_id" --root "$wt" > "$fixture/resume-out"
+grep -Fx 'Worktree origin: reused' "$fixture/resume-out" >/dev/null || { echo 'FAIL resumed reuse not identified'; exit 1; }
 wt="$repo/.worktrees/old"
 [ -d "$wt" ] && [ ! -e "$repo/.worktrees/new" ] || { echo 'FAIL resumed worktree not renamed'; exit 1; }
 [ "$(git -C "$wt" symbolic-ref --short HEAD)" = feature/old ] || { echo 'FAIL original branch not restored'; exit 1; }
@@ -277,6 +280,7 @@ git -C "$repo" branch -d feature/old
 [ "$(git -C "$repo" rev-parse "refs/archive/taskflow/commits/$old")" = "$old" ]
 (cd "$repo" && bash "$HERE/task-workspace" start feature/automatic main) > "$fixture/auto"
 grep -q 'Handoff start:' "$fixture/auto"
+grep -Fx 'Worktree origin: reused' "$fixture/auto" >/dev/null || { echo 'FAIL automatic reuse not identified'; exit 1; }
 automatic="$repo/.worktree/automatic"
 grep -Fq "Task workspace: $(git -C "$repo" rev-parse --show-toplevel)/.worktree/automatic" "$fixture/auto"
 [ ! -e "$wt" ] && [ -d "$automatic" ]

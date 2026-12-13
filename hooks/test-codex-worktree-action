@@ -142,14 +142,43 @@ exercise_directory() (
   created="$(TASKFLOW_WORKTREE_DIR=unexpected-run-directory bash "$HERE/task-workspace" action run)"
   grep -Fx "Task workspace: $root/$parent/codex-action" <<< "$created"
   grep -Fx 'Branch: feature/codex-action' <<< "$created"
+  grep -Fx 'Worktree origin: created' <<< "$created"
   after="$(git worktree list --porcelain)"
   [ "$created" = "$(TASKFLOW_WORKTREE_DIR=unexpected-status-directory bash "$HERE/task-workspace" action status)" ]
   [ "$created" = "$(bash "$HERE/task-workspace" action run)" ]
   [ "$after" = "$(git worktree list --porcelain)" ]
+  gitdir="$(git -C "$root/$parent/codex-action" rev-parse --absolute-git-dir)"
+  receipts=("$gitdir"/taskflow/planning-base-*)
+  [ "${#receipts[@]}" -eq 1 ]
+  receipt="${receipts[0]}"
+  cp "$receipt" "$fixture/original-receipt-$name"
+  sed -n '1,2p' "$receipt" > "$fixture/old-receipt-$name"
+  cp "$fixture/old-receipt-$name" "$receipt"
+  unknown="$(bash "$HERE/task-workspace" action status)"
+  grep -Fx 'Worktree origin: unknown' <<< "$unknown"
+  cp "$fixture/original-receipt-$name" "$receipt"
   grep -Fx "worktree $root/$parent/codex-action" <<< "$after"
   [ "$parent" = .worktrees ] || [ ! -e .worktrees ]
   [ -z "$(git status --porcelain)" ]
-  printf 'Codex Action checkout and replay passed in %s.\n' "$parent"
+  TASKFLOW_SESSION_ID="$CODEX_THREAD_ID" bash "$HERE/task-workspace" action clear
+  archived="$root/$parent/codex-action"
+  archived_task=2026-01-01-action-archive
+  mkdir -p "$archived/TaskFlowDocs/achieved/$archived_task"
+  for doc in prd plan; do
+    printf '# Archive\n> Task version: v1\n> Status: completed\n' > "$archived/TaskFlowDocs/achieved/$archived_task/$doc.md"
+  done
+  printf '## Archive\n- Status: done\n- Task: \x60TaskFlowDocs/achieved/%s/\x60\n' "$archived_task" > "$archived/TaskFlowDocs/todo.md"
+  git -C "$archived" add TaskFlowDocs
+  git -C "$archived" commit -qm 'archive task'
+  TASKFLOW_SESSION_ID="$CODEX_THREAD_ID" bash "$HERE/worktree-owner" release --root "$archived"
+  TASKFLOW_WORKTREE_DIR="$parent" bash "$HERE/task-workspace" action prepare feature/reused-action main
+  reused="$(bash "$HERE/task-workspace" action run)"
+  grep -Fx 'Worktree origin: reused' <<< "$reused"
+  grep -Fx "Task workspace: $root/$parent/reused-action" <<< "$reused"
+  grep -Fx 'Branch: feature/reused-action' <<< "$reused"
+  [ "$reused" = "$(bash "$HERE/task-workspace" action status)" ]
+  [ "$reused" = "$(bash "$HERE/task-workspace" action run)" ]
+  printf 'Codex Action checkout, reuse and replay passed in %s.\n' "$parent"
 )
 
 if [ "${2:-}" = --integration ]; then

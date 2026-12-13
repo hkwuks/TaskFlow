@@ -94,6 +94,6 @@ case "$phase" in
 esac
 taskflow_project_claim "$gitdir" "$project" || blocked 'Select the verified project workspace before continuing.'
 owner_join no || blocked 'Cannot register the session in this development worktree.'
-printf 'Task workspace: %s\nBranch: %s\nTodo: %s\nPlan: %s\nPhase: %s\n' "$root" "${branch#refs/heads/}" "$id" "$plan" "$phase"
+printf 'Worktree origin: existing\nTask workspace: %s\nBranch: %s\nTodo: %s\nPlan: %s\nPhase: %s\n' "$root" "${branch#refs/heads/}" "$id" "$plan" "$phase"
 [ -z "$project" ] || printf 'Task project: %s\n' "$project_root"
 echo 'Re-read the current Plan and results. Continue the confirmed action only while its prerequisites and phase allow it.'
