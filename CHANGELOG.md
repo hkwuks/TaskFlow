@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+## [1.3.9] — 2026-12-13
+
+### Changed
+
+- Tell users when TaskFlow reuses a worktree and identify its verified path and branch. New and continued workspaces are identified separately.
+- Preserve the workspace origin for Codex Action status and retries. Existing records without an origin are reported as unknown.
+
+### Installation
+
+- Both marketplace catalogs and the pinned commands in the English and Chinese READMEs use the single `v1.3.9` tag.
+
+### Verification
+
+- The [main Hooks workflow](https://github.com/hkwuks/TaskFlow/actions/runs/49089209736) passed on `61a032abaa0de32c275bb3f9c49c33a3d47ac084`, including Ubuntu, macOS, and Windows. The implementation and archived task are recorded in [PR #174](https://github.com/hkwuks/TaskFlow/pull/174).
+- Git fixtures verified handoff, new worktrees, unknown origins, existing-task continuation, and Codex Action retries. Five host entry points were checked. Live chat display on each host and a native Codex Action menu click were not tested.
+- This release commit changes version metadata, installation examples, marketplace references, and this changelog.
+
+### Release
+
+- Tag `v1.3.9` selects the same release snapshot in both marketplace catalogs.
+
 ## [1.3.8] — 2026-12-13
 
 ### Fixed
