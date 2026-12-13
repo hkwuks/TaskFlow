@@ -1,7 +1,7 @@
 # 工作树复用时明确告知用户
 
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Goal
 

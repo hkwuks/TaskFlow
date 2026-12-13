@@ -1,7 +1,7 @@
 # Plan — 工作树复用时明确告知用户
 
 > Task version: v1
-> Status: checking
+> Status: completed
 
 No spec required — small, self-contained task.
 
@@ -105,6 +105,8 @@ No spec required — small, self-contained task.
 
 ## Verification / Review
 
+- PR #174 的 Hooks 运行 https://github.com/hkwuks/TaskFlow/actions/runs/49087109675 在 49356f06587c6624ab7524e12e7a11b3fbb97ae0 上通过 Ubuntu、macOS、Windows 和 Todo 审计。用户同意合并并发布。
+
 - host-coverage/claude-code: verified | reference/host-validation.md
 - host-coverage/codex: verified | reference/host-validation.md
 - host-coverage/codebuddy: verified | reference/host-validation.md
@@ -132,7 +134,7 @@ No spec required — small, self-contained task.
 
 ## Follow-ups
 
-- 用户验收后归档。真实五宿主聊天显示尚未实测，详见宿主验证记录。
+- 真实五宿主聊天显示尚未实测，详见宿主验证记录。
 
 ## Version History
 
