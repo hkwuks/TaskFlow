@@ -119,6 +119,13 @@ No spec required — small, self-contained task.
 
 - Windows Git Bash：test-reuse-worktree、test-codex-worktree-action --integration、test-write-entry、test-host-parity 和 Skill 格式检查通过。五宿主结果和真实聊天限制见 reference/host-validation.md。
 
+## Pull Request
+
+- 模板 `.github/pull_request_template.md` 的 Summary 说明交接输出可能未被告知、现在如何区分复用与新建。
+- TaskFlow traceability 对应任务 TF-20261213-acebb0、当前任务目录、共享工作树脚本与 Skill、`hkwuks/TaskFlow:main`。
+- Verification 列出 Git Bash 复用、Action、新建、原任务接续和宿主夹具、Skill 校验与 `git diff --check`。Hooks CI 在 PR 创建后核实。
+- Review boundaries 核对保密、无关文件、目标主仓及基线，说明真实五宿主聊天尚未逐一验收。当前任务等待用户验收并归档。
+
 ## Change Log
 
 - v1 用户确认推荐的通知内容、时机和覆盖范围。
