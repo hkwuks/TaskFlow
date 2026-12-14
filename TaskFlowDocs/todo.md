@@ -51,20 +51,6 @@ has an issue number or URL.
 - Task: `TaskFlowDocs/achieved/2026-12-12-stage-capability-selection/`
 - Next action: None — completed and archived.
 
-## 实测 Codex 原生 TaskFlow Action 创建项目工作树并在原聊天接续
-
-- ID: TF-20261211-9b4151
-- Status: clarified
-- Priority: normal
-- Owner: Unknown
-- Source: PR #169 后续验收
-- Kind: capability
-- Added: 2026-12-11
-- Updated: 2026-12-11
-- Goal: 实测 Codex 原生 TaskFlow Action 创建项目工作树并在原聊天接续，确认既有 Actions 保留
-- Task: Not promoted.
-- Next action: 在 Windows 原聊天登记正式项目 Action，由用户从原生菜单运行。核对工作树 Git 登记、原聊天占用与附件，再点一次证明接续，并核对原有环境和 Actions 保留。
-
 ## 支持 Codex 用户点击项目 Action 后由 TaskFlow 直接在仓库 .worktree
 
 - ID: TF-20261211-d8473c
@@ -1419,6 +1405,8 @@ has an issue number or URL.
 - ID: TF-20261027-e8c6dc (removed 2026-11-01: superseded by TF-20261031-61b973, which restated and delivered it)
 - ID: TF-20261102-d14d22 (removed 2026-11-02: folded into TF-20261102-7a9caa: one task covers the binding, the release format rule and the host-coverage rule)
 - ID: TF-20261102-ee1698 (removed 2026-11-02: folded into TF-20261102-7a9caa: one task covers the binding, the release format rule and the host-coverage rule)
+- ID: TF-20261214-5aca15 (removed 2026-12-14: 用户取消在原聊天中直接新建项目工作树的需求。)
+- ID: TF-20261211-9b4151 (removed 2026-12-14: 用户取消 Codex 原生 Action 工作树验收。)
 
 ## 收窄 artifact-language 规则，使非 hook 匹配的章节标题可使用用户语言
 
