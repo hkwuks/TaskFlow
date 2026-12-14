@@ -1,6 +1,6 @@
 # Plan — Codex 工作树迁移
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Spec Pointers
 - spec.md
@@ -84,11 +84,13 @@
 - Acceptance: 实际路径、占用与附件均正确。
 - Verification: Git worktree list、ownership 和附件结果。
 - Rollback: 保留失败现场。
-- Status: in_progress
+- Status: done
 
 ## Checkpoints
 
 ## Verification / Review
+
+- 2026-12-14 Step 3: Final commit 091ce6e: Windows, Ubuntu, macOS CI passed (https://github.com/hkwuks/TaskFlow/actions/runs/49309477505); Codex live attachment tested; other hosts covered by fixtures.
 
 - 2026-12-14 Step 3: afc6057 三平台通过；硬链接保护本地通过，最新提交 CI 待验证。
 

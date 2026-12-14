@@ -1,6 +1,6 @@
 # PRD — Codex 工作树迁移
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Goal
 没有可复用工作树时，在 Codex 默认位置创建，然后迁入项目 .worktrees 并由 TaskFlow 管理。
