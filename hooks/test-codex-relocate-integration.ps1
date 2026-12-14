@@ -92,6 +92,10 @@ try {
         }
         foreach ($key in $journalValues.Keys) { [IO.File]::WriteAllText((Join-Path $journal $key), $journalValues[$key] + "`n") }
         & "$here\codex-relocate-files.ps1" -Source $resumeSource -Target $resumeTarget
+        & git -C $repo worktree repair $resumeTarget
+        if ($LASTEXITCODE -ne 0) { throw 'Could not prepare repaired fixture' }
+        (Get-Item -LiteralPath (Join-Path $resumeTarget '.git') -Force).LastWriteTimeUtc = [datetime]::UtcNow.AddDays(-10)
+        [IO.File]::WriteAllText((Join-Path $journal 'phase'), "repaired`n")
         & "$here\run-hook.cmd" task-workspace relocate --resume $resumeSource main
         if ($LASTEXITCODE -ne 0 -or (Test-Path -LiteralPath $resumeSource)) { throw 'Interrupted relocation did not resume' }
         $resumeOwner = (& "$here\run-hook.cmd" worktree-owner status --root $resumeTarget | Out-String)
@@ -114,19 +118,31 @@ try {
     $env:TASKFLOW_SESSION_ID = $previousSession
     $env:TASKFLOW_CODEX_DESKTOP = $previousDesktop
     Remove-Item Env:TASKFLOW_BASE_BRANCH -ErrorAction SilentlyContinue
+    function Remove-FixtureSource([string]$Path, [string]$Expected) {
+        if (-not (Test-Path -LiteralPath $Path)) { return }
+        if ((Resolve-Path -LiteralPath $Path).Path -ne [IO.Path]::GetFullPath($Expected)) { throw 'Unexpected source cleanup path' }
+        if (@(Get-ChildItem -LiteralPath $Path -Recurse -Force -Attributes ReparsePoint).Count -ne 0) { throw 'Fixture contains indirect paths' }
+        $metadata = (& git -C $Path rev-parse --absolute-git-dir).Trim()
+        $allowedMetadata = [IO.Path]::GetFullPath((Join-Path $repo '.git/worktrees')).Replace('\', '/') + '/'
+        if ($LASTEXITCODE -ne 0 -or -not $metadata.StartsWith($allowedMetadata, [StringComparison]::OrdinalIgnoreCase)) { throw 'Unexpected fixture Git metadata' }
+        $registered = @(& git -C $repo worktree list --porcelain)
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect fixture worktrees' }
+        if ($registered -contains ('worktree ' + $Path.Replace('\', '/'))) {
+            $untracked = Join-Path $Path 'untracked.txt'
+            if (Test-Path -LiteralPath $untracked) { Remove-Item -LiteralPath $untracked }
+            & git -C $repo worktree remove $Path
+            if ($LASTEXITCODE -ne 0) { throw 'Could not remove fixture worktree' }
+        } else {
+            Remove-Item -LiteralPath $Path -Recurse -Force
+        }
+    }
     if (Test-Path -LiteralPath $source) {
         $expectedSource = [IO.Path]::GetFullPath((Join-Path $worktreesRoot "$slug/repo"))
-        if ((Resolve-Path -LiteralPath $source).Path -ne $expectedSource) { throw 'Unexpected source cleanup path' }
-        $untracked = Join-Path $source 'untracked.txt'
-        if (Test-Path -LiteralPath $untracked) { Remove-Item -LiteralPath $untracked }
-        & git -C $repo worktree remove $source
-        if ($LASTEXITCODE -ne 0) { throw 'Could not remove fixture worktree' }
+        Remove-FixtureSource $source $expectedSource
     }
     if ($resumeSource -and (Test-Path -LiteralPath $resumeSource)) {
         $expectedResume = [IO.Path]::GetFullPath((Join-Path $worktreesRoot "$resumeSlug/repo"))
-        if ((Resolve-Path -LiteralPath $resumeSource).Path -ne $expectedResume) { throw 'Unexpected resume cleanup path' }
-        & git -C $repo worktree remove $resumeSource
-        if ($LASTEXITCODE -ne 0) { throw 'Could not remove resume fixture worktree' }
+        Remove-FixtureSource $resumeSource $expectedResume
     }
     $sourceParent = Split-Path -Parent $source
     if ((Test-Path -LiteralPath $sourceParent) -and @(Get-ChildItem -LiteralPath $sourceParent -Force).Count -eq 0) { Remove-Item -LiteralPath $sourceParent }

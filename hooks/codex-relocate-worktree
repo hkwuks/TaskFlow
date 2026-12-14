@@ -117,7 +117,9 @@ helper="$(cygpath -am "$HERE/codex-relocate-files.ps1")"
 src_win="$(cygpath -am "$source_root")"; target_win="$(cygpath -am "$target")"
 if [ "$source_missing" = no ]; then
 if [ "$resume" = yes ] && [ -d "$target" ]; then
-  env -u PSModulePath powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$helper" -Source "$src_win" -Target "$target_win" -VerifyOnly || fail 'Partial or changed target; inspect both paths.'
+  repair_option=()
+  if git -C "$main" worktree list --porcelain | grep -Fx -- "worktree $target" >/dev/null; then repair_option=(-AfterGitRepair); fi
+  env -u PSModulePath powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$helper" -Source "$src_win" -Target "$target_win" -VerifyOnly "${repair_option[@]}" || fail 'Partial or changed target; inspect both paths.'
 else
   env -u PSModulePath powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$helper" -Source "$src_win" -Target "$target_win" || fail 'Copy failed; inspect the relocation record and both paths.'
 fi
@@ -132,7 +134,7 @@ write_phase repaired
 branch="refs/heads/$short_branch"; head="$sha"; trusted=yes
 owner_save "$owner_id" && taskflow_project_claim "$gitdir" "${project_relative:-.}" && entry_record "$base" "$sha" created || fail 'Cannot record target ownership and base.'
 write_phase target-recorded
-env -u PSModulePath powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$helper" -Source "$src_win" -Target "$target_win" -VerifyOnly -RemoveVerifiedSource -ExpectedCommit "$sha" -ExpectedBranch "$short_branch" || fail 'Source cleanup failed; inspect the record and both paths.'
+env -u PSModulePath powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$helper" -Source "$src_win" -Target "$target_win" -VerifyOnly -AfterGitRepair -RemoveVerifiedSource -ExpectedCommit "$sha" -ExpectedBranch "$short_branch" || fail 'Source cleanup failed; inspect the record and both paths.'
 write_phase source-removed
 else
   [ "$(git -C "$target" rev-parse --absolute-git-dir)" = "$gitdir" ] &&

@@ -23,6 +23,11 @@ try {
     if ([IO.File]::ReadAllText((Join-Path $target '.git')) -ne 'gitdir: fixture') { throw 'Git link was not copied' }
     if (@((Get-Acl -LiteralPath (Join-Path $target 'nested/data.txt')).Access | Where-Object { -not $_.IsInherited }).Count -eq 0) { throw 'Explicit ACL was not preserved' }
     & $helper -Source $source -Target $target -VerifyOnly
+    $fakeGitRejected = $false
+    try { & $helper -Source $source -Target $target -VerifyOnly -AfterGitRepair } catch { $fakeGitRejected = $true }
+    if (-not $fakeGitRejected) { throw 'Unverified Git control file was accepted' }
+    & git --version | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Git is unavailable' }
     $targetFile = Join-Path $target 'nested/data.txt'
     Set-Content -LiteralPath $targetFile -Stream taskflow-test -Value 'alternate'
     $targetStreamRejected = $false

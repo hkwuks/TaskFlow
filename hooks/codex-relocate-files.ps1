@@ -2,12 +2,15 @@ param(
     [Parameter(Mandatory = $true)][string]$Source,
     [Parameter(Mandatory = $true)][string]$Target,
     [switch]$VerifyOnly,
+    [switch]$AfterGitRepair,
     [switch]$RemoveVerifiedSource,
     [string]$ExpectedCommit,
     [string]$ExpectedBranch
 )
 $ErrorActionPreference = 'Stop'
 if ($RemoveVerifiedSource -and -not $VerifyOnly) { throw 'Source removal requires verification.' }
+if ($AfterGitRepair -and -not $VerifyOnly) { throw 'Git repair verification requires verification mode.' }
+if ($RemoveVerifiedSource -and -not $AfterGitRepair) { throw 'Source removal requires Git repair verification.' }
 function Get-ContentDigest([string]$Path) {
     $stream = [IO.File]::OpenRead($Path)
     $algorithm = [Security.Cryptography.SHA256]::Create()
@@ -83,12 +86,29 @@ if ($targetRoot.Attributes -ne $sourceItem.Attributes -or $targetRoot.CreationTi
     (Get-ExplicitAcl $targetPath) -ne (Get-ExplicitAcl $sourcePath)) {
     throw 'Copied root metadata differs. Both directories were preserved.'
 }
+if ($AfterGitRepair) {
+    $gitDir = (& git -C $sourcePath rev-parse --absolute-git-dir).Trim()
+    if ($LASTEXITCODE -ne 0) { throw 'Source Git metadata is unavailable.' }
+    $targetGitDir = (& git -C $targetPath rev-parse --absolute-git-dir).Trim()
+    if ($LASTEXITCODE -ne 0 -or $targetGitDir -ne $gitDir) { throw 'Git identities differ.' }
+    $registered = @(& git -C $targetPath worktree list --porcelain)
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot read Git worktree registration.' }
+    $normalizedTarget = $targetPath.Replace('\', '/')
+    $normalizedSource = $sourcePath.Replace('\', '/')
+    if (-not ($registered -ccontains "worktree $normalizedTarget") -or ($registered -ccontains "worktree $normalizedSource")) {
+        throw 'Git has not registered the target as the moved worktree.'
+    }
+}
 foreach ($item in $items) {
     $relative = $item.FullName.Substring($sourcePath.Length).TrimStart('\')
     $destination = Join-Path $targetPath $relative
     if (-not (Test-Path -LiteralPath $destination)) { throw 'Copied entry is missing. Both directories were preserved.' }
     $targetItem = Get-Item -LiteralPath $destination -Force
     if ($targetItem.PSIsContainer -ne $item.PSIsContainer) { throw 'Copied entry type differs. Both directories were preserved.' }
+    if ($AfterGitRepair -and $relative -ieq '.git') {
+        if ($item.PSIsContainer) { throw 'Git control entry is not a file.' }
+        continue
+    }
     if ($targetItem.Attributes -ne $item.Attributes -or $targetItem.CreationTimeUtc -ne $item.CreationTimeUtc -or
         (-not $item.PSIsContainer -and $targetItem.LastWriteTimeUtc -ne $item.LastWriteTimeUtc) -or
         (Get-ExplicitAcl $destination) -ne (Get-ExplicitAcl $item.FullName)) {
@@ -104,17 +124,6 @@ if ($RemoveVerifiedSource) {
     if ($LASTEXITCODE -ne 0 -or $actualCommit -ne $ExpectedCommit) { throw 'Target commit changed.' }
     $actualBranch = (& git -C $targetPath symbolic-ref --short HEAD).Trim()
     if ($LASTEXITCODE -ne 0 -or $actualBranch -ne $ExpectedBranch) { throw 'Target branch changed.' }
-    $gitDir = (& git -C $sourcePath rev-parse --absolute-git-dir).Trim()
-    if ($LASTEXITCODE -ne 0) { throw 'Source Git metadata is unavailable.' }
-    $targetGitDir = (& git -C $targetPath rev-parse --absolute-git-dir).Trim()
-    if ($LASTEXITCODE -ne 0 -or $targetGitDir -ne $gitDir) { throw 'Git identities differ.' }
-    $registered = @(& git -C $targetPath worktree list --porcelain)
-    if ($LASTEXITCODE -ne 0) { throw 'Cannot read Git worktree registration.' }
-    $normalizedTarget = $targetPath.Replace('\', '/')
-    $normalizedSource = $sourcePath.Replace('\', '/')
-    if (-not ($registered -ccontains "worktree $normalizedTarget") -or ($registered -ccontains "worktree $normalizedSource")) {
-        throw 'Git has not registered the target as the moved worktree.'
-    }
     $codexRoot = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
     $worktreeRoot = if ($env:TASKFLOW_CODEX_WORKTREE_ROOT) { $env:TASKFLOW_CODEX_WORKTREE_ROOT } else { Join-Path $codexRoot 'worktrees' }
     $allowed = [IO.Path]::GetFullPath($worktreeRoot).TrimEnd('\') + '\'
