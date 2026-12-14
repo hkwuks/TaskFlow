@@ -113,6 +113,7 @@ owner_cli() {
     done
     if [ -e "$ledger" ] && [ ! -d "$ledger" ]; then echo 'invalid reason=storage-unavailable'; return 1; fi
     if [ -e "$ledger/handoff.pending" ]; then echo 'busy reason=handoff-pending'; return; fi
+    if [ -e "$ledger/relocation.pending" ] || [ -L "$ledger/relocation.pending" ]; then echo 'busy reason=relocation-pending'; return; fi
     if [ -f "$ledger/.ledger-lock.creating" ]; then echo 'busy reason=lock-creating'; return; fi
     if [ -d "$ledger/.ledger-lock" ]; then echo 'busy reason=lock-held'; return; fi
     if [ -e "$ledger/.ledger-lock" ] || [ -e "$ledger/.ledger-lock.creating" ]; then

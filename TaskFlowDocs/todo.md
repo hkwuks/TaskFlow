@@ -35,6 +35,14 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 替换 Codex Action 兜底，优先复用项目工作树，否则在宿主默认
+
+- ID: TF-20261214-d939ac
+- Status: done
+- Goal: 替换 Codex Action 兜底，优先复用项目工作树，否则在宿主默认目录创建并迁移到项目目录后关联聊天
+- Task: `TaskFlowDocs/achieved/2026-12-14-codex-worktree-relocation/`
+- Next action: None — completed and archived.
+
 ## 复用工作树时明确告知用户复用情况与工作区位置
 
 - ID: TF-20261213-acebb0
