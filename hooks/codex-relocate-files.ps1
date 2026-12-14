@@ -11,6 +11,32 @@ $ErrorActionPreference = 'Stop'
 if ($RemoveVerifiedSource -and -not $VerifyOnly) { throw 'Source removal requires verification.' }
 if ($AfterGitRepair -and -not $VerifyOnly) { throw 'Git repair verification requires verification mode.' }
 if ($RemoveVerifiedSource -and -not $AfterGitRepair) { throw 'Source removal requires Git repair verification.' }
+if (-not ('TaskFlowRelocateFileIdentity' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+public static class TaskFlowRelocateFileIdentity {
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FileInformation {
+        public uint Attributes;
+        public System.Runtime.InteropServices.ComTypes.FILETIME Created, Accessed, Written;
+        public uint VolumeSerial, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
+    }
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetFileInformationByHandle(SafeFileHandle handle, out FileInformation info);
+    public static uint LinkCount(string path) {
+        using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+            FileInformation info;
+            if (!GetFileInformationByHandle(stream.SafeFileHandle, out info)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            return info.Links;
+        }
+    }
+}
+'@
+}
 function Get-ContentDigest([string]$Path) {
     $stream = [IO.File]::OpenRead($Path)
     $algorithm = [Security.Cryptography.SHA256]::Create()
@@ -37,6 +63,9 @@ if ($sourceItem.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Sou
 $items = @(Get-ChildItem -LiteralPath $sourcePath -Recurse -Force)
 if (@($items | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count) { throw 'Source contains links.' }
 foreach ($item in @($sourceItem) + $items) {
+    if (-not $item.PSIsContainer -and [TaskFlowRelocateFileIdentity]::LinkCount($item.FullName) -gt 1) {
+        throw 'Source contains hard-linked files. Source was preserved.'
+    }
     $streams = @(Get-Item -LiteralPath $item.FullName -Force -Stream * -ErrorAction Stop)
     if (@($streams | Where-Object { $_.Stream -ne ':$DATA' }).Count) {
         throw 'Source contains alternate data streams. Source was preserved.'

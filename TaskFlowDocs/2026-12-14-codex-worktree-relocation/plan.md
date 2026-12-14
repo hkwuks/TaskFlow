@@ -80,7 +80,7 @@
 - Dependencies: Step 2。
 - Files: 测试和计划。
 - Implementation checklist:
-  - [ ] 运行 CI 夹具和 Windows 真机验证。
+  - [x] 运行 CI 夹具和 Windows 真机验证。
 - Acceptance: 实际路径、占用与附件均正确。
 - Verification: Git worktree list、ownership 和附件结果。
 - Rollback: 保留失败现场。
@@ -90,7 +90,18 @@
 
 ## Verification / Review
 
-- 2026-12-14 Step 3: 本地验证通过，三平台 CI 待验证。
+- 2026-12-14 Step 3: afc6057 三平台通过；硬链接保护本地通过，最新提交 CI 待验证。
+
+- 2026-12-14 Step 3: Windows、Ubuntu、macOS CI 49304002505 通过；五宿主入口及 Codex 真机证据见 reference/host-validation.md。
+
+- host-coverage/claude-code: verified | reference/host-validation.md
+- host-coverage/codex: verified | reference/host-validation.md
+- host-coverage/codebuddy: verified | reference/host-validation.md
+- host-coverage/dsh: verified | reference/host-validation.md
+- host-coverage/trae: verified | reference/host-validation.md
+
+
+- 2026-12-14 Step 3 初始记录：当时本地验证通过，CI 尚未完成。
 
 - 2026-12-14 Step 2: 入口和文档更新，旧请求提示测试通过。
 
@@ -98,8 +109,8 @@
 
 - Windows 真机使用隔离 Git 仓库，在默认目录创建并关联，跨盘复制、Git repair、删除已验证源、新路径关联、计划回执及会话占用均通过。两种中断接续实测通过。
 - 多会话与目标冲突实测阻断。文件内容、显式 ACL、时间、附加数据流和旧请求测试通过；Git 锁及宿主提示夹具通过。
-- 已核对 Claude Code、Codex、CodeBuddy、dsh、Trae 的共享入口；除 Codex 外未实测各自聊天界面。Windows、Linux、macOS CI 尚待运行。
-- 已初始化子模块、链接和附加数据流会保留源目录并阻断，继承 ACL 按目标目录生效。外部写入者须事先停止。
+- 已核对 Claude Code、Codex、CodeBuddy、dsh、Trae 的共享入口；除 Codex 外未实测各自聊天界面。提交 afc6057 的 Windows、Ubuntu、macOS CI 已通过；其后增加的硬链接保护需要在最新提交上重新运行 CI。
+- 已初始化子模块、符号链接、硬链接和附加数据流会保留源目录并阻断，继承 ACL 按目标目录生效。外部写入者须事先停止。
 
 
 - 原型阶段验证了文件复制、隐藏 .git、目标冲突、副本变化及附加数据流保护；后续已接入完整入口。

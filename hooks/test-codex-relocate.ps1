@@ -48,8 +48,18 @@ try {
     [IO.File]::WriteAllText($streamFile, 'base')
     Set-Content -LiteralPath $streamFile -Stream taskflow-test -Value 'alternate'
     $streamRejected = $false
-    try { & $helper -Source $streamSource -Target $streamTarget } catch { $streamRejected = $true }
+    try { & $helper -Source $streamSource -Target $streamTarget } catch { $streamRejected = $_.Exception.Message -match 'alternate data streams' }
     if (-not $streamRejected -or (Test-Path -LiteralPath $streamTarget)) { throw 'Alternate data stream was not protected' }
+    $linkedSource = Join-Path $fixture 'linked-source'
+    $linkedTarget = Join-Path $fixture 'linked-target'
+    New-Item -ItemType Directory -Path $linkedSource | Out-Null
+    $firstLink = Join-Path $linkedSource 'first.txt'
+    $secondLink = Join-Path $linkedSource 'second.txt'
+    [IO.File]::WriteAllText($firstLink, 'linked')
+    New-Item -ItemType HardLink -Path $secondLink -Target $firstLink | Out-Null
+    $linkRejected = $false
+    try { & $helper -Source $linkedSource -Target $linkedTarget } catch { $linkRejected = $_.Exception.Message -match 'hard-linked' }
+    if (-not $linkRejected -or (Test-Path -LiteralPath $linkedTarget)) { throw 'Hard-linked source was not protected' }
     'PASS: verified copy and existing target rejection'
 } finally {
     if ((Split-Path -Parent $fixture) -ne ([IO.Path]::GetTempPath().TrimEnd('\'))) { throw 'Unexpected test directory' }
