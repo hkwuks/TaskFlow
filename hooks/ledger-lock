@@ -34,6 +34,11 @@ taskflow_ledger_acquire() {
     TASKFLOW_LEDGER_ERROR=handoff-pending
     return 1
   fi
+  if [ "${2:-}" != allow-relocation ] && { [ -e "$store/relocation.pending" ] || [ -L "$store/relocation.pending" ]; }; then
+    taskflow_ledger_release
+    TASKFLOW_LEDGER_ERROR=relocation-pending
+    return 1
+  fi
   return 0
 }
 
@@ -42,6 +47,7 @@ taskflow_ledger_message() {
     lock-creating) printf '%s\n' 'Another operation is reserving the TaskFlow ledger lock. Retry after it finishes.' ;;
     lock-held) printf '%s\n' 'The TaskFlow ledger lock is held. Retry after the active operation finishes.' ;;
     handoff-pending) printf '%s\n' 'A TaskFlow handoff is pending. Inspect its recovery record before writing or releasing.' ;;
+    relocation-pending) printf '%s\n' 'A Codex worktree relocation is pending. Inspect both paths and its recovery record.' ;;
     *) printf '%s\n' 'Cannot write the TaskFlow Git ledger. Check the Git metadata path and write permissions, then retry.' ;;
   esac
 }

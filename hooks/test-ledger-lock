@@ -12,6 +12,12 @@ json_cwd="$(printf '%s' "$fixture" | sed 's/\\/\\\\/g; s/"/\\"/g')"
 bash "$HERE/capability-context" stage "$fixture" 2026-01-01-one PRD smoke test
 printf '{"hook_event_name":"PreToolUse","tool_name":"Skill","tool_input":{"skill":"test"},"cwd":"%s","session_id":"smoke","tool_use_id":"call-1"}' "$json_cwd" | bash "$HERE/capability-context" start
 source "$HERE/ledger-lock"
+mkdir "$gitdir/taskflow/relocation.pending"
+if taskflow_ledger_acquire "$gitdir"; then echo 'FAIL pending relocation admitted'; exit 1; fi
+[ "${TASKFLOW_LEDGER_ERROR:-}" = relocation-pending ] || { echo 'FAIL relocation reason'; exit 1; }
+taskflow_ledger_acquire "$gitdir" allow-relocation || { echo 'FAIL relocation recovery refused'; exit 1; }
+taskflow_ledger_release
+rmdir "$gitdir/taskflow/relocation.pending"
 # A creator holding the exclusive reservation has not yet published the directory.
 : > "$gitdir/taskflow/.ledger-lock.creating"
 if taskflow_ledger_acquire "$gitdir"; then echo 'FAIL competing lock creator admitted'; exit 1; fi

@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd -P)"
+source "$HERE/worktree-owner"
+source "$HERE/worktree-entry"
+source "$HERE/ledger-lock"
+fail() { printf 'Codex relocation: %s\n' "$*" >&2; exit 3; }
+resume=no
+if [ "${1:-}" = --resume ]; then resume=yes; shift; fi
+[ "$#" -eq 2 ] || fail 'Usage: codex-relocate-worktree [--resume] <source-worktree> <base-branch>'
+source_arg="$1"; base="$2"
+owner_identity || exit 3
+root="$(git -C "$source_arg" rev-parse --show-toplevel)" || fail 'Cannot resolve source.'
+gitdir="$(git -C "$root" rev-parse --absolute-git-dir)" || fail 'Cannot resolve source Git directory.'
+[ -f "$gitdir/commondir" ] && [ ! -L "$gitdir" ] || fail 'Source is not a normal linked worktree.'
+trees="$(git -C "$root" worktree list --porcelain)" || fail 'Cannot list worktrees.'
+if awk -v path="$root" '/^worktree / {current=substr($0,10)} /^locked($| )/ && current == path {found=1} END {exit !found}' <<< "$trees"; then
+  fail 'Git worktree is locked; source was preserved.'
+fi
+main="$(sed -n '1s/^worktree //p' <<< "$trees")"
+main_git="$(git -C "$main" rev-parse --absolute-git-dir)" || fail 'Cannot resolve main Git directory.'
+case "$gitdir" in "$main_git"/worktrees/*) ;; *) fail 'Source belongs to another repository.' ;; esac
+journal="$gitdir/taskflow/relocation.pending"
+if [ "$resume" = no ]; then
+  grep -Fx -- "worktree $root" <<< "$trees" >/dev/null || fail 'Source is not registered.'
+else
+  [ -d "$journal" ] && [ ! -L "$journal" ] || fail 'No relocation record to resume.'
+fi
+branch="$(git -C "$root" symbolic-ref --short HEAD)" || fail 'Source must have a named branch.'
+short_branch="$branch"
+slug="${branch#*/}"
+[[ "$branch" != "$slug" && "$slug" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || fail 'Invalid branch name.'
+if [ "$resume" = yes ]; then
+  [ -f "$journal/commit" ] && [ ! -L "$journal/commit" ] || fail 'Invalid relocation commit.'
+  sha="$(cat "$journal/commit")"
+  [[ "$sha" =~ ^[0-9a-f]{40,64}$ ]] && git -C "$main" merge-base --is-ancestor "$sha" "refs/heads/$base" || fail 'The recorded base is no longer in the local base history.'
+else
+  sha="$(bash "$HERE/branch-base" "$main" "$base")" || fail 'Cannot verify remote base.'
+fi
+[ "$(git -C "$root" rev-parse HEAD)" = "$sha" ] || fail 'Source HEAD differs from the verified base.'
+if ! git -C "$root" ls-files --stage -z | while IFS= read -r -d '' index_entry; do
+  case "$index_entry" in
+    160000\ *)
+      submodule_path="${index_entry#*$'\t'}"
+      [ -n "$submodule_path" ] && [ "$submodule_path" != "$index_entry" ] || exit 1
+      [ ! -e "$root/$submodule_path/.git" ] && [ ! -L "$root/$submodule_path/.git" ] || exit 1 ;;
+  esac
+done; then fail 'Initialized submodules need separate relocation verification; source was preserved.'; fi
+taskflow_project_resolve "$PWD" || fail 'Cannot resolve TaskFlow project.'
+[ "$TASKFLOW_PROJECT_GIT_ROOT" = "$main" ] || fail 'Run from the main project checkout.'
+project_relative="$TASKFLOW_PROJECT_RELATIVE"
+taskflow_project_at_commit "$main" "$sha" "$project_relative" || fail 'The selected project is not present in the verified base.'
+bound_project="$(taskflow_project_binding "$gitdir")" || fail 'Cannot read the source project binding.'
+[ "$bound_project" = "${project_relative:-.}" ] || fail 'Source belongs to another TaskFlow project.'
+parent="$(entry_worktree_parent "$main" "${TASKFLOW_WORKTREE_DIR:-}")" || fail 'Invalid target directory.'
+target="$main/$parent/$slug"
+if [ "$resume" = no ]; then [ ! -e "$target" ] && [ ! -L "$target" ] || fail 'Target already exists; preserve both paths.'; fi
+command -v cygpath >/dev/null || fail 'Windows Git Bash is required.'
+if [ "$resume" = yes ]; then
+  [ -f "$journal/source" ] && [ ! -L "$journal/source" ] || fail 'Invalid relocation source.'
+  recorded_source="$(cat "$journal/source")"
+else recorded_source="$root"; fi
+managed_root="$(cygpath -am "${TASKFLOW_CODEX_WORKTREE_ROOT:-${CODEX_HOME:-$HOME/.codex}/worktrees}")"
+case "$recorded_source" in "$managed_root"/*) managed_relative="${recorded_source#"$managed_root"/}" ;; *) fail 'Source is outside the Codex worktree directory.' ;; esac
+[[ "$managed_relative" =~ ^[^/]+/[^/]+$ ]] || fail 'Unexpected Codex worktree layout.'
+[ ! -L "$managed_root" ] && [ ! -L "${recorded_source%/*}" ] && [ ! -L "$recorded_source" ] || fail 'Indirect source paths are not supported.'
+mkdir -p -- "$main/$parent"
+if [ "$resume" = yes ]; then taskflow_ledger_acquire "$gitdir" allow-relocation || fail "$(taskflow_ledger_message)"
+else taskflow_ledger_acquire "$gitdir" || fail "$(taskflow_ledger_message)"; fi
+trap taskflow_ledger_release EXIT
+source_root="$root"; source_missing=no; phase=''
+owner_load || fail 'Cannot inspect worktree ownership.'
+for member in "${members[@]+${members[@]}}"; do
+  [ "$member" = "$owner_id" ] || fail 'Another session owns the worktree.'
+done
+if [ "$resume" = yes ]; then
+  for field in source target base commit branch session project phase; do
+    [ -f "$journal/$field" ] && [ ! -L "$journal/$field" ] || fail 'Invalid relocation record.'
+  done
+  source_root="$(cat "$journal/source")"; phase="$(cat "$journal/phase")"
+  [ "$source_root" = "$recorded_source" ] || fail 'Relocation source changed before locking.'
+  if [ "$root" != "$source_root" ]; then
+    [ "$root" = "$target" ] && [ ! -e "$source_root" ] && [ ! -L "$source_root" ] || fail 'Resume path differs from the recorded paths.'
+    source_missing=yes
+  fi
+  [ "$(cat "$journal/target")" = "$target" ] &&
+    [ "$(cat "$journal/base")" = "$base" ] && [ "$(cat "$journal/commit")" = "$sha" ] &&
+    [ "$(cat "$journal/branch")" = "$short_branch" ] && [ "$(cat "$journal/session")" = "$owner_id" ] &&
+    [ "$(cat "$journal/project")" = "${project_relative:-.}" ] || fail 'Relocation record does not match this request.'
+  case "$phase" in copying|copied|repaired|target-recorded|source-removed|completed) ;; *) fail 'Inspect this relocation phase manually.' ;; esac
+  if [ "$source_missing" = yes ]; then
+    case "$phase" in target-recorded|source-removed|completed) ;; *) fail 'Source is missing before target ownership was recorded.' ;; esac
+  fi
+else
+[ "$state" != stale ] || fail 'Worktree ownership is stale.'
+trusted=yes
+owner_save "$owner_id" || fail 'Cannot register worktree owner.'
+[ ! -e "$journal" ] && [ ! -L "$journal" ] || fail 'A relocation is pending; inspect its record.'
+mkdir "$journal" || fail 'Cannot create relocation record.'
+printf '%s\n' "$root" > "$journal/source"
+printf '%s\n' "$target" > "$journal/target"
+printf '%s\n' "$base" > "$journal/base"
+printf '%s\n' "$sha" > "$journal/commit"
+printf '%s\n' "$short_branch" > "$journal/branch"
+printf '%s\n' "$owner_id" > "$journal/session"
+printf '%s\n' "${project_relative:-.}" > "$journal/project"
+printf '%s\n' copying > "$journal/phase"
+fi
+if [ "$resume" = yes ] && [ "$state" = stale ]; then
+  [ "$resume" = yes ] && [ "$source_missing" = no ] && [ "$phase" = target-recorded ] || fail 'Worktree ownership is stale.'
+elif [ "$resume" = yes ]; then
+  trusted=yes
+  owner_save "$owner_id" || fail 'Cannot register worktree owner.'
+fi
+write_phase() { printf '%s\n' "$1" > "$journal/phase.tmp" && mv -f "$journal/phase.tmp" "$journal/phase"; }
+helper="$(cygpath -am "$HERE/codex-relocate-files.ps1")"
+src_win="$(cygpath -am "$source_root")"; target_win="$(cygpath -am "$target")"
+if [ "$source_missing" = no ]; then
+if [ "$resume" = yes ] && [ -d "$target" ]; then
+  env -u PSModulePath powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$helper" -Source "$src_win" -Target "$target_win" -VerifyOnly || fail 'Partial or changed target; inspect both paths.'
+else
+  env -u PSModulePath powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$helper" -Source "$src_win" -Target "$target_win" || fail 'Copy failed; inspect the relocation record and both paths.'
+fi
+write_phase copied
+git -C "$main" worktree repair "$target" || fail 'Git repair failed; inspect both paths and the record.'
+root="$target"
+[ "$(git -C "$root" rev-parse --absolute-git-dir)" = "$gitdir" ] &&
+  [ "$(git -C "$root" rev-parse HEAD)" = "$sha" ] &&
+  [ "$(git -C "$root" symbolic-ref --short HEAD)" = "$short_branch" ] || fail 'Target verification failed.'
+git -C "$main" worktree list --porcelain | grep -Fx -- "worktree $root" >/dev/null || fail 'Target is not registered.'
+write_phase repaired
+branch="refs/heads/$short_branch"; head="$sha"; trusted=yes
+owner_save "$owner_id" && taskflow_project_claim "$gitdir" "${project_relative:-.}" && entry_record "$base" "$sha" created || fail 'Cannot record target ownership and base.'
+write_phase target-recorded
+env -u PSModulePath powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$helper" -Source "$src_win" -Target "$target_win" -VerifyOnly -RemoveVerifiedSource -ExpectedCommit "$sha" -ExpectedBranch "$short_branch" || fail 'Source cleanup failed; inspect the record and both paths.'
+write_phase source-removed
+else
+  [ "$(git -C "$target" rev-parse --absolute-git-dir)" = "$gitdir" ] &&
+    [ "$(git -C "$target" symbolic-ref --short HEAD)" = "$short_branch" ] || fail 'Target verification failed.'
+  git -C "$main" worktree list --porcelain | grep -Fx -- "worktree $target" >/dev/null || fail 'Target is not registered.'
+  root="$target"
+fi
+branch="refs/heads/$short_branch"; head="$sha"; trusted=yes
+owner_save "$owner_id" && taskflow_project_claim "$gitdir" "${project_relative:-.}" && entry_record "$base" "$sha" created || fail 'Cannot record target ownership and base.'
+write_phase completed
+mv "$journal" "$gitdir/taskflow/relocation-completed-$(date +%s)-$$" || fail 'Cannot retain relocation record.'
+printf 'Worktree origin: created\nTask workspace: %s\nBranch: %s\nBase: %s %s\n' "$root" "${branch#refs/heads/}" "$base" "$sha"
+echo 'Attach this verified checkout to the original chat before continuing.'

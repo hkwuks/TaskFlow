@@ -146,41 +146,15 @@ does not prove a Skill invocation; use the explicit declaration for actual Skill
 use when no independent host event is observable. Real-host delivery remains
 to be verified.
 
-### Codex project Action for worktrees
+### Codex worktree relocation
 
-In a local Codex chat, use `bash <hooks>/task-workspace start <type>/<slug> [base]` from the intended project's base checkout when the current chat permits that worktree path. Set `TASKFLOW_WORKTREE_DIR` when the project specifies a worktree directory name. Follow the chat's placement rules when requesting approval for Git metadata writes. After success, link the verified checkout and use its path in subsequent commands in the same chat.
+On Windows in a Codex desktop chat, from the main project checkout run `TASKFLOW_CODEX_DESKTOP=1 bash <hooks>/task-workspace start <type>/<slug> <base>`. Reuse of a released project worktree is attempted first. Set `TASKFLOW_CODEX_WORKTREE_ROOT` to the host-specified worktree root when it differs from `$CODEX_HOME/worktrees`, and keep it set through relocation. When a temporary checkout is created, attach it to the current chat, then run `bash <hooks>/task-workspace relocate <temporary-checkout> <base>` from the main checkout. If `TASKFLOW_WORKTREE_DIR` selected a custom project directory at start, set it to the same value for relocation. Attach the relocated checkout, remove the stale temporary attachment, verify the new attachment, path, branch and TaskFlow owner, and tell the user before writing task files.
 
-When the user needs to trigger creation and the host allows that operation, add one **TaskFlow worktree** Action through the [native project Action interface](https://learn.chatgpt.com/docs/environments/local-environment#actions). From the TaskFlow installation that will service the Action, print the appropriate command:
+The relocation validates the base and owner, holds the worktree ledger lock, copies and verifies files, repairs the Git worktree link, checks again before removing the temporary source, and updates the owner and base receipt. Verify that no other process is writing to the source before relocation; the TaskFlow ledger cannot detect unrelated external writers. Explicit ACL rules, owner, file attributes and file timestamps are checked. Inherited ACL rules follow the destination parent, as for a cross-volume Windows move. Existing targets, initialized submodules, links and alternate data streams are refused. Old Action requests are retained and require manual inspection.
 
-```bash
-bash <hooks>/task-workspace action command unix
-bash <hooks>/task-workspace action command windows
-```
+If relocation stops, preserve both paths and the `relocation.pending` record in the worktree Git metadata. If the original source remains and the target is complete, rerun the same command with `--resume` before the source argument. If the source was removed after target ownership was recorded, pass the target path instead. Incomplete copies and other missing-source states require manual inspection. Do not delete either path merely to make a retry pass. The new path must be attached to the original chat before the task continues.
 
-Generate the Windows command from Git Bash for a PowerShell integrated terminal. Use the Unix command for a Bash-compatible terminal. Add the command to the existing project's Actions in **Settings → Worktrees → Environments** in Codex, then save through that settings page. The command names an exact TaskFlow installation and contains no task-specific values. If that installation is moved or removed, regenerate the command from the active installation and replace this Action's command through the app. Existing actions and environment settings stay in the original configuration.
-
-From a Git checkout of the intended project, including its declared subproject when applicable, prepare the request before asking the user to click:
-
-```bash
-TASKFLOW_SESSION_ID=<codex-chat-id> bash <hooks>/task-workspace action prepare feature/<slug> <base>
-```
-
-Set `TASKFLOW_WORKTREE_DIR` at preparation if the project specifies a worktree directory name. Prepare applies the same resolution as the direct entry and records the selected directory in the request. TaskFlow keeps requests in the base checkout's ignored `.taskflow/local/codex-actions/` directory. The terminal uses the prepared directory during creation and verification. Share the branch, base and directory with the user before they click **TaskFlow worktree**.
-
-The Action chooses the matching request when the terminal exposes `CODEX_THREAD_ID`. With no chat ID and multiple candidates, it lists their branches, bases, projects, chats and directories. If an older request was prepared in `.worktrees/.taskflow-codex/`, prepare it again from the original chat. Keep and verify any existing worktree there through the normal TaskFlow continuation.
-
-The Action runs the existing start command and reports baseline or Git errors in its terminal. Resolve the error and click again. A fast-forward preserves the saved local base commit. If a rewrite drops that commit, verify the new history in the original chat and prepare again. If a previous attempt produced a worktree that still matches the request and TaskFlow's recorded session and baseline, the Action returns it directly. A partial or conflicting checkout needs inspection in the original chat. If a terminated process left a request lock and the Action reports it, verify the recorded terminal process has stopped and the requested Git state is understood before removing that one lock file.
-
-On Windows, the top bar may omit the Action. After saving the project environment, open `Ctrl+Shift+P` in the original chat and search for **Run: TaskFlow worktree**. If the command menu has no entry, the user can submit the generated command in that chat's integrated terminal. The terminal uses the same request and verification path.
-
-Back in the original chat, run `task-workspace action status` with that same session ID. Use the printed workspace and project paths only after success. An attachment links the existing checkout when that capability is present. Set subsequent tool working directories explicitly and continue TaskFlow from the verified location. After taking over the verified checkout, or when the user cancels the request, use `task-workspace action clear` with the original chat ID. It clears only that chat's request and leaves the Git checkout and ownership to the normal workflow.
-
-| Host | Entry |
-| --- | --- |
-| Codex desktop | Use `task-workspace start` when the current chat permits the project worktree path. Use the configured project Action when the user needs to trigger creation and the host allows it. Verify the terminal and chat ID behavior for the project. |
-| Codex CLI | Use the existing `task-workspace start` entry. The project Action belongs to the desktop interface. |
-| Claude Code, CodeBuddy, dsh, Trae | Use the existing `task-workspace start` entry. The Codex project Action adds no host integration for these agents. |
-
+Codex CLI, Claude Code, CodeBuddy, dsh and Trae continue to use the standard `task-workspace start` entry. They do not use the Windows desktop relocation path.
 ### dsh specifics
 
 dsh runs the hook through its own first-party Claude Code bridge
@@ -432,7 +406,7 @@ repo-root/
         ├── ledger-lock                 # nonblocking guard for task evidence and handoff
         ├── branch-base               # verify selected local base against live target
         ├── task-workspace            # resolve confirmed Todo identity and workspace
-        ├── codex-worktree-action     # prepare and verify a Codex worktree Action request
+        ├── codex-relocate-worktree   # move a Codex checkout into the project
         ├── start-worktree            # reuse an eligible archive or create the workspace
         ├── worktree-owner            # per-session membership, release and checked takeover
         ├── worktree-archive          # shared archive association and local commit retention
@@ -459,7 +433,7 @@ repo-root/
         ├── test-reuse-worktree        # archived worktree reuse fixture
         ├── test-project-scope         # project declaration and routing fixture
         ├── test-project-workspace     # scoped continuation, checkpoints, archive and handoff fixture
-        ├── test-codex-worktree-action # request routing, worktree creation and repeat execution fixture
+        ├── test-codex-relocate.ps1   # Windows file-copy fixture
         ├── capability-context           # capture task, stage, session and invocation context
         ├── capability-valid             # validate attributed stage releases
         ├── capability-records           # read effective stage records and corrections
@@ -570,7 +544,7 @@ A write timeout can mean success or failure. Inspect the recorded operation befo
 
 ### Reporting the selected worktree
 
-The workspace result identifies `Worktree origin: reused`, `created`, or `existing` when that fact is known. After a successful direct selection or handoff, the Agent tells the user in chat whether a worktree was reused and gives the verified path and branch. A continued task is described as an existing workspace. For Codex Action, read the verified `status` result in the original chat, then report it. If origin is unknown, share the verified path and branch without inferring reuse. A failed operation has no successful reuse announcement. This instruction applies to Claude Code, Codex, CodeBuddy, dsh, and Trae through the shared TaskFlow workflow.
+The workspace result identifies `Worktree origin: reused`, `created`, or `existing` when that fact is known. After a successful direct selection or handoff, the Agent tells the user in chat whether a worktree was reused and gives the verified path and branch. A continued task is described as an existing workspace. For Codex relocation, attach and verify the relocated checkout in the original chat before reporting it. If origin is unknown, share the verified path and branch without inferring reuse. A failed operation has no successful reuse announcement. This instruction applies to Claude Code, Codex, CodeBuddy, dsh, and Trae through the shared TaskFlow workflow.
 
 ### Archived worktree handoff
 

@@ -15,6 +15,11 @@ owner_identity
 taskflow_project_resolve "$PWD" || { echo "${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}" >&2; exit 1; }
 root="$TASKFLOW_PROJECT_GIT_ROOT"
 [ -n "$root" ] || { echo 'Choose a Git checkout before starting a worktree.' >&2; exit 1; }
+for old_store in "$root/.taskflow/local/codex-actions" "$root/.worktrees/.taskflow-codex"; do
+  if [ -d "$old_store" ] && compgen -G "$old_store/*.request" >/dev/null; then
+    printf 'Old Codex Action requests exist in %s. Preserve and inspect them manually.\n' "$old_store" >&2
+  fi
+done
 project_relative="$TASKFLOW_PROJECT_RELATIVE"
 [ ! -f "$(git -C "$root" rev-parse --absolute-git-dir)/commondir" ] || { echo 'Run start-worktree from the base checkout.' >&2; exit 1; }
 bash "$HERE/repo-rules" preflight --root "$TASKFLOW_PROJECT_ROOT" >&2
@@ -63,13 +68,28 @@ done <<< "$trees"
 [ ! -e "$target" ] && [ ! -L "$target" ] || { echo 'Target worktree path exists.' >&2; exit 1; }
 echo 'No eligible released archive in the selected worktree directory; creating a worktree.' >&2
 [ "$(git -C "$root" rev-parse --verify "refs/heads/$base^{commit}")" = "$sha" ] || { echo 'Base moved during workspace selection; retry.' >&2; exit 1; }
-git -C "$root" worktree add -b "$new_branch" "$target" "$sha"
-root="$(git -C "$target" rev-parse --show-toplevel)"
+created_target="$target"
+if [ "${TASKFLOW_CODEX_DESKTOP:-}" = 1 ]; then
+  command -v cygpath >/dev/null || { echo 'Codex relocation currently requires Windows Git Bash.' >&2; exit 1; }
+  codex_home="${CODEX_HOME:-$HOME/.codex}"
+  managed_root="$(cygpath -am "${TASKFLOW_CODEX_WORKTREE_ROOT:-$codex_home/worktrees}")"
+  repo_name="${root##*/}"
+  [ -n "$repo_name" ] && [ "$repo_name" != . ] && [ "$repo_name" != .. ] || { echo 'Invalid repository directory name.' >&2; exit 1; }
+  created_target="$managed_root/$slug/$repo_name"
+  [ ! -e "$created_target" ] && [ ! -L "$created_target" ] || { echo 'Codex worktree path exists.' >&2; exit 1; }
+fi
+git -C "$root" worktree add -b "$new_branch" "$created_target" "$sha"
+root="$(git -C "$created_target" rev-parse --show-toplevel)"
 gitdir="$(git -C "$root" rev-parse --absolute-git-dir)"
 taskflow_ledger_acquire "$gitdir" || { echo "Created $root; inspect ownership and verify the base before planning." >&2; exit 1; }
 trap taskflow_ledger_release EXIT
 owner_load && [ "$branch" = "refs/heads/$new_branch" ] && [ "$head" = "$sha" ] &&
   taskflow_project_claim "$gitdir" "$project_relative" &&
   owner_join yes && entry_record "$base" "$sha" created || { echo 'Created worktree; could not register its verified start.' >&2; exit 1; }
+if [ "${TASKFLOW_CODEX_DESKTOP:-}" = 1 ]; then
+  printf 'Worktree origin: created\nTemporary Codex workspace: %s\nTarget workspace: %s\nBranch: %s\nBase: %s %s\n' "$root" "$target" "$new_branch" "$base" "$sha"
+  echo 'Attach the temporary checkout, then run task-workspace relocate from the main project checkout. Attach the relocated checkout before writing.'
+  exit 0
+fi
 printf 'Worktree origin: created\nTask workspace: %s\nBranch: %s\nBase: %s %s\n' "$target" "$new_branch" "$base" "$sha"
 [ -z "$project_relative" ] || printf 'Task project: %s/%s\n' "$target" "$project_relative"

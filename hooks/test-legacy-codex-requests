@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[ "$#" -eq 1 ] || exit 2
+fixture="$1"
+[ ! -e "$fixture" ] || exit 2
+mkdir -p "$fixture/.taskflow/local/codex-actions" "$fixture/.worktrees/.taskflow-codex"
+fixture="$(cd "$fixture" && pwd -P)"
+HERE="$(cd "$(dirname "$0")" && pwd -P)"
+git -C "$fixture" init -q
+display_root="$(git -C "$fixture" rev-parse --show-toplevel)"
+printf 'new request\n' > "$fixture/.taskflow/local/codex-actions/new.request"
+printf 'old request\n' > "$fixture/.worktrees/.taskflow-codex/old.request"
+if (cd "$fixture" && TASKFLOW_SESSION_ID=fixture bash "$HERE/task-workspace" start fix/example main) > "$fixture/output" 2>&1; then
+  echo 'FAIL unborn repository unexpectedly started' >&2; exit 1
+fi
+grep -F "$display_root/.taskflow/local/codex-actions" "$fixture/output" >/dev/null
+grep -F "$display_root/.worktrees/.taskflow-codex" "$fixture/output" >/dev/null
+[ "$(cat "$fixture/.taskflow/local/codex-actions/new.request")" = 'new request' ]
+[ "$(cat "$fixture/.worktrees/.taskflow-codex/old.request")" = 'old request' ]
+echo 'PASS old Codex requests reported and preserved'
