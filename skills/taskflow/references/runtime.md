@@ -407,6 +407,7 @@ repo-root/
         ├── branch-base               # verify selected local base against live target
         ├── task-workspace            # resolve confirmed Todo identity and workspace
         ├── codex-relocate-worktree   # move a Codex checkout into the project
+        ├── codex-relocate-files.ps1  # copy and verify Windows worktree files
         ├── start-worktree            # reuse an eligible archive or create the workspace
         ├── worktree-owner            # per-session membership, release and checked takeover
         ├── worktree-archive          # shared archive association and local commit retention
@@ -434,6 +435,8 @@ repo-root/
         ├── test-project-scope         # project declaration and routing fixture
         ├── test-project-workspace     # scoped continuation, checkpoints, archive and handoff fixture
         ├── test-codex-relocate.ps1   # Windows file-copy fixture
+        ├── test-codex-relocate-integration.ps1 # Windows relocation fixture
+        ├── test-legacy-codex-requests # preserve and report old requests
         ├── capability-context           # capture task, stage, session and invocation context
         ├── capability-valid             # validate attributed stage releases
         ├── capability-records           # read effective stage records and corrections
