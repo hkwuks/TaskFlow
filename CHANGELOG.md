@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## [1.3.10] — 2026-12-14
+
+### Changed
+
+- Reuse an eligible project worktree first. On Windows Codex Desktop, create and attach a worktree in the host location when necessary, then relocate it into the project and reattach it.
+- Remove the Codex project Action fallback. Existing Action requests are reported and preserved for manual inspection.
+- Guard relocation with ownership checks, a recovery journal, Git repair and verification before source cleanup.
+
+### Installation
+
+- Both marketplace catalogs and the pinned commands in the English and Chinese READMEs use the single `v1.3.10` tag.
+
+### Verification
+
+- The [main Hooks workflow](https://github.com/hkwuks/TaskFlow/actions/runs/49314545238) passed on `ca5a7de9c623d565e45d4bc91d033504ac54dc2a` across Ubuntu, macOS and Windows; macOS passed on the second attempt after the first was cancelled while awaiting a runner.
+- Real Windows cross-volume migration, Git repair, recovery and Codex chat attachment were tested. The other four host entry points were checked with fixtures, not live chats.
+- Initialized submodules, symbolic links, hard links and alternate data streams stop relocation while preserving the source. External writers must be stopped; inherited ACLs follow the destination parent.
+- This release commit changes version metadata, installation examples, marketplace references and this changelog only.
+
+### Release
+
+- Tag `v1.3.10` selects the same release snapshot in both marketplace catalogs.
+
 ## [1.3.9] — 2026-12-13
 
 ### Changed
