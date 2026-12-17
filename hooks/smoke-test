@@ -8647,5 +8647,6 @@ kd_set_plan "$kd_task" '- [PRD] `some:DeclaredDebugger` — purpose: probe; outc
 printf '\n%s\n\n%s\n' '## Capability Contributions' '- [PRD] `some:DeclaredDebugger` | prd.md#Requirements | Isolate the condition that triggers the defect.' >> "$kd_task/plan.md"
 bash "$HERE/task" approve 2026-01-01-kd-defect --root "$kdw" >/dev/null 2>&1 || { echo 'FAIL an observed capability containing Declared was misclassified' >&2; exit 1; }
 
+bash "$HERE/test-environment-context"
 bash "$HERE/test-host-parity" "$tmp/host-parity"
 echo "ALL SMOKE PASSED"

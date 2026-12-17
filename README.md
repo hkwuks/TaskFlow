@@ -109,6 +109,8 @@ flowchart TD
 
 TaskFlow guides the Agent to consider useful capabilities at each phase; it does not select a particular tool. Plan Review happens before approval and is separate from the review of the implemented result. Hooks assist where the host supports them, and their coverage differs by host; see [runtime.md](skills/taskflow/references/runtime.md) for the event map and limitations.
 
+Where lifecycle hooks run, TaskFlow can provide a timestamped system and working-directory snapshot at session start and refresh it after a date or directory change. It is not a live clock; storage and host limitations are described in [runtime.md](skills/taskflow/references/runtime.md#environment-snapshots).
+
 ## Optional remote Issue Todos
 
 A project defaults to local `TaskFlowDocs/todo.md`. To use Issues as the Todo record, configure one or more GitHub or GitLab repositories (including self-hosted instances) and select remote mode. Run these commands from the project repository in Bash; replace the example plugin path with your installed TaskFlow location:

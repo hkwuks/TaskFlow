@@ -13,6 +13,7 @@ taskflow/hooks/
 ├── hooks-dsh.json      # dsh wiring
 ├── hooks-trae.json     # Trae IDE wiring (copied to .trae/hooks.json)
 ├── session-start       # SessionStart entry (extensionless bash)
+├── environment-context # timestamped environment snapshot and private refresh state
 ├── prompt-reminder     # UserPromptSubmit: in-flight task + reinforce pointers + classification question
 ├── session-record      # records the host session id in the selected task
 ├── install-git-hygiene # per-clone Git config: Todo merge driver + local-file excludes
@@ -241,9 +242,9 @@ Codex CLI manual install — copy `hooks-codex.json` to `<repo>/.codex/hooks.jso
 
 CodeBuddy manual install — put the same shape in `.codebuddy/settings.json`
 (project) or `~/.codebuddy/settings.json` (user) and replace the plugin-root
-variable with an absolute path. CodeBuddy runs SessionStart with `source` fixed
-to `startup`; the shared matcher lists `startup` among its alternatives, so it
-matches whatever the host sends.
+variable with an absolute path. The shared matcher accepts the four sources in
+the current CodeBuddy documentation; earlier package inspection observed only
+`startup`. The other sources have not been verified here in a live session.
 
 dsh manual install — there is none to speak of: mounting the hook means mounting
 a plugin. Add the repository as a bundle and let `dsh/index.js` do it.
@@ -296,6 +297,15 @@ above is the one this repository documents.
 
 ## Scope / safety
 
+- `environment-context` emits an environment snapshot at SessionStart and on the
+  first prompt after a local-date or session-directory change. Its timestamp is
+  not a live clock. When available, the host's private plugin data directory
+  stores one date and directory per host/session; otherwise a Git worktree's
+  private Git metadata is used. Entries are not automatically removed. A missing
+  ID or unavailable storage gives startup-only snapshots; Git-local state cannot
+  reliably detect an A→B→A switch across projects. Hook output does not establish
+  that the host delivered it or that the model used it. For host event and trust
+  limitations see `skills/taskflow/references/runtime.md`.
 - `session-start` synchronizes only deterministic routing metadata in
   `TaskFlowDocs/repository-docs/index.md` and, through `session-record`, writes
   one entry in the selected task's `sessions.md` session index, then injects

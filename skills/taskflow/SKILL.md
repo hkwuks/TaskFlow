@@ -489,7 +489,7 @@ A completed, merged task's local branch still needs its own cleanup. Use the ver
 
 Removing the worktree is an alternative only when authorized: verify the remote base, working tree, untracked and ignored data and any retained task records first, then `git worktree remove <path>` and clean up a verified merged branch with `git branch -d <branch>`. Never force removal. `hooks/repository-check` reports candidates and uncertainty; it neither deletes nor proves that a worktree is safe to reuse.
 
-Host/harness hooks may run as side effects during the flow but are bounded by [runtime.md](references/runtime.md): they never write core documents, never approve, and only update Todo triage metadata or inject derived context. Do not let a hook's presence skip the approval gate or expand scope.
+Host/harness hooks may run as side effects during the flow but are bounded by [runtime.md](references/runtime.md): they never write core documents or approve. Their permitted bookkeeping includes a private environment-snapshot cache. Do not let a hook's presence skip the approval gate or expand scope.
 
 Publishing, merging, deployment, or delivery processes managed by other tools are external to this framework. They may be not applicable and do not replace `completed` or `TaskFlowDocs/achieved/`.
 
@@ -505,7 +505,7 @@ Only one named owner may write `prd.md`, `spec.md`, `plan.md`, or `reference/ind
 - Do not put secrets, tokens, private data, or unauthorized sensitive material in any task artifact, snapshot, or patch; use redacted placeholders.
 - Restore historical file versions only in a new temporary restore root; never overwrite the current task directory.
 - Design documents may stay out of Git: file-mode `old/vN/` archival remains a valid recovery store. See [versioning-and-recovery.md](references/versioning-and-recovery.md).
-- Host/harness hooks may update Todo triage metadata, deterministically maintain repository-document index metadata, and inject derived session-start routing/state context, but never create, rewrite, or delete core task documents or source policies, and never approve. See [runtime.md](references/runtime.md).
+- Host/harness hooks may update Todo triage metadata, deterministically maintain repository-document index metadata, cache minimal environment-snapshot state, and inject derived context, but never create, rewrite, or delete core task documents or source policies, and never approve. See [runtime.md](references/runtime.md).
 - Other tools are allowed to manage their own configuration and lifecycle. This skill only specifies how their task-related outputs integrate with this framework.
 - A task ID is `YYYY-MM-DD-short-slug`; keep it stable after creation. Resolve same-day slug collisions with a suffix or a more specific slug. Create a new related task only at the outcome/ownership boundary defined in Existing-task-first selection.
 

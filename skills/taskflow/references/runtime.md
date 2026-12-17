@@ -47,6 +47,7 @@ An environment running any other agent host needs no hooks: it continues with th
 | --- | --- | --- | --- | --- | --- |
 | Session-start state summary (derived, non-authoritative) | `SessionStart` → `additionalContext` | `SessionStart` → `additionalContext` | `SessionStart` → `hookSpecificOutput.additionalContext` | `agent/session-start` → `hookSpecificOutput.additionalContext` | `SessionStart` → `hookSpecificOutput.additionalContext` |
 | Per-prompt in-flight task reminder (derived, non-authoritative) | `UserPromptSubmit` → `hookSpecificOutput.additionalContext` | `UserPromptSubmit` → `hookSpecificOutput.additionalContext` (added as developer context) | `UserPromptSubmit` → `hookSpecificOutput.additionalContext` | `agent/pre-step` → the bridge runs the configured `UserPromptSubmit` command, so the same event name and envelope | `UserPromptSubmit` → `hookSpecificOutput.additionalContext` |
+| Environment snapshot (derived, non-authoritative) | SessionStart and UserPromptSubmit | SessionStart and UserPromptSubmit | SessionStart and UserPromptSubmit | session-start and pre-step via bridge | SessionStart and UserPromptSubmit |
 | Cross-platform launcher | `run-hook.cmd` (polyglot, finds Git Bash on Windows) | `commandWindows` in `hooks-codex.json` | `run-hook.cmd` is not needed; `hooks-codebuddy.json` calls `bash` directly | `run-hook.cmd`, reached through dsh's `bash -c` seam | `run-hook.cmd` behind an explicit `bash`; no `commandWindows` equivalent, so Windows uses `& '<path>\hooks\run-hook.cmd'` |
 | Bookkeeping guardrail (never decides) | `PostToolUse` / `PostToolBatch` | `PostToolUse` | `PostToolUse` | `tools/post-execute` | `PostToolUse` |
 | End-of-turn feedback | `Stop` / `SubagentStop` | `Stop` / `SubagentStop` | `Stop` / `SubagentStop` | `agent/turn-stopping` / `subagent/end` | `Stop` (with `loop_limit`); no subagent tool event |
@@ -193,7 +194,7 @@ CodeBuddy follows the Claude Code hook contract closely enough that `session-sta
 
 Two further facts about this host belong here because they change what "installed" means, and both are documented rather than measured:
 
-- **SessionStart source.** CodeBuddy runs SessionStart with `source` fixed to `startup`. The shared `startup|resume|clear|compact` matcher lists `startup` among its alternatives, so it matches a host that only ever sends that one value.
+- **SessionStart source.** The previously inspected CodeBuddy package used a `startup` source. The current [CodeBuddy hook reference](https://www.codebuddy.ai/docs/cli/hooks) documents `startup`, `resume`, `clear`, and `compact`; those additional sources have not been verified in a live CodeBuddy session here. The shared matcher accepts all four.
 - **The panel is the gate.** Hooks the user did not register through `/hooks` are not trusted — the docs call the panel "the authoritative entry point" and say external file edits need confirming there before taking effect. A plugin's `hooks/hooks.json` is exempt from the frontmatter gate that guards Agent/Skill-declared hooks, but not from that review. So wiring the gate pair here does not mean it runs: the install notes carry the confirmation step.
 
 `.codebuddy-plugin/` names the host's own manifest and catalog explicitly, so the two entry points are visible in the tree rather than inferred from `.claude-plugin/`.
@@ -250,6 +251,7 @@ The first run on Trae either confirms it or corrects it.
 A hook MAY:
 - update a `TaskFlowDocs/todo.md` item's triage metadata (status, priority, date, `Next`) — Todo is triage metadata only;
 - inject a derived, clearly non-authoritative context summary (e.g. the SessionStart state summary, or the per-prompt in-flight task reminder, which names the task, its phase, approval and next Step and asks the Agent to classify the incoming instruction — it never classifies, records, or edits anything);
+- store the last snapshot date and session directory in the private cache described under Environment snapshots, without modifying task documents;
 - maintain the selected task's `sessions.md` session index from the host event: one entry per session, limited to the session id, agent/platform, availability, started/last-active timestamps, code working directory, task artifact directory, and Task version/phase. `Last completed`, `Next step`, and `Notes` stay Agent-owned; the hook never creates the entry in another task, never touches `TaskFlowDocs/achieved/`, and never marks a session `closed`;
 - record a real capability invocation in the task worktree's evidence store, and refuse a stage document's first body write until one was recorded for that stage (`capability-evidence`, `capability-gate`);
 - run one of the single-command transition scripts below.
@@ -278,6 +280,29 @@ host integrations use the same hooks and CLI checks. A delivered reminder is
 evidence of routing. Review the Plan and recorded target results to see where
 the rules were applied.
 
+## Environment snapshots
+
+The independent `environment-context` hook emits a timestamped snapshot of the
+system, session cwd and available Git worktree root at SessionStart. It emits
+again on UserPromptSubmit only when the local date or cwd changes. The time is
+the sampling instant, not a live clock, and the hook's Bash runtime need not be
+the user's command shell. It does not grant permission for writes outside the
+authorized project. Where a host does not send cwd the process cwd is a fallback,
+not proof of the target project.
+
+State consists of the last date and cwd, keyed by host and safe session ID. It
+is stored in the host's `PLUGIN_DATA` or `CLAUDE_PLUGIN_DATA`, otherwise the Git
+worktree's private `taskflow/environment-context` metadata directory. Creation
+uses restrictive permissions where supported; there is no automatic cleanup.
+Missing ID or storage yields startup-only output. Local Git state cannot track a
+return to an earlier project across worktrees; shared plugin data can. Concurrent
+events can produce duplicate snapshots and output is not a delivery receipt.
+Host trust and session event coverage remain as documented above: Trae's recorded
+documentation exposes startup only; CodeBuddy's current documentation lists
+additional sources while its previously inspected package used startup. A
+post-compaction refresh is therefore not guaranteed without live verification.
+Test events do not prove live delivery.
+
 ## SessionStart state summary
 
 Purpose: on session start or resume, maintain the repository-document routing record and give the Agent compact derived routes/state. The index is authoritative for routing/check metadata; routed source documents remain authoritative for policy content.
@@ -302,7 +327,7 @@ Windows uses the same Bash implementation through `run-hook.cmd`; PowerShell and
 
 ## Single-command transitions
 
-Run explicitly by the Agent as one operation. Only SessionStart summary injection, the per-prompt reminder, the sessions index, and the pre-write gate (Claude Code, Codex CLI, CodeBuddy, and Trae) are automatically wired; no write command binds to `UserPromptSubmit`, `PostToolUse`, or `Stop`. `UserPromptSubmit` is bound, but only to `prompt-reminder`, which reads state and emits context — it is not a write command and it changes nothing.
+Run explicitly by the Agent as one operation. Lifecycle hooks also include the independent environment snapshot on SessionStart and UserPromptSubmit. It only updates its private snapshot cache; `prompt-reminder` itself remains read-only. No core task transition binds to `UserPromptSubmit`, `PostToolUse`, or `Stop`.
 
 `prompt-reminder` derives task state from `summarize-state`. A Git checkout with no prior TaskFlow records gets a short intake reminder on each prompt. It tells the primary agent to interpret confirmations using the preceding plan and register before writing a repository deliverable or delegating implementation. The reminder itself creates no Todo and triggers no remote request. In a recorded checkout with no active task, the entrance context also guides backend and capability selection; a single `planning` task gets a short phase-specific capability reminder. `in_progress` and `checking` retain the existing change-event reminder. Multiple active tasks in a base checkout get workspace-selection guidance. A single ready task, ambiguous tasks in a linked worktree, an invalid event, or an unavailable working directory produce no reminder. A valid cwd outside Git receives the same conditional guidance as a fresh checkout: use or register the task in the target project when the planned action requires TaskFlow. Successful `task promote` also prints one short capability-selection hint in its normal command output. No tool-call watcher or new state is added; if the agent bypasses `promote` and ignores the entrance hint, this does not guarantee a mid-turn correction.
 

@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/.." && pwd)"
+mkdir -p "$ROOT/.tmp"
+tmp="$(mktemp -d "$ROOT/.tmp/environment-context-test.XXXXXXXX")"
+case "$tmp" in "$ROOT"/.tmp/environment-context-test.*) ;; *) exit 1 ;; esac
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/data" "$tmp/a" "$tmp/b" "$tmp/bin" "$tmp/中文 space"
+cat > "$tmp/bin/date" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  +%Y-%m-%d) printf '%s\n' "${TEST_DAY:?}" ;;
+  *) printf '%s 09:15:00 +0800\n' "${TEST_DAY:?}" ;;
+esac
+EOF
+chmod +x "$tmp/bin/date"
+export PATH="$tmp/bin:$PATH" PLUGIN_DATA="$tmp/data" TEST_DAY=2026-12-17
+event() {
+  local kind="$1" dir="$2" sid="$3" host="${4:-unknown}" source="${5:-startup}" escaped
+  escaped="${dir//\\/\\\\}"
+  escaped="${escaped//\"/\\\"}"
+  printf '{"hook_event_name":"%s","cwd":"%s","session_id":"%s","source":"%s"}' "$kind" "$escaped" "$sid" "$source" |
+    bash "$HERE/environment-context" "$host"
+}
+fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+first="$(event SessionStart "$tmp/a" one)" || fail 'startup failed'
+case "$first" in *2026-12-17*"$tmp/a"*) ;; *) fail 'startup snapshot missing date or cwd' ;; esac
+printf '%s' "$first" | bash "$HERE/json-field" additionalContext hookSpecificOutput.additionalContext >/dev/null || fail 'invalid JSON output'
+case "$first" in *'+0800'*'system:'*'session cwd:'*) ;; *) fail 'snapshot fields missing' ;; esac
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) case "$first" in *'Windows (Git Bash)'*) ;; *) fail 'Windows system mislabeled' ;; esac ;;
+esac
+same="$(event UserPromptSubmit "$tmp/a" one)" || fail 'same-day event failed'
+[ -z "$same" ] || fail 'same-day prompt repeated snapshot'
+printf 'corrupt state\n' > "$tmp/data/environment-context/unknown-s-one"
+[ -n "$(event UserPromptSubmit "$tmp/a" one)" ] || fail 'corrupt state did not refresh'
+TEST_DAY=2026-12-18
+next="$(event UserPromptSubmit "$tmp/a" one)" || fail 'next day failed'
+case "$next" in *2026-12-18*) ;; *) fail 'next-day snapshot missing' ;; esac
+[ -n "$(event UserPromptSubmit "$tmp/b" one)" ] || fail 'changed cwd did not refresh'
+[ -n "$(event UserPromptSubmit "$tmp/a" one)" ] || fail 'return to cwd did not refresh'
+[ -n "$(event UserPromptSubmit "$tmp/a" two)" ] || fail 'second session suppressed'
+[ -n "$(event UserPromptSubmit "$tmp/a" two codex)" ] || fail 'second host suppressed'
+[ -n "$(event SessionStart "$tmp/a" one unknown resume)" ] || fail 'resume did not refresh'
+[ -n "$(event SessionStart "$tmp/a" one unknown compact)" ] || fail 'compaction did not refresh'
+[ -n "$(event UserPromptSubmit "$tmp/中文 space" one)" ] || fail 'Unicode cwd did not refresh'
+event UserPromptSubmit "$tmp/a" concurrent-a > "$tmp/out-a" & a=$!
+event UserPromptSubmit "$tmp/b" concurrent-b > "$tmp/out-b" & b=$!
+wait "$a" || fail 'first parallel session failed'
+wait "$b" || fail 'second parallel session failed'
+[ -s "$tmp/out-a" ] && [ -s "$tmp/out-b" ] || fail 'parallel sessions interfered'
+no_id="$(event SessionStart "$tmp/a" '')"
+case "$no_id" in *'Automatic prompt refresh is unavailable'*) ;; *) fail 'missing ID did not explain degraded startup' ;; esac
+[ -z "$(event UserPromptSubmit "$tmp/a" '')" ] || fail 'missing ID repeated a prompt'
+bad="$(printf '{bad' | bash "$HERE/environment-context")" || fail 'invalid input blocked the prompt'
+[ -z "$bad" ] || fail 'invalid event produced context'
+printf 'not a directory\n' > "$tmp/unusable"
+PLUGIN_DATA="$tmp/unusable" event SessionStart "$tmp/a" storage >/dev/null || fail 'bad storage blocked startup'
+[ -z "$(PLUGIN_DATA="$tmp/unusable" event UserPromptSubmit "$tmp/a" storage)" ] || fail 'bad storage did not degrade'
+mkdir -p "$tmp/data/environment-context/unknown-s-directory"
+[ -z "$(event UserPromptSubmit "$tmp/a" directory)" ] || fail 'directory used as a state file'
+git -C "$tmp/a" init -q
+PLUGIN_DATA='' CLAUDE_PLUGIN_DATA='' event SessionStart "$tmp/a" fallback >/dev/null || fail 'Git fallback failed'
+[ -f "$tmp/a/.git/taskflow/environment-context/unknown-s-fallback" ] || fail 'Git fallback state missing'
+[ -z "$(PLUGIN_DATA='' CLAUDE_PLUGIN_DATA='' event UserPromptSubmit "$tmp/a" fallback)" ] || fail 'Git fallback did not suppress repeat'
+for pair in hooks.json:claude-code hooks-codex.json:codex hooks-codebuddy.json:codebuddy hooks-dsh.json:dsh hooks-trae.json:trae; do
+  config="${pair%%:*}" host="${pair#*:}"
+  awk -v host="$host" '
+    /"SessionStart": \[/ {event="start"}
+    /"UserPromptSubmit": \[/ {event="prompt"}
+    /"PreToolUse": \[/ {event=""}
+    /environment-context/ && index($0, host) {seen[event]=1}
+    END {exit !(seen["start"] && seen["prompt"])}
+  ' "$HERE/$config" || fail "$config does not wire both lifecycle events with its host identity"
+  if [ "$host" != trae ]; then
+    awk '/"SessionStart": \[/ {start=1} /"UserPromptSubmit": \[/ {start=0} start && /"matcher"/ {matcher=$0} start && /environment-context/ && matcher ~ /resume/ && matcher ~ /compact/ {found=1} END {exit !found}' "$HERE/$config" || fail "$config does not match resume and compact"
+  fi
+  out="$(CLAUDE_PLUGIN_ROOT='' event SessionStart "$tmp/a" "wire-$host" "$host")" || fail "$host startup failed"
+  context="$(printf '%s' "$out" | bash "$HERE/json-field" hookSpecificOutput.additionalContext)" || fail "$host output invalid JSON"
+  case "$context" in *'Environment snapshot captured'*) ;; *) fail "$host context missing" ;; esac
+done
+printf 'PASS: environment context lifecycle\n'
