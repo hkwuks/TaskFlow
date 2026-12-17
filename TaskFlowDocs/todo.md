@@ -35,6 +35,21 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 优化主分支 CI 安全复用及 Windows 测试耗时
+
+- ID: TF-20261217-341703
+- Status: in_progress
+- Priority: normal
+- Owner: Unknown
+- Source: 用户确认先按变更分类与安全复用优化，再评估 Windows 并行。
+- Kind: capability
+- Added: 2026-12-17
+- Updated: 2026-12-17
+- Goal: 优化主分支 CI 安全复用及 Windows 测试耗时
+- Task: `TaskFlowDocs/2026-12-17-ci-optimization/`
+- Initial files: plan.md=f41b160304b3ef07d38fe45119ab48a0d21dc8f9f59a2c46fb70dbd824a5c543 prd.md=30450d014f343370fd14369f20c6731e6ff7acf0eddd9257b8720fcef1d85cb6 spec.md=3e6901bb1ab99b9e8e0621ef32adfccf2bfb3fb5d2b1c2391935096d0117d081
+- Next action: Complete PRD / Spec / Plan and request approval.
+
 ## 通过宿主钩子按会话、日期和工作目录变化提供环境快照，
 
 - ID: TF-20261217-0292a1

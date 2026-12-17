@@ -41,6 +41,59 @@ def context():
     return result
 
 
+def trusted_main_baseline(candidate, expected_head):
+    """Accept only a completed successful push on main for the exact base."""
+    return (isinstance(candidate, dict) and bool(SHA.fullmatch(expected_head))
+            and candidate.get("event") == "push"
+            and candidate.get("head_branch") == "main"
+            and candidate.get("head_sha") == expected_head
+            and candidate.get("status") == "completed"
+            and candidate.get("conclusion") == "success")
+
+
+RELEASE_PATHS = frozenset((
+    ".claude-plugin/marketplace.json", ".claude-plugin/plugin.json",
+    ".codebuddy-plugin/marketplace.json", ".codebuddy-plugin/plugin.json",
+    ".codex-plugin/plugin.json", "package.json", "CHANGELOG.md",
+    "README.md", "README.zh-CN.md",
+))
+
+
+def reusable_release_push(repo, before, head):
+    """Reuse unaffected jobs only for a single metadata-only commit."""
+    empty = {key: False for key in JOBS}
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
+        return empty, ""
+    if not SHA.fullmatch(before) or not SHA.fullmatch(head) or before == "0" * 40:
+        return empty, ""
+    try:
+        parents = run("git", "rev-list", "--parents", "-n", "1", head).decode().split()
+        if parents != [head, before]:
+            return empty, ""
+        raw = run("git", "diff", "--no-renames", "--name-only", "-z", before, head)
+        if not raw.endswith(b"\0"):
+            return empty, ""
+        paths = [p.decode("utf-8") for p in raw[:-1].split(b"\0")]
+        if not paths or not all(p in RELEASE_PATHS for p in paths):
+            return empty, ""
+        runs = api(f"repos/{repo}/actions/workflows/hooks.yml/runs?event=push&branch=main&head_sha={before}&status=success&per_page=20").get("workflow_runs", [])
+        for candidate in runs:
+            if not trusted_main_baseline(candidate, before):
+                continue
+            data = api(f"repos/{repo}/actions/runs/{candidate['id']}/jobs?per_page=100&filter=latest")
+            jobs = data.get("jobs", [])
+            if data.get("total_count") != len(jobs):
+                continue
+            passed = successful_jobs(jobs, before)
+            result = {"smoke": all(n in passed for n in JOBS["smoke"]),
+                      "release": False,
+                      "evals": all(n in passed for n in JOBS["evals"])}
+            if any(result.values()):
+                return result, candidate.get("html_url", "")
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, json.JSONDecodeError):
+        pass
+    return empty, ""
+
 def metadata_matches(meta, candidate, current):
     return (isinstance(meta, dict) and meta.get("repo") == current["repo"]
             and meta.get("pr") == current["pr"] and meta.get("base") == current["base"]
@@ -103,6 +156,8 @@ def archived_entries_only(before, after, deleted, added):
 
 
 def reusable_followup(old, head):
+    if old == head:
+        return True
     diff = ("git", "diff", "--no-renames", "--name-only", "-z")
     raw = run(*diff, old, head)
     todo = b"TaskFlowDocs/todo.md"
@@ -176,6 +231,34 @@ def find_reusable(current):
     return {key: False for key in JOBS}, ""
 
 
+def reusable_merge_push(repo, before, head):
+    """Reuse PR results only for a verified, unchanged two-parent merge."""
+    empty = {key: False for key in JOBS}
+    if (not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo)
+            or not SHA.fullmatch(before) or not SHA.fullmatch(head)):
+        return empty, ""
+    try:
+        parents = run("git", "rev-list", "--parents", "-n", "1", head).decode().split()
+        if len(parents) != 3 or parents[0] != head or parents[1] != before or not SHA.fullmatch(parents[2]):
+            return empty, ""
+        prs = api(f"repos/{repo}/commits/{head}/pulls")
+        if not isinstance(prs, list) or len(prs) != 1:
+            return empty, ""
+        pr = prs[0]
+        if (not pr.get("merged_at") or pr.get("merge_commit_sha") != head
+                or (pr.get("base") or {}).get("sha") != before
+                or (pr.get("head") or {}).get("sha") != parents[2]
+                or ((pr.get("head") or {}).get("repo") or {}).get("full_name") != repo
+                or not str(pr.get("number", "")).isdigit()):
+            return empty, ""
+        # Compare complete trees; conflict resolution or other merge changes fail closed.
+        run("git", "diff", "--quiet", head, parents[2], "--")
+        return find_reusable({"repo": repo, "pr": str(pr["number"]), "base": before,
+                              "head": parents[2], "run": "0"})
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, json.JSONDecodeError):
+        return empty, ""
+
+
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "write":
         with open(sys.argv[2], "w", encoding="utf-8") as out:
@@ -183,7 +266,16 @@ def main():
         return
     result, source = {key: False for key in JOBS}, ""
     try:
-        result, source = find_reusable(context())
+        if len(sys.argv) == 2 and sys.argv[1] == "push":
+            result, source = reusable_release_push(os.environ.get("TF_CI_REPO", ""),
+                                                   os.environ.get("TF_CI_BEFORE", ""),
+                                                   os.environ.get("TF_CI_HEAD", ""))
+            if not any(result.values()):
+                result, source = reusable_merge_push(os.environ.get("TF_CI_REPO", ""),
+                                                     os.environ.get("TF_CI_BEFORE", ""),
+                                                     os.environ.get("TF_CI_HEAD", ""))
+        else:
+            result, source = find_reusable(context())
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, zipfile.BadZipFile, json.JSONDecodeError):
         pass
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
