@@ -7333,8 +7333,8 @@ for cb_pat in '"PreToolUse"' '"matcher": "Write|Edit"' '"PostToolUse"' '"matcher
     || { echo "FAIL hooks/hooks-codebuddy.json is missing $cb_pat"; exit 1; }
 done
 cb_cmds="$(sed -n 's/.*"command": *"\(.*\)".*/\1/p' "$cb_json" | sed 's/\\"/"/g')"
-[ "$(printf '%s\n' "$cb_cmds" | grep -v -F diagnostic-event | grep -c .)" -eq 7 ] \
-  || { echo "FAIL hooks/hooks-codebuddy.json should wire seven hook commands (SessionStart, UserPromptSubmit, PreToolUse, Skill, MCP, external-evidence):"; printf '%s\n' "$cb_cmds"; exit 1; }
+[ "$(printf '%s\n' "$cb_cmds" | grep -v -F diagnostic-event | grep -c .)" -eq 9 ] \
+  || { echo "FAIL hooks/hooks-codebuddy.json should wire nine hook commands, including both environment snapshots:"; printf '%s\n' "$cb_cmds"; exit 1; }
 cb_root="$(cd "$HERE/.." && pwd)"
 cb_run() {  # cb_run <script-name> <event-json>
   cb_cmd="$(printf '%s\n' "$cb_cmds" | grep -F -- "$1" | head -1)"
@@ -7465,8 +7465,8 @@ trae_root="$(cd "$HERE/.." && pwd)"
 # them: left in, `\"path\"` reaches the shell as a word whose characters include
 # two quote marks, and sh reports "not found" for a path that exists.
 trae_cmds="$(sed -n 's/.*"command": *"\(.*\)".*/\1/p' "$trae_json" | sed 's/\\"/"/g')"
-[ "$(printf '%s\n' "$trae_cmds" | grep -v -F diagnostic-event | grep -c .)" -eq 7 ] \
-  || { echo "FAIL hooks/hooks-trae.json should wire seven hook commands (SessionStart, UserPromptSubmit, PreToolUse, Skill, MCP, external-evidence):"; printf '%s\n' "$trae_cmds"; exit 1; }
+[ "$(printf '%s\n' "$trae_cmds" | grep -v -F diagnostic-event | grep -c .)" -eq 9 ] \
+  || { echo "FAIL hooks/hooks-trae.json should wire nine hook commands, including both environment snapshots:"; printf '%s\n' "$trae_cmds"; exit 1; }
 printf '%s\n' "$trae_cmds" | grep -q "CLAUDE_PLUGIN_ROOT='<TASKFLOW_ROOT>'" \
   || { echo "FAIL hooks/hooks-trae.json does not set CLAUDE_PLUGIN_ROOT: Trae would discard the SessionStart context silently"; exit 1; }
 # Trae's matcher is a regex on the normalized tool name, so the gate's own names

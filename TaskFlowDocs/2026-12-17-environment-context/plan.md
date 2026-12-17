@@ -126,6 +126,7 @@
 
 - 2026-12-17：`bash hooks/test-environment-context` 通过；涵盖日界、路径变化、宿主／会话隔离、并发会话、无 ID、无效输入、不可用状态、目录冲突、Git 回退与五宿主信封。
 - 2026-12-17：经 Windows `run-hook.cmd` 重跑专项测试通过，新增 `resume`、`compact` 事件及宿主对应 matcher 断言；Trae 按已记录限制不要求这两个来源。
+- 2026-12-17：针对 CodeBuddy 和 Trae 的钩子数量检查，分别确认原有 7 条加新环境钩子 2 条；两项定向检查、shell 语法和 `git diff --check` 通过。
 - 2026-12-17：`bash hooks/test-host-parity <project-local-fixture>` 通过；Bash 语法和五份 JSON 解析通过，`git diff --check` 通过。
 - 2026-12-17：Codex 配置的 Windows 命令实跑合成事件，启动输出快照、同日下一输入无输出。真实宿主消费尚未确认，见 `reference/host-coverage.md`。
 - 2026-12-17：直接经 Windows `run-hook.cmd test-environment-context` 运行最新测试通过；`TASKFLOW_STDIN_SELFCHECK=1` 下的 Windows 基础生命周期与测试入口通过。该模式不是全量 Windows 回归。
@@ -145,6 +146,7 @@
 - 2026-12-17 v1 — 完整回归暴露既有并发测试的固定 2 秒窗口失效；修正测试层为显式同步，并以无保护反向对照验证断言。
 - 2026-12-17 v1 — 按用户要求停止反复执行整仓库回归，聚焦新钩子行为和接线；补充恢复与压缩事件断言，保留此前全量回归失败的记录。
 - 2026-12-17 v1 — 用户要求先保留未确认的全量回归失败并提交 Draft PR；在 PR 中披露失败与真实宿主验证缺口，不将任务标记为已验收或归档。
+- 2026-12-17 v1 — 同步 CodeBuddy 和 Trae 的钩子数量断言，使其包含新增的两个生命周期钩子；已定向验证。
 
 ## Follow-ups
 
