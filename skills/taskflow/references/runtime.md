@@ -420,6 +420,7 @@ repo-root/
         ├── hooks-trae.json              # Trae wiring (SessionStart + UserPromptSubmit + PreToolUse gate + PostToolUse evidence)
         ├── run-hook.cmd                 # cross-platform launcher (polyglot batch/bash)
         ├── session-start                # SessionStart entry (extensionless bash)
+        ├── environment-context          # timestamped environment snapshots and refresh state
         ├── prompt-reminder              # UserPromptSubmit: in-flight task + reinforce pointers + classification question
         ├── session-record               # records the host session id in the task index
         ├── install-git-hygiene          # per-clone Git config: Todo merge driver + local-file excludes
@@ -504,6 +505,7 @@ repo-root/
         ├── test-research-evidence       # evidence structure and approval regression
         ├── test-capability-contribution # approval and scoped stage correction fixture
         ├── test-host-parity             # synthetic host event and declaration fixture
+        ├── test-environment-context     # environment snapshot and refresh fixture
         ├── smoke-test-windows.ps1       # PowerShell/cmd full lifecycle regression
         ├── test-multi-todo              # shared task and per-item lifecycle regression
         ├── test-version-baseline        # real Git lifecycle regression fixture

@@ -99,6 +99,7 @@ taskflow/hooks/
 ├── test-research-evidence       # evidence structure and approval regression
 ├── test-capability-contribution # approval and scoped stage correction fixture
 ├── test-host-parity    # synthetic host event and capability declaration fixture
+├── test-environment-context # environment snapshot and refresh fixture
 ├── smoke-test-windows.ps1 # Windows PowerShell/cmd lifecycle regression
 ├── test-multi-todo              # shared task and per-item lifecycle regression
 ├── test-version-baseline        # real Git lifecycle regression fixture
