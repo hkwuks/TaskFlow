@@ -1,6 +1,6 @@
 # PRD — CI 优化
 > Task version: v1
-> Status: in_progress
+> Status: checking
 
 ## Goal
 减少主分支重复 CI，保持检查覆盖和证据不足时全量运行。
