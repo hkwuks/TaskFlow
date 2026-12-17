@@ -251,19 +251,19 @@ Starting with `v1.3.1`, one release tag contains both the marketplace catalog an
 When switching an existing Claude Code or Codex marketplace to a specific version, remove its `taskflow` registration in the corresponding host first with `claude plugin marketplace remove taskflow` or `codex plugin marketplace remove taskflow`. Then add the pinned marketplace and install the plugin again. If an administrator manages the Claude Code source, update that setting instead.
 
 ```bash
-claude plugin marketplace add 'https://github.com/hkwuks/TaskFlow.git#v1.3.10'
+claude plugin marketplace add 'https://github.com/hkwuks/TaskFlow.git#v1.3.11'
 claude plugin install taskflow@taskflow
-codex plugin marketplace add hkwuks/TaskFlow --ref v1.3.10
+codex plugin marketplace add hkwuks/TaskFlow --ref v1.3.11
 codex plugin add taskflow@taskflow
 ```
 
 For CodeBuddy, dsh, or Trae, select the version with a Git checkout:
 
 ```bash
-git clone --branch v1.3.10 https://github.com/hkwuks/TaskFlow.git taskflow-v1.3.10
-codebuddy plugin marketplace add ./taskflow-v1.3.10
+git clone --branch v1.3.11 https://github.com/hkwuks/TaskFlow.git taskflow-v1.3.11
+codebuddy plugin marketplace add ./taskflow-v1.3.11
 codebuddy plugin install taskflow@taskflow
-dsh plugin --profile web add ./taskflow-v1.3.10
+dsh plugin --profile web add ./taskflow-v1.3.11
 ```
 
 For Trae, use that checkout when copying the files described below. Keep the checkout if its path is used by your hook configuration.
@@ -286,7 +286,7 @@ Verify it loaded:
 
 ```bash
 claude plugin list
-#   taskflow@taskflow    Version: 1.3.10    Status: ✔ enabled
+#   taskflow@taskflow    Version: 1.3.11    Status: ✔ enabled
 ```
 
 To update an existing installation:
@@ -344,7 +344,7 @@ Verify it loaded:
 ```bash
 codebuddy plugin list
 #   > taskflow@taskflow
-#     Version: 1.3.10
+#     Version: 1.3.11
 #     Scope: user
 #     Status: enabled
 ```

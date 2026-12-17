@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+## [1.3.11] ? 2026-12-17
+
+### Added
+
+- Provide a timestamped environment snapshot at session start and refresh it when the local date or session working directory changes, without repeating it on every prompt.
+- Wire the snapshot into Claude Code, Codex, CodeBuddy, dsh and Trae using their existing hook mechanisms.
+
+### Installation
+
+- Both marketplace catalogs and the pinned commands in the English and Chinese READMEs use the single `v1.3.11` tag.
+
+### Verification
+
+- The [main Hooks workflow](https://github.com/hkwuks/TaskFlow/actions/runs/50020720016) passed on merge commit `c510f484da31b06ab34c8f4ca1076fc66bf362eb` across Ubuntu, macOS and Windows.
+- Synthetic hook event and envelope checks cover five hosts; actual delivery to live host model sessions has not been verified. Trae event support and storage fallback limitations are documented in the archived task.
+- This release commit changes version metadata, installation examples, marketplace references and this changelog only.
+
+### Release
+
+- Tag `v1.3.11` selects the same release snapshot in both marketplace catalogs.
+
 ## [1.3.10] — 2026-12-14
 
 ### Changed
