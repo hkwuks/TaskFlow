@@ -1,6 +1,6 @@
 # 环境快照注入
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Goal
 

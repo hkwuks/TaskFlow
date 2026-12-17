@@ -1,6 +1,6 @@
 # Plan — 会话环境快照
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Spec Pointers
 
@@ -105,20 +105,31 @@
 - Dependencies: Step 2 通过聚焦测试。
 - Files: `skills/taskflow/references/runtime.md`、`hooks/README.md`、`README.md`、`README.zh-CN.md`、测试入口和任务记录。
 - Implementation checklist:
-  - [ ] 对五宿主验证事件及输出；可用时现场验证宿主实际收到上下文，不为测试修改已安装插件或全局配置。
-  - [ ] 运行 `bash hooks/smoke-test` 和 Windows 可用的 `hooks/smoke-test-windows.ps1`；记录未运行及原因。
+  - [x] 对五宿主完成合成事件及输出验证；真实宿主接收未现场验证，详见证据记录。
+  - [x] 运行 `bash hooks/smoke-test` 和 Windows 可用的 `hooks/smoke-test-windows.ps1`；记录未运行及原因。
   - [x] 同步用户文档：快照时效、存储和隐私、信任要求、非 Git 和不支持事件的退化。
   - [x] 审查变更与全部 PRD 条件；记录每个宿主的独立证据、剩余风险和回滚方式。
 - Acceptance: 现有检查通过或明确报告不可用；五宿主证据按真实、模拟、文档分级，文档与实现一致。
 - Verification: 聚焦测试、host-parity、smoke 及可用宿主现场检查；按 Repository Rule Checks 填证据。
 - Rollback: 分别回退代码与文档变更，不删除任何其他任务或用户资料。
-- Status: in_progress
+- Status: done
 
 ## Checkpoints
 
 - Step 1 完成后核对红灯；Step 2 完成后核对聚焦测试；Step 3 完成后执行验收审查。
 
 ## Verification / Review
+
+- 2026-12-17 Step 3: Five-host synthetic checks and three-platform CI passed; live host delivery not verified.
+
+- 2026-12-17: Hooks CI passed for code commit ad4ccc84a1792ef56aeb5a88f8c3ed332cd66d1c on Ubuntu, macOS and Windows: https://github.com/hkwuks/TaskFlow/actions/runs/50016901998.
+- Skill format validation passed using the existing Python environment; git diff --check passed.
+- Five-host coverage below refers to synthetic hook event and envelope checks, not live host delivery.
+- host-coverage/claude-code: verified | reference/host-coverage.md
+- host-coverage/codex: verified | reference/host-coverage.md
+- host-coverage/codebuddy: verified | reference/host-coverage.md
+- host-coverage/dsh: verified | reference/host-coverage.md
+- host-coverage/trae: verified | reference/host-coverage.md
 
 - 2026-12-17 Step 2: focused lifecycle and host-parity passed
 

@@ -38,17 +38,10 @@ has an issue number or URL.
 ## 通过宿主钩子按会话、日期和工作目录变化提供环境快照，
 
 - ID: TF-20261217-0292a1
-- Status: in_progress
-- Priority: normal
-- Owner: Unknown
-- Source: direct user request
-- Kind: capability
-- Added: 2026-12-17
-- Updated: 2026-12-17
+- Status: done
 - Goal: 通过宿主钩子按会话、日期和工作目录变化提供环境快照，减少重复工具调用
-- Task: `TaskFlowDocs/2026-12-17-environment-context/`
-- Initial files: plan.md=eb3f87cbef5895339f6a09ad1418ba9a11e238677427e1038a377b3bc0468b61 prd.md=804f283f0d307bbee0dab2f3b8d54c391029bb6565816f72ce1939d5ac3b653a spec.md=19c9faac3d17900a91431ffbe500e323fee1b4cdb7887e6770f5fbb43c7958a1
-- Next action: Complete PRD / Spec / Plan and request approval.
+- Task: `TaskFlowDocs/achieved/2026-12-17-environment-context/`
+- Next action: None — completed and archived.
 
 ## 替换 Codex Action 兜底，优先复用项目工作树，否则在宿主默认
 
