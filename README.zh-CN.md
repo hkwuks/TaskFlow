@@ -76,6 +76,8 @@ flowchart TD
 
 TaskFlow 引导 Agent 在每个阶段考虑有帮助的能力，但不替它选择具体工具。计划审核发生在用户批准之前，与实施完成后的成果评审分开。Hook 仅在宿主支持时辅助执行，各宿主覆盖范围不同；事件映射和限制见 [runtime.md](skills/taskflow/references/runtime.md)。
 
+宿主运行生命周期钩子时，TaskFlow 可在会话启动时提供带采集时间的系统与工作目录快照，并在日期或目录变化后刷新。快照不是实时时钟；状态存储与宿主限制见[运行时说明](skills/taskflow/references/runtime.md#environment-snapshots)。
+
 ## 可选的远端 Issue 待办
 
 项目默认使用本地 `TaskFlowDocs/todo.md`。如需把 Issue 用作待办记录，可配置一个或多个 GitHub、GitLab 仓库（包括自托管实例），并选择远程模式。请在项目仓库的 Bash 中运行，并把示例路径改为实际安装的 TaskFlow 目录：

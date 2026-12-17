@@ -108,6 +108,12 @@ try {
     }
     'WINDOWS LAUNCHER ARGS PASSED'
 
+    if ($env:TASKFLOW_STDIN_SELFCHECK -ne '1') {
+        & "$here\run-hook.cmd" test-environment-context
+        if ($LASTEXITCODE -ne 0) { throw 'Environment context test failed' }
+        'WINDOWS ENVIRONMENT CONTEXT PASSED'
+    }
+
     New-Item -ItemType Directory -Path $Root | Out-Null
     $common = @('--root', $Root)
     $goal = 'Windows ' + [char]0x5B8C + [char]0x6574 + [char]0x751F + [char]0x547D + [char]0x5468 + [char]0x671F + '.'

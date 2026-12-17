@@ -14,6 +14,16 @@
         ]
       },
       {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "CLAUDE_PLUGIN_ROOT='<TASKFLOW_ROOT>' bash '<TASKFLOW_ROOT>/hooks/run-hook.cmd' environment-context trae",
+            "timeout": 30
+          }
+        ]
+      },
+      {
         "hooks": [
           {
             "type": "command",
@@ -29,6 +39,15 @@
           {
             "type": "command",
             "command": "bash '<TASKFLOW_ROOT>/hooks/run-hook.cmd' prompt-reminder",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash '<TASKFLOW_ROOT>/hooks/run-hook.cmd' environment-context trae",
             "timeout": 30
           }
         ]

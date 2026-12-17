@@ -13,6 +13,16 @@
         ]
       },
       {
+        "matcher": "startup|resume|clear|compact|fork",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd\" environment-context claude-code",
+            "shell": "bash"
+          }
+        ]
+      },
+      {
         "hooks": [
           {
             "type": "command",
@@ -28,6 +38,15 @@
           {
             "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd\" prompt-reminder",
+            "shell": "bash"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd\" environment-context claude-code",
             "shell": "bash"
           }
         ]

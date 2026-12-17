@@ -13,17 +13,38 @@ cat > "$fixture/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 printf 'call\n' >> "$TEST_FIXTURE/calls"
 cat >/dev/null
-sleep 2
+while [ ! -f "$TEST_FIXTURE/release" ]; do sleep 1; done
 printf '%s\n' '{"number":17}'
 EOF
 chmod +x "$fixture/bin/gh"
 PATH="$fixture/bin:$PATH" TEST_FIXTURE="$fixture" bash "$HERE/remote-todo" create a 'Example' "$fixture/body" --root "$fixture" > "$fixture/out1" 2>&1 &
 first=$!
 for attempt in 1 2 3 4 5 6 7 8 9 10; do [ ! -f "$fixture/calls" ] || break; sleep 1; done
-[ -f "$fixture/calls" ] || { echo 'FAIL first create did not reach server'; wait "$first" || true; exit 1; }
-if PATH="$fixture/bin:$PATH" TEST_FIXTURE="$fixture" bash "$HERE/remote-todo" create b 'Example' "$fixture/body" --root "$fixture" > "$fixture/out2" 2>&1; then
-  echo 'FAIL concurrent create accepted'; wait "$first" || true; exit 1
+[ -f "$fixture/calls" ] || { echo 'FAIL first create did not reach server'; touch "$fixture/release"; wait "$first" || true; exit 1; }
+# Hold the first request until the second has either returned or also reached
+# the fake server. A fixed sleep can expire before Git Bash starts the second
+# command on Windows, which tests sequential requests instead of concurrency.
+(
+  set +e
+  PATH="$fixture/bin:$PATH" TEST_FIXTURE="$fixture" bash "$HERE/remote-todo" create b 'Example' "$fixture/body" --root "$fixture" > "$fixture/out2" 2>&1
+  printf '%s\n' "$?" > "$fixture/out2-status"
+) &
+second=$!
+finished=no
+for attempt in {1..60}; do
+  if [ -f "$fixture/out2-status" ] || [ "$(wc -l < "$fixture/calls" | tr -d ' ')" -gt 1 ]; then finished=yes; break; fi
+  sleep 1
+done
+touch "$fixture/release"
+if [ "$finished" = no ]; then
+  kill "$second" 2>/dev/null || true
+  wait "$second" 2>/dev/null || true
+  wait "$first" || true
+  echo 'FAIL second create did not finish or reach the server while the first was held' >&2
+  exit 1
 fi
 wait "$first"
+wait "$second"
+[ -f "$fixture/out2-status" ] && [ "$(cat "$fixture/out2-status")" -ne 0 ] || { echo 'FAIL concurrent create accepted'; exit 1; }
 [ "$(wc -l < "$fixture/calls" | tr -d ' ')" = 1 ] || { echo 'FAIL duplicate request'; exit 1; }
 echo 'PASS remote todo concurrent create'

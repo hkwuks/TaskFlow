@@ -35,6 +35,14 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 通过宿主钩子按会话、日期和工作目录变化提供环境快照，
+
+- ID: TF-20261217-0292a1
+- Status: done
+- Goal: 通过宿主钩子按会话、日期和工作目录变化提供环境快照，减少重复工具调用
+- Task: `TaskFlowDocs/achieved/2026-12-17-environment-context/`
+- Next action: None — completed and archived.
+
 ## 替换 Codex Action 兜底，优先复用项目工作树，否则在宿主默认
 
 - ID: TF-20261214-d939ac
