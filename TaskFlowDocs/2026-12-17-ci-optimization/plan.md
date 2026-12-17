@@ -1,6 +1,6 @@
 # Plan — CI 安全复用与耗时优化
 > Task version: v1
-> Status: in_progress
+> Status: checking
 
 ## Spec Pointers
 - `spec.md`
@@ -69,7 +69,7 @@
 - Acceptance: 无法证明时全量运行。
 - Verification: 目标测试与实际 CI。
 - Rollback: 恢复 main 全量策略。
-- Status: in_progress
+- Status: done
 
 ### Step 3 — Windows 耗时评估
 - Goal: 测量并评估安全并行，不删除测试。
@@ -77,13 +77,18 @@
 - Files: Windows smoke 及必要工作流。
 - Implementation checklist:
   - [x] 回看 Windows CI 日志分段耗时；尚未证明所有 fixture 的并行隔离，暂不启用并行。
-  - [ ] 核对验收和回退。
+  - [x] 核对验收和回退；未知或不符合条件回退全量。
 - Acceptance: 覆盖不降低；证据不足不启用并行。
 - Verification: 阶段日志与针对性验证。
 - Rollback: 恢复串行。
-- Status: pending
+- Status: done
 
 ## Verification / Review
+
+- 2026-12-17 Step 3: Windows timing reviewed; parallelism deferred until fixture isolation is demonstrated.
+
+- 2026-12-17 Step 2: PR CI passed; historical merge replay verified.
+- Draft PR CI 50035216081 已通过：Windows 19分57秒、macOS 6分16秒、Ubuntu 2分19秒，复用测试、release、evals 和 Todo 审计通过。
 
 - 2026-12-17 Step 1: Focused tests and release replay passed.
 - `python -B tools/test-ci-reuse.py`：15 项通过，覆盖精确基线、失败、缺失、异常、非元数据路径、非双亲合并和冲突。
