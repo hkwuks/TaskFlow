@@ -35,6 +35,14 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 优化主分支 CI 安全复用及 Windows 测试耗时
+
+- ID: TF-20261217-341703
+- Status: done
+- Goal: 优化主分支 CI 安全复用及 Windows 测试耗时
+- Task: `TaskFlowDocs/achieved/2026-12-17-ci-optimization/`
+- Next action: None — completed and archived.
+
 ## 通过宿主钩子按会话、日期和工作目录变化提供环境快照，
 
 - ID: TF-20261217-0292a1

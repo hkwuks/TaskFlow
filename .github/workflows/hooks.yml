@@ -36,9 +36,9 @@ jobs:
       smoke: ${{ steps.classify.outputs.smoke }}
       release: ${{ steps.classify.outputs.release }}
       evals: ${{ steps.classify.outputs.evals }}
-      reuse_smoke: ${{ steps.reuse.outputs.reuse_smoke }}
-      reuse_release: ${{ steps.reuse.outputs.reuse_release }}
-      reuse_evals: ${{ steps.reuse.outputs.reuse_evals }}
+      reuse_smoke: ${{ steps.reuse.outputs.reuse_smoke == 'true' || steps.push_reuse.outputs.reuse_smoke == 'true' }}
+      reuse_release: ${{ steps.reuse.outputs.reuse_release == 'true' || steps.push_reuse.outputs.reuse_release == 'true' }}
+      reuse_evals: ${{ steps.reuse.outputs.reuse_evals == 'true' || steps.push_reuse.outputs.reuse_evals == 'true' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -110,6 +110,16 @@ jobs:
           TF_CI_RUN: ${{ github.run_id }}
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/ci-reuse.py
+      - name: Find reusable checks for main push
+        id: push_reuse
+        if: github.event_name == 'push'
+        continue-on-error: true
+        env:
+          TF_CI_REPO: ${{ github.repository }}
+          TF_CI_BEFORE: ${{ github.event.before }}
+          TF_CI_HEAD: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci-reuse.py push
 
   ci-reuse-test:
     runs-on: ubuntu-latest

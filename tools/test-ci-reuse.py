@@ -22,6 +22,71 @@ DOCS = b"TaskFlowDocs/2026-11-10-demo/plan.md\0"
 
 
 class ReuseTests(unittest.TestCase):
+    def test_merge_push_requires_exact_merge_and_identical_tree(self):
+        pr = {"number": 12, "merged_at": "2026-01-01", "merge_commit_sha": HEAD,
+              "base": {"sha": BASE}, "head": {"sha": OLD, "repo": {"full_name": "owner/repo"}}}
+        expected = {"smoke": True, "release": True, "evals": True}
+        def command(*args):
+            return (HEAD + " " + BASE + " " + OLD + "\n").encode() if "rev-list" in args else b""
+        with patch.object(reuse, "run", side_effect=command), patch.object(reuse, "api", return_value=[pr]), patch.object(
+            reuse, "find_reusable", return_value=(expected, "source")
+        ):
+            self.assertEqual(reuse.reusable_merge_push("owner/repo", BASE, HEAD), (expected, "source"))
+        for modified in ({"merged_at": None}, {"merge_commit_sha": OLD}, {"base": {"sha": OLD}},
+                         {"head": {"sha": OLD, "repo": {"full_name": "other/repo"}}}):
+            with patch.object(reuse, "run", side_effect=command), patch.object(reuse, "api", return_value=[{**pr, **modified}]):
+                self.assertFalse(any(reuse.reusable_merge_push("owner/repo", BASE, HEAD)[0].values()))
+        def conflict(*args):
+            if "rev-list" in args:
+                return command(*args)
+            raise subprocess.CalledProcessError(1, "git diff")
+        with patch.object(reuse, "run", side_effect=conflict), patch.object(reuse, "api", return_value=[pr]):
+            self.assertFalse(any(reuse.reusable_merge_push("owner/repo", BASE, HEAD)[0].values()))
+        with patch.object(reuse, "run", return_value=(HEAD + " " + BASE + "\n").encode()):
+            self.assertFalse(any(reuse.reusable_merge_push("owner/repo", BASE, HEAD)[0].values()))
+
+    def test_release_push_reuses_only_proven_jobs_and_fails_closed(self):
+        candidate = {"id": 19, "event": "push", "head_branch": "main", "head_sha": OLD,
+                     "status": "completed", "conclusion": "success", "html_url": "https://example.invalid/19"}
+        jobs = [{"name": n, "head_sha": OLD, "status": "completed", "conclusion": "success"}
+                for n in reuse.JOBS["smoke"] + reuse.JOBS["evals"]]
+        def api(path):
+            return {"workflow_runs": [candidate]} if "/workflows/" in path else {"jobs": jobs, "total_count": len(jobs)}
+        def command(*args):
+            return (HEAD + " " + OLD + "\n").encode() if "rev-list" in args else b"CHANGELOG.md\0package.json\0"
+        with patch.object(reuse, "api", side_effect=api), patch.object(reuse, "run", side_effect=command):
+            result, _ = reuse.reusable_release_push("owner/repo", OLD, HEAD)
+            self.assertEqual(result, {"smoke": True, "release": False, "evals": True})
+        for paths in (b"hooks/task\0", b"CHANGELOG.md\0hooks/task\0", b"", b"\xff\0"):
+            with self.subTest(paths=paths), patch.object(reuse, "api", side_effect=api), patch.object(
+                reuse, "run", side_effect=lambda *args: (HEAD + " " + OLD + "\n").encode() if "rev-list" in args else paths
+            ):
+                self.assertFalse(any(reuse.reusable_release_push("owner/repo", OLD, HEAD)[0].values()))
+        with patch.object(reuse, "api", side_effect=OSError("offline")), patch.object(reuse, "run", side_effect=command):
+            self.assertFalse(any(reuse.reusable_release_push("owner/repo", OLD, HEAD)[0].values()))
+        incomplete = lambda path: ({"workflow_runs": [candidate]} if "/workflows/" in path
+                                   else {"jobs": jobs, "total_count": len(jobs) + 1})
+        with patch.object(reuse, "api", side_effect=incomplete), patch.object(reuse, "run", side_effect=command):
+            self.assertFalse(any(reuse.reusable_release_push("owner/repo", OLD, HEAD)[0].values()))
+        skipped = [{**j, "conclusion": "skipped"} if j["name"] == "smoke (windows-latest)" else j for j in jobs]
+        def api_skipped(path):
+            return {"workflow_runs": [candidate]} if "/workflows/" in path else {"jobs": skipped, "total_count": len(skipped)}
+        with patch.object(reuse, "api", side_effect=api_skipped), patch.object(reuse, "run", side_effect=command):
+            result, _ = reuse.reusable_release_push("owner/repo", OLD, HEAD)
+            self.assertFalse(result["smoke"])
+            self.assertTrue(result["evals"])
+        with patch.object(reuse, "run", return_value=(HEAD + " " + OLD + " " + BASE + "\n").encode()):
+            self.assertFalse(any(reuse.reusable_release_push("owner/repo", OLD, HEAD)[0].values()))
+
+    def test_push_baseline_requires_exact_completed_success(self):
+        good = {"event": "push", "head_branch": "main", "head_sha": OLD,
+                "status": "completed", "conclusion": "success"}
+        self.assertTrue(reuse.trusted_main_baseline(good, OLD))
+        for override in ({"head_sha": HEAD}, {"event": "pull_request"},
+                         {"head_branch": "other"}, {"status": "in_progress"},
+                         {"conclusion": "failure"}, {"conclusion": "skipped"}):
+            self.assertFalse(reuse.trusted_main_baseline({**good, **override}, OLD))
+
     def test_only_task_markdown_is_eligible(self):
         self.assertTrue(reuse.docs_only(DOCS))
         for paths in (b"", b"TaskFlowDocs/todo.md\0", b"hooks/task\0", b"TaskFlowDocs/2026-11-10-demo/code.py\0", DOCS + b"hooks/task\0", b"\xff\0"):
