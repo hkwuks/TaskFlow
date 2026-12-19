@@ -1,6 +1,6 @@
 # Plan — CI 安全复用与耗时优化
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Spec Pointers
 - `spec.md`
@@ -84,6 +84,7 @@
 - Status: done
 
 ## Verification / Review
+- 2026-12-19 合并前审查：核对精确基线、双亲合并及树一致性、失败关闭、作业身份和测试；未发现阻断问题。最新 PR 三平台及其余检查均通过；macOS 因运行器容量取消后单作业重跑通过。
 
 - 2026-12-17 Step 3: Windows timing reviewed; parallelism deferred until fixture isolation is demonstrated.
 
@@ -92,7 +93,7 @@
 
 - 2026-12-17 Step 1: Focused tests and release replay passed.
 - `python -B tools/test-ci-reuse.py`：15 项通过，覆盖精确基线、失败、缺失、异常、非元数据路径、非双亲合并和冲突。
-- 工作流 YAML 解析和 `git diff --check` 通过；尚未在 GitHub Actions 实测新工作流。
+- 工作流 YAML 解析和 `git diff --check` 通过；GitHub Actions 已验证 PR 事件，新增 push 分支通过历史回放验证，尚未在真实 push 事件中运行。
 - 真实合并 c510f48 回放命中 PR CI 50016901998，复用 smoke、release、evals。
 - 真实发布 fb687f5 回放命中 main CI 50020720016，复用 smoke、evals，保留 release。
 - Windows 旧 CI 50016901998：09:08:25 至 09:20:03 先后运行多个 fixture；远程 Todo 到 09:22:34；开放 stdin 检查 36 秒。没有证明共享环境和资源完全隔离，暂不并行。
