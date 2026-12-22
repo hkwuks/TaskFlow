@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+target="$1"
+bash "$HERE/build-gemini" "$target"
+[ -f "$target/gemini-extension.json" ]
+[ -f "$target/skills/taskflow/SKILL.md" ]
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) config=hooks-gemini-windows.json ;;
+  *) config=hooks-gemini.json ;;
+esac
+cmp "$HERE/$config" "$target/hooks/hooks.json"
+event='{"hook_event_name":"BeforeAgent","cwd":"'"$(cd "$target" && pwd)"'","session_id":"fixture"}'
+output="$(printf '%s' "$event" | bash "$target/hooks/gemini-prompt")"
+printf '%s' "$output" | bash "$target/hooks/json-field" hookSpecificOutput.additionalContext | grep -q 'TaskFlow'
+workspace="${target}-workspace"
+mkdir -p "$workspace/TaskFlowDocs"
+workspace="$(cd "$workspace" && pwd)"
+git -C "$workspace" init -q
+touch "$workspace/TaskFlowDocs/todo.md"
+event='{"hook_event_name":"BeforeTool","tool_name":"write_file","cwd":"'"$workspace"'","tool_input":{"file_path":"'"$workspace"'/example.txt"}}'
+output="$(printf '%s' "$event" | bash "$target/hooks/capability-gate")"
+[ "$(printf '%s' "$output" | bash "$target/hooks/json-field" decision)" = deny ] || { echo 'FAIL packaged Gemini gate did not deny base write' >&2; exit 1; }
+if bash "$HERE/build-gemini" "$target" >/dev/null 2>&1; then
+  echo 'FAIL: existing package overwritten' >&2
+  exit 1
+fi
+echo 'Gemini package fixture passed'

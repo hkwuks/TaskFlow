@@ -5,7 +5,8 @@ LC_ALL=C
 export LC_ALL
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/project-scope"
-fields="$(bash "$HERE/json-field" hook_event_name tool_name cwd session_id tool_input.file_path tool_input.command tool_input.input)" || exit 0
+event_json="$(cat)"
+fields="$(printf '%s' "$event_json" | bash "$HERE/json-field" hook_event_name tool_name cwd session_id tool_input.file_path tool_input.command tool_input.input)" || exit 0
 {
   IFS= read -r event || true
   IFS= read -r tool || true
@@ -15,7 +16,14 @@ fields="$(bash "$HERE/json-field" hook_event_name tool_name cwd session_id tool_
   patch="$(cat)"
 } <<< "$fields"
 cwd="$(printf '%s' "$cwd" | tr '\134' '/')"
-[ "$event" = PreToolUse ] || exit 0
+case "$event" in PreToolUse|BeforeTool) ;; *) exit 0 ;; esac
+if [ -z "$file" ] && { [ "$tool" = Write ] || [ "$tool" = Edit ]; }; then
+  file="$(printf '%s' "$event_json" | bash "$HERE/json-field" tool_input.path tool_input.filePath 2>/dev/null | sed -n '/./{p;q;}')" || file=''
+fi
+if [ "$tool" = Edit ] && [ -z "$file" ]; then
+  raw_patch="$(printf '%s' "$event_json" | bash "$HERE/json-field" tool_input 2>/dev/null)" || raw_patch=''
+  if [ -n "$raw_patch" ]; then tool=apply_patch; patch="$raw_patch"; fi
+fi
 if [ -n "$sid" ]; then export TASKFLOW_SESSION_ID="$sid"; fi
 case "$tool" in
   apply_patch)
@@ -26,7 +34,7 @@ case "$tool" in
       /^\*\*\* Add File: / {p=substr($0,15); sub(/\r$/, "", p); print p}
       /^\*\*\* Delete File: / {p=substr($0,18); sub(/\r$/, "", p); print "DELETE|" p}
       /^\*\*\* Move to: / {p=substr($0,14); sub(/\r$/, "", p); print p}')" ;;
-  Write|Edit|MultiEdit|write|edit) paths="$file" ;;
+  Write|Edit|MultiEdit|write|edit|write_file|replace) paths="$file" ;;
   *) exit 0 ;;
 esac
 if [ -z "$paths" ]; then

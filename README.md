@@ -22,7 +22,7 @@ TaskFlow diagnostics are off by default. From the affected repository, ask the T
 
 
 > [!IMPORTANT]
-> **TaskFlow is a workflow convention, not an Agent.** It does not select tools or take decisions itself. It may coordinate with host/harness hooks (Claude Code, Codex CLI, CodeBuddy, dsh, and Trae) for bounded bookkeeping and context summaries; hooks never write core documents and never approve. It gives humans and Agents a shared, inspectable place to record what a task means and how it changed.
+> **TaskFlow is a workflow convention, not an Agent.** It does not select tools or take decisions itself. It may coordinate with host/harness hooks (Claude Code, Codex CLI, CodeBuddy, dsh, Trae, Gemini CLI, and Copilot CLI) for bounded bookkeeping and context summaries; hooks never write core documents and never approve. It gives humans and Agents a shared, inspectable place to record what a task means and how it changed.
 
 <br />
 
@@ -181,7 +181,7 @@ Git is excellent at mechanical history. TaskFlow adds **semantic history**: a ta
 
 Before writing PRD, Spec, Plan, or Test, the Agent checks the available candidates and uses one that helps form the artifact. It registers an observable choice with `hooks/capability-context stage` before calling it. An actual unobservable invocation uses `hooks/task declared`. For Unaided, `hooks/task unaided` records where the Agent checked and either that it found no candidates or why each candidate did not fit the stage. Use `hooks/task contribution <stage>` to verify the actual contribution and current artifact location before requesting approval. Correct a draft stage with `hooks/task correct-stage`, then select again or record Unaided. Test uses `hooks/capability-context release-test`. See [runtime.md](skills/taskflow/references/runtime.md) for host and shell coverage.
 
-TaskFlow may also coordinate with host/harness hooks (Claude Code, Codex CLI, CodeBuddy, dsh, and Trae) for mechanical bookkeeping and cheap resume context. A hook may update Todo triage metadata and inject a derived session-start summary; on Claude Code, CodeBuddy, and Trae it may also record a capability invocation, and on Claude Code, Codex CLI, CodeBuddy, and Trae it may refuse a stage document's first body write until that stage has one — Codex event identity coverage is unverified; use an explicit declaration when an actual call cannot be observed. It never creates, rewrites, or deletes `prd.md`/`spec.md`/`plan.md`/`reference/index.md`, and never approves — the gate can only deny. Single-command archive/version/reopen helpers consolidate transitions. Hosts without hooks run the same flow unchanged.
+TaskFlow may also coordinate with host hooks for mechanical bookkeeping and resume context. Coverage differs by host: Gemini and Copilot have fixture-tested file-write gates, but their real-session coverage is unverified. When an actual capability call cannot be observed, use an explicit declaration. Hooks never create, rewrite, or delete core task documents and never approve — the gate can only deny. Hosts without hooks run the same flow unchanged. See [runtime.md](skills/taskflow/references/runtime.md) for the event map and limitations.
 
 ## The one rule that prevents lost designs
 
@@ -242,7 +242,21 @@ stateDiagram-v2
 
 ## Get started
 
-TaskFlow ships as a Claude Code / Codex / CodeBuddy / dsh plugin: the `hooks/`, skill, and install wiring are all in one marketplace. No copying files or editing `settings.json` by hand. Trae has no such marketplace, so it is the one host whose install is a documented copy — see [Install with Trae](#install-with-trae).
+TaskFlow supports Claude Code, Codex, CodeBuddy, dsh, Trae, Gemini CLI and GitHub Copilot CLI. The hosts differ in packaging and event coverage; see the installation instructions and [runtime reference](skills/taskflow/references/runtime.md).
+
+### Gemini CLI and GitHub Copilot CLI
+
+Check out the release tag you want, then prepare Gemini's separate extension package. The destination must not already exist; keep it if Gemini should update from that local source.
+
+```bash
+git clone --branch <release-tag> https://github.com/hkwuks/TaskFlow.git taskflow-src
+bash taskflow-src/hooks/build-gemini taskflow-gemini
+gemini extensions install ./taskflow-gemini
+copilot plugin marketplace add 'hkwuks/TaskFlow#<release-tag>'
+copilot plugin install taskflow@taskflow
+```
+
+Gemini's observable `write_file` and `replace` calls use the pre-write gate; other writes require an explicit TaskFlow workspace preflight. For Copilot CLI, command prompt-hook output is not injected by the host, so follow the TaskFlow skill's intake guidance directly. Copilot cloud jobs do not have installed plugins by default. These two integrations require real-host acceptance; fixture coverage alone does not establish that the host loaded the plugin.
 
 ## Install a specific version
 

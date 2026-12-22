@@ -35,6 +35,21 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 扩展 Agent 兼容并检查现有 Agent 最新版
+
+- ID: TF-20261222-bd64ec
+- Status: in_progress
+- Priority: normal
+- Owner: Unknown
+- Source: user request
+- Kind: capability
+- Added: 2026-12-22
+- Updated: 2026-12-22
+- Goal: 扩展 Agent 兼容并检查现有 Agent 最新版
+- Task: `TaskFlowDocs/2026-12-22-agent-compatibility/`
+- Initial files: plan.md=4b5bceee7f874b60ce9a4fae0c31c5c3c60a49c4949e93433c7fdd02acee51a6 prd.md=e93cd86174d263972799e26bc5fe2de61bb2b7ee24870ecb146c2b1422e15101 spec.md=26bebd97f45b3e94eba3598f6542b7ba991824aa164865bd4f28f2eada0b871c
+- Next action: Complete PRD / Spec / Plan and request approval.
+
 ## 优化主分支 CI 安全复用及 Windows 测试耗时
 
 - ID: TF-20261217-341703

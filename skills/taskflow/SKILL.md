@@ -19,7 +19,7 @@ Decide this applicability before Todo intake. If TaskFlow does not apply, answer
 
 This is an order, not a second gate: an applicability decision that is wrong is still correctable, and a task entered early is cheaper to re-scope than work whose origin cannot be reconstructed. It does not make every request a task either — the applicability gate above still decides whether a task exists at all, and a request that fails it is answered directly. Where it does apply, this is what "before" means: the Todo record exists before implementation, and the capability for a phase is chosen when that phase starts, which is what makes it recordable as that phase's rather than as an unattributed call.
 
-TaskFlow may coordinate with host/harness hooks (Claude Code, Codex CLI, CodeBuddy, dsh, and Trae) for bounded bookkeeping and context. Host hooks are optional optimization, not a prerequisite: an environment without hooks runs the same flow. See [references/runtime.md](references/runtime.md) for what hooks may and may not do.
+TaskFlow may coordinate with host/harness hooks (Claude Code, Codex CLI, CodeBuddy, dsh, Trae, Gemini CLI, and Copilot CLI) for bounded bookkeeping and context. Host hooks are optional optimization, not a prerequisite: an environment without hooks runs the same flow. See [references/runtime.md](references/runtime.md) for what hooks may and may not do.
 
 ### Proposals and confirmed follow-ups
 

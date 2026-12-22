@@ -1,0 +1,8 @@
+{
+  "hooks": {
+    "SessionStart": [{"hooks": [{"type": "command", "command": "bash \"${extensionPath}/hooks/session-start\" gemini"}]}],
+    "BeforeAgent": [{"hooks": [{"type": "command", "command": "bash \"${extensionPath}/hooks/gemini-prompt\""}]}],
+    "BeforeTool": [{"matcher": "write_file|replace", "hooks": [{"type": "command", "command": "bash \"${extensionPath}/hooks/capability-gate\""}]}],
+    "AfterTool": [{"hooks": [{"type": "command", "command": "bash \"${extensionPath}/hooks/external-evidence\""}]}]
+  }
+}

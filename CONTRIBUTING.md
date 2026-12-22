@@ -159,7 +159,7 @@ before completion. Record a host limitation with its source and usable fallback.
 
 ## TaskFlow required checks
 
-- host-coverage: claude-code, codex, codebuddy, dsh, trae
+- host-coverage: claude-code, codex, codebuddy, dsh, trae, gemini, copilot
 
 ## Pull requests
 
