@@ -21,6 +21,14 @@ touch "$workspace/TaskFlowDocs/todo.md"
 event='{"hook_event_name":"BeforeTool","tool_name":"write_file","cwd":"'"$workspace"'","tool_input":{"file_path":"'"$workspace"'/example.txt"}}'
 output="$(printf '%s' "$event" | bash "$target/hooks/capability-gate")"
 [ "$(printf '%s' "$output" | bash "$target/hooks/json-field" decision)" = deny ] || { echo 'FAIL packaged Gemini gate did not deny base write' >&2; exit 1; }
+grep -Fq '"TASKFLOW_GEMINI_ROOT": "${extensionPath}"' "$target/hooks/hooks.json"
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*)
+    output="$(printf '%s' "$event" | TASKFLOW_GEMINI_ROOT="$(cygpath -w "$target")" powershell.exe -NoProfile -Command '& "$env:TASKFLOW_GEMINI_ROOT/hooks/run-hook.cmd" capability-gate')" ;;
+  *)
+    output="$(printf '%s' "$event" | TASKFLOW_GEMINI_ROOT="$target" bash -c 'bash "$TASKFLOW_GEMINI_ROOT/hooks/capability-gate"')" ;;
+esac
+[ "$(printf '%s' "$output" | bash "$target/hooks/json-field" decision)" = deny ] || { echo 'FAIL Gemini environment path launcher' >&2; exit 1; }
 if bash "$HERE/build-gemini" "$target" >/dev/null 2>&1; then
   echo 'FAIL: existing package overwritten' >&2
   exit 1

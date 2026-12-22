@@ -111,6 +111,7 @@
 - `bash hooks/test-repository-rule-checks <temporary-fixture>` passed both seven-host rule checks. `bash -n` passed for each changed shell entry point; `git diff --check` passed; `bash hooks/release-check .` passed.
 - Actual latest-version host installations, execution, gaps, and official sources are recorded in `reference/host-audit.md`. dsh initially failed to activate due to missing bridge and protocol packages; a freshly installed candidate with both dependencies activated successfully. Gemini extension installation and Copilot SessionStart were observed in actual CLIs; authenticated Gemini conversation, Copilot actual write-hook invocation, and Trae execution were not observed.
 - The new host-parity cases are owned by the host event adapter: they exercise native request and response shapes, rather than weakening existing expectations. Gemini package fixtures check the separate extension package layout required by that host.
+- Gemini extension root is passed as hook environment data rather than interpolated into shell source; the packaged Windows launcher regression passed. Gemini CLI 0.74.1 recursively hydrates hook environment values and passes them to the spawned hook process.
 - Windows local checks passed; the Linux, macOS, and Windows `Hooks` matrix remains pending on the PR commit.
 
 ## Change Log
