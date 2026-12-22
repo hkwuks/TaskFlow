@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+root="$(cd "$HERE/.." && pwd)"
+[ "$#" -eq 1 ] || { echo 'usage: build-gemini <new-directory>' >&2; exit 2; }
+target="$1"
+[ ! -e "$target" ] && [ ! -L "$target" ] || { echo 'Gemini package destination already exists' >&2; exit 2; }
+version="$(bash "$HERE/json-field" version < "$root/package.json")"
+case "$version" in ''|*[!0-9.]*) echo 'Invalid plugin version' >&2; exit 2 ;; esac
+mkdir -p "$target"
+cp -R "$root/hooks" "$target/hooks"
+cp -R "$root/skills" "$target/skills"
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) config=hooks-gemini-windows.json ;;
+  *) config=hooks-gemini.json ;;
+esac
+cp "$HERE/$config" "$target/hooks/hooks.json"
+printf '{"name":"taskflow","version":"%s","description":"TaskFlow workflow for coding agents"}\n' "$version" > "$target/gemini-extension.json"
+echo "Gemini extension prepared: $target"

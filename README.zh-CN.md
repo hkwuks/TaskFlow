@@ -22,7 +22,7 @@ TaskFlow 诊断日志默认关闭。在相关仓库中请 TaskFlow Agent 启用�
 
 
 > [!IMPORTANT]
-> **TaskFlow 是流程约定，不是 Agent。** 它不选择工具、也不替 Agent 决策。它可与宿主/工具链 hook（Claude Code、Codex CLI、CodeBuddy、dsh 与 Trae）协作做有边界的记账和上下文摘要；hook 绝不写核心文档、绝不代为批准。它为人和 Agent 提供一个共同的、可检查的地方，记录任务是什么以及它如何变化。
+> **TaskFlow 是流程约定，不是 Agent。** 它不选择工具、也不替 Agent 决策。它可与宿主/工具链 hook（Claude Code、Codex CLI、CodeBuddy、dsh、Trae、Gemini CLI 和 Copilot CLI）协作做有边界的记账和上下文摘要；hook 绝不写核心文档、绝不代为批准。它为人和 Agent 提供一个共同的、可检查的地方，记录任务是什么以及它如何变化。
 
 ## 它解决什么问题
 
@@ -148,7 +148,7 @@ Git 擅长记录机械修改；TaskFlow 增加的是**语义历史**：只有目
 
 起草 PRD、Spec、Plan 或 Test 前，Agent 先核对实际可用的候选，有适合当前产物的就使用。可观察调用先用 `hooks/capability-context stage` 登记选中的能力，实际调用无法观察时用 `hooks/task declared`。选择 Unaided 时，用 `hooks/task unaided` 记录查了哪里，以及没有候选或逐项排除的理由。请求批准前，用 `hooks/task contribution <stage>` 检查实际贡献和当前产物的位置。待批准的阶段登记可用 `hooks/task correct-stage` 更正，再选择能力或登记 Unaided。Test 使用 `hooks/capability-context release-test`。各宿主和 shell 路径的覆盖范围见 [runtime.md](skills/taskflow/references/runtime.md)。
 
-TaskFlow 还可与宿主/工具链 hook（Claude Code、Codex CLI、CodeBuddy、dsh 与 Trae）协作：会话启动时，hook 只确定性维护 `repository-docs/index.md` 的路由元数据，并注入当前阶段适用的源文档路径和状态。Agent 先读 index，再读取其中导流的权威源文档，并把采用的路径和结论记录进 Plan。在 Claude Code、CodeBuddy 与 Trae 上，hook 还会记录真实的能力调用；在 Claude Code、Codex、CodeBuddy 与 Trae 上，它会在该阶段尚无记录时拒绝阶段文档的首次正文写入——Codex 的事件身份字段尚未经真实宿主验证；实际调用无法观察时使用 `hooks/task declared`。hook 不复制规则正文，不修改源规则、核心任务文档或审批，也不改变 Git 或托管平台状态——写前门只能拒绝，不能批准。
+TaskFlow 还可与宿主 Hook 协作，做有限的记账和会话恢复提示。各宿主覆盖不同：Gemini 和 Copilot 的文件写前门已有夹具测试，但真实会话覆盖尚未核实。实际能力调用无法观察时使用 `hooks/task declared`。Hook 不创建、改写或删除核心任务文档，也不代为批准；没有 Hook 的宿主仍执行相同流程。各事件和限制见 [runtime.md](skills/taskflow/references/runtime.md)。
 
 ## 防止设计丢失的一条规则
 
@@ -208,9 +208,23 @@ stateDiagram-v2
 
 ## 快速开始
 
-TaskFlow 以插件形式分发（Claude Code / Codex / CodeBuddy 同一套市场，dsh 为独立插件包，Trae 为 Trae 自有格式的 hooks 文件）：`hooks/`、技能与安装配置都在一个仓库里，无需手动复制文件或手改 `settings.json`。
+TaskFlow 支持 Claude Code、Codex、CodeBuddy、dsh、Trae、Gemini CLI 和 GitHub Copilot CLI。不同宿主的打包和事件覆盖不同，详见安装说明与 [运行时参考](skills/taskflow/references/runtime.md)。
 
 ## 安装指定版本
+
+### Gemini CLI 和 GitHub Copilot CLI
+
+先检出所需发布标签，再构建 Gemini 独立扩展包。目标目录必须不存在；如需让 Gemini 从本地来源更新，请保留它。
+
+```bash
+git clone --branch <release-tag> https://github.com/hkwuks/TaskFlow.git taskflow-src
+bash taskflow-src/hooks/build-gemini taskflow-gemini
+gemini extensions install ./taskflow-gemini
+copilot plugin marketplace add 'hkwuks/TaskFlow#<release-tag>'
+copilot plugin install taskflow@taskflow
+```
+
+Gemini 可观察的 `write_file` 和 `replace` 调用接入写前门；其他写入需要显式执行 TaskFlow 工作树预检。Copilot CLI 不注入命令式提示 Hook 的输出，须直接遵循 TaskFlow Skill 的登记指引。Copilot 云端任务默认没有安装插件。这两种接入仍需真实宿主验收，夹具通过不代表宿主已成功加载。
 
 从 `v1.3.1` 起，一个发布标签包含对应版本的市场目录和插件内容。
 

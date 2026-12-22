@@ -367,6 +367,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Diagnostic log test failed' }
         & "$here\run-hook.cmd" test-host-parity $parityRoot
         if ($LASTEXITCODE -ne 0) { throw 'host parity fixture failed' }
+        & "$here\run-hook.cmd" test-gemini-package (Join-Path $Root 'gemini-package')
+        if ($LASTEXITCODE -ne 0) { throw 'Gemini package fixture failed' }
         & "$here\run-hook.cmd" test-capability-contribution (Join-Path $Root 'capability-contribution')
         if ($LASTEXITCODE -ne 0) { throw 'capability contribution fixture failed' }
         foreach ($jsonTest in @('test-json-field-numbers', 'test-json-field-arrays')) {

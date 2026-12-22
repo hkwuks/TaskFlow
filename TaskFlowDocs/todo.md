@@ -1584,3 +1584,11 @@ has an issue number or URL.
 - Task: `TaskFlowDocs/achieved/2026-12-13-stable-todo-driver/`
 - Next action: None — completed and archived.
 
+## 扩展 Agent 兼容并检查现有 Agent 最新版
+
+- ID: TF-20261222-bd64ec
+- Status: done
+- Goal: 扩展 Agent 兼容并检查现有 Agent 最新版
+- Task: `TaskFlowDocs/achieved/2026-12-22-agent-compatibility/`
+- Next action: None — completed and archived.
+
