@@ -1,6 +1,6 @@
 # Host / harness hooks and single-command transitions
 
-Read this reference when configuring TaskFlow on a host that supports lifecycle hooks (Claude Code, Codex CLI, CodeBuddy, dsh, Trae), or when running a TaskFlow transition as one command.
+Read this reference when configuring TaskFlow on a host that supports lifecycle hooks (Claude Code, Codex CLI, CodeBuddy, dsh, Trae, Gemini CLI, Copilot CLI), or when running a TaskFlow transition as one command.
 
 ## What a host/harness hook is
 
@@ -21,8 +21,14 @@ TaskFlow ships reference hook configs for:
 | CodeBuddy | `.codebuddy-plugin/plugin.json` (`hooks` entry → `hooks/hooks-codebuddy.json`), or `.codebuddy/settings.json` for a manual install | `hooks/hooks-codebuddy.json` |
 | dsh | the plugin package's `dsh/index.js` mounts `hooks-dsh.json` through dsh's Claude Code hook bridge; the bundle patch is what pulls the package in | `hooks/hooks-dsh.json` |
 | Trae | `hooks/hooks-trae.json` is Trae's own `hooks.json` format, copied to `<project>/.trae/hooks.json` at install time (or `~/.trae/hooks.json` / `~/.trae-cn/hooks.json` for a global install). Trae has no plugin marketplace a repository can publish to | `hooks/hooks-trae.json` |
+| Gemini CLI | build a separate extension from a tagged checkout with `hooks/build-gemini` | `hooks/hooks-gemini.json` and `hooks/hooks-gemini-windows.json` |
+| Copilot CLI | root `plugin.json` points to the host's hook configuration | `hooks/hooks-copilot.json` |
 
-Install every host by command from the repository marketplace — no file copying:
+Gemini's `BeforeTool` carries `write_file` and `replace` with `file_path`; `capability-gate` returns Gemini's top-level `decision` and `reason`. `BeforeAgent` adapts the task reminder, and `AfterTool` records external evidence. Capability calls that cannot be attributed by the host require `hooks/task declared`. Gemini's `SessionStart` has no compact source; the Skill remains the fallback after compaction. The generated package is platform-specific: build it on the target OS. Git Bash is required on Windows.
+
+Copilot CLI uses PascalCase events with snake_case inputs and top-level decisions. Freeform `Edit` patch strings are parsed as patches. Command `UserPromptSubmit` hook output is discarded by Copilot; follow the Skill guidance on each new task. Shell and unobserved writes need explicit workspace preflight. Cloud jobs have no installed plugins by default; a repository must provide its own supported setup. These integrations have fixture coverage but have not been verified in live Gemini or Copilot sessions.
+
+Install the three marketplace hosts by command:
 `claude plugin marketplace add hkwuks/TaskFlow && claude plugin install taskflow@taskflow`;
 `codex plugin marketplace add hkwuks/TaskFlow && codex plugin add taskflow@taskflow`;
 `codebuddy plugin marketplace add hkwuks/TaskFlow && codebuddy plugin install taskflow@taskflow`
@@ -35,11 +41,13 @@ marketplace nor a plugin command: its install is the copy above, described in
 `hooks/README.md`, and Trae also reads Claude Code hook configs when the user turns on
 **Import Hook configuration in CLAUDE**.
 
+The dsh bundle declares its Hook bridge and protocol as package dependencies: dsh 0.3.0-rc.4 no longer supplies the bridge in the base profile. This version requires Node `^24.22.3 || >=26.13.1`. A packaged candidate booted without an activation warning on 0.3.0-rc.4 with Node 24.22.3; older dsh releases and live task events were not verified in that check.
+
 The three marketplace hosts expose plugin management as shell subcommands of their own CLI. CodeBuddy
 Code is a separate binary from the CodeBuddy IDE client; the IDE client does not implement
 `plugin` commands, so the CLI is required to install or validate the plugin.
 
-An environment running any other agent host needs no hooks: it continues with the base flow. Adding a new host later is additive — write one JSON plus (if needed) a launcher, reusing the extensionless bash scripts.
+An environment running another agent host needs no hooks: it continues with the base flow. Adding a host requires verifying its packaging, event shapes, output contract and fallbacks; reuse the shared scripts where its contract permits.
 
 ## Event map
 
@@ -415,6 +423,13 @@ repo-root/
         ├── README.md                    # install + run instructions for every host
         ├── hooks.json                   # Claude Code wiring (SessionStart + UserPromptSubmit + PreToolUse gate + PostToolUse/PostToolBatch evidence; auto-loaded)
         ├── hooks-codex.json             # Codex CLI wiring (SessionStart + UserPromptSubmit + PreToolUse apply_patch gate + PostToolUse external-evidence)
+        ├── hooks-copilot.json           # Copilot CLI wiring
+        ├── hooks-gemini.json            # Gemini extension wiring for Unix
+        ├── hooks-gemini-windows.json    # Gemini extension wiring for Windows
+        ├── build-gemini                 # build standalone Gemini extension
+        ├── gemini-prompt                # translate Gemini prompt events
+        ├── copilot-session-start        # adapt Copilot session context
+        ├── test-gemini-package          # extension package and launcher fixture
         ├── hooks-codebuddy.json         # CodeBuddy wiring (SessionStart + UserPromptSubmit + PreToolUse gate + PostToolUse evidence)
         ├── hooks-dsh.json               # dsh wiring (SessionStart + UserPromptSubmit + base edit guard)
         ├── hooks-trae.json              # Trae wiring (SessionStart + UserPromptSubmit + PreToolUse gate + PostToolUse evidence)

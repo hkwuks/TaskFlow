@@ -12,6 +12,13 @@ taskflow/hooks/
 ├── hooks-codebuddy.json # CodeBuddy wiring
 ├── hooks-dsh.json      # dsh wiring
 ├── hooks-trae.json     # Trae IDE wiring (copied to .trae/hooks.json)
+├── hooks-copilot.json  # Copilot CLI wiring
+├── hooks-gemini.json   # Gemini extension wiring for Unix
+├── hooks-gemini-windows.json # Gemini extension wiring for Windows
+├── build-gemini        # build a standalone Gemini extension
+├── gemini-prompt       # translate Gemini prompt events
+├── copilot-session-start # adapt Copilot session context
+├── test-gemini-package # extension package and launcher fixture
 ├── session-start       # SessionStart entry (extensionless bash)
 ├── environment-context # timestamped environment snapshot and private refresh state
 ├── prompt-reminder     # UserPromptSubmit: in-flight task + reinforce pointers + classification question

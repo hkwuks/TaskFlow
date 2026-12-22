@@ -96,7 +96,7 @@ event_cwd="$(printf '%s\n' "$fields" | sed -n '2p')"
 # the other hosts deliver. Both are tool events, and both are scanned as text, so
 # no branch below distinguishes them.
 case "$event_name" in
-  PostToolBatch|PostToolUse) ;;
+  PostToolBatch|PostToolUse|AfterTool) ;;
   *) exit 0 ;;
 esac
 

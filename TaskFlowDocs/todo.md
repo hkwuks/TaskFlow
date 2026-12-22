@@ -35,6 +35,14 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 扩展 Agent 兼容并检查现有 Agent 最新版
+
+- ID: TF-20261222-bd64ec
+- Status: done
+- Goal: 扩展 Agent 兼容并检查现有 Agent 最新版
+- Task: `TaskFlowDocs/achieved/2026-12-22-agent-compatibility/`
+- Next action: None — completed and archived.
+
 ## 优化主分支 CI 安全复用及 Windows 测试耗时
 
 - ID: TF-20261217-341703

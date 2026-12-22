@@ -1,0 +1,6 @@
+{
+  "name": "taskflow",
+  "description": "TaskFlow workflow for coding agents",
+  "skills": "skills/",
+  "hooks": "hooks/hooks-copilot.json"
+}

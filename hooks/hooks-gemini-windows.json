@@ -1,0 +1,57 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "& \"$env:TASKFLOW_GEMINI_ROOT/hooks/run-hook.cmd\" session-start gemini",
+            "env": {
+              "TASKFLOW_GEMINI_ROOT": "${extensionPath}"
+            }
+          }
+        ]
+      }
+    ],
+    "BeforeAgent": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "& \"$env:TASKFLOW_GEMINI_ROOT/hooks/run-hook.cmd\" gemini-prompt",
+            "env": {
+              "TASKFLOW_GEMINI_ROOT": "${extensionPath}"
+            }
+          }
+        ]
+      }
+    ],
+    "BeforeTool": [
+      {
+        "matcher": "write_file|replace",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "& \"$env:TASKFLOW_GEMINI_ROOT/hooks/run-hook.cmd\" capability-gate",
+            "env": {
+              "TASKFLOW_GEMINI_ROOT": "${extensionPath}"
+            }
+          }
+        ]
+      }
+    ],
+    "AfterTool": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "& \"$env:TASKFLOW_GEMINI_ROOT/hooks/run-hook.cmd\" external-evidence",
+            "env": {
+              "TASKFLOW_GEMINI_ROOT": "${extensionPath}"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

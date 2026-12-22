@@ -23,6 +23,7 @@ export LC_ALL
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/project-scope"
+host="${1:-}"
 
 # The concept classes each stage is looking for, as the phase table in
 # `skills/taskflow/SKILL.md` words them. Never a product: the phase table says
@@ -59,13 +60,29 @@ stage_class() {
 # A denial the model reads. The message is kept free of double quotes and
 # backslashes so it can be embedded in JSON without an escaping step.
 deny() {
-  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' "$1"
+  if [ "$host" = copilot ]; then
+    printf '{"permissionDecision":"deny","permissionDecisionReason":"%s"}\n' "$1"
+  elif [ "${event_name:-}" = BeforeTool ]; then
+    printf '{"decision":"deny","reason":"%s"}\n' "$1"
+  else
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' "$1"
+  fi
   exit 0
 }
 
 event_json="$(cat)"
+event_name="$(printf '%s' "$event_json" | bash "$HERE/json-field" hook_event_name)" || exit 0
 base_verdict="$(printf '%s' "$event_json" | bash "$HERE/base-write-gate")"
-if [ -n "$base_verdict" ]; then printf '%s\n' "$base_verdict"; exit 0; fi
+if [ -n "$base_verdict" ]; then
+  if [ "$host" = copilot ]; then
+    printf '%s\n' "$base_verdict" | sed 's/^{"hookSpecificOutput":{"hookEventName":"PreToolUse",/{/; s/}}$/}/'
+  elif [ "$event_name" = BeforeTool ]; then
+    printf '%s\n' "$base_verdict" | sed 's/^{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":/{"decision":"deny","reason":/; s/}}$/}/'
+  else
+    printf '%s\n' "$base_verdict"
+  fi
+  exit 0
+fi
 fields="$(printf '%s\n' "$event_json" | bash "$HERE/json-field" \
   hook_event_name tool_name cwd tool_input.file_path tool_input.command tool_input.input 2>/dev/null)" || exit 0
 
@@ -75,7 +92,15 @@ event_cwd="$(printf '%s\n' "$fields" | sed -n '3p')"
 file_path="$(printf '%s\n' "$fields" | sed -n '4p')"
 patch_text="$(printf '%s\n' "$fields" | sed -n '5,$p')"
 
-[ "$event_name" = "PreToolUse" ] || exit 0
+if [ "$host" = copilot ] && [ -z "$file_path" ]; then
+  file_path="$(printf '%s' "$event_json" | bash "$HERE/json-field" tool_input.path tool_input.filePath 2>/dev/null | sed -n '/./{p;q;}')" || file_path=''
+fi
+if [ "$host" = copilot ] && [ "$tool_name" = Edit ] && [ -z "$file_path" ]; then
+  raw_patch="$(printf '%s' "$event_json" | bash "$HERE/json-field" tool_input 2>/dev/null)" || raw_patch=''
+  if [ -n "$raw_patch" ]; then tool_name=apply_patch; patch_text="$raw_patch"; fi
+fi
+
+case "$event_name" in PreToolUse|BeforeTool) ;; *) exit 0 ;; esac
 
 # Two hosts, two shapes, one question. Claude Code names the file in
 # `tool_input.file_path`; Codex sends the edit as a patch under
@@ -136,7 +161,7 @@ $patch_paths
 EOF
 else
   case "$tool_name" in
-    Write|Edit|write|edit) ;;
+    Write|Edit|write|edit|write_file|replace) ;;
     *) exit 0 ;;
   esac
   [ -n "$file_path" ] || exit 0
