@@ -78,6 +78,7 @@
 
 - `hooks/test-release-write-gate`: passed on Windows Git Bash; tests scoped confirmation, unsupported hosts, mixed targets, deletion, invalid configuration, expiration and per-session intent.
 - `hooks/test-base-document-permit`: passed on Windows Git Bash after the change; existing document permit remains single-use and user-issued.
+- Windows PowerShell synthetic `Write` event against the ninth configured path and a CRLF release-file list: `ask` in 4.88 seconds; this is a local timing, not a host latency guarantee. Initial run exposed CRLF rejection and was corrected before this measurement.
 - Seven-host results below are synthetic event checks and documentation review, not seven live host approval tests. Full Windows and Bash smoke suites are still running; no claim of completion is made yet.
 - host-coverage/claude-code: verified | reference/hosts.md
 - host-coverage/codex: verified | reference/hosts.md

@@ -71,6 +71,7 @@ case "$mode" in
       normalized="$(canonical "$path" release)" || exit 1
       found=0
       while IFS= read -r allowed; do
+        allowed="${allowed%$'\r'}"
         [ -n "$allowed" ] || continue
         case "$allowed" in /*|[A-Za-z]:/*|*'..'*) exit 1 ;; esac
         if [ "$normalized" = "$project_path/$allowed" ]; then

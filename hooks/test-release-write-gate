@@ -7,7 +7,7 @@ git -C "$fixture" init -q
 mkdir -p "$fixture/TaskFlowDocs" "$fixture/.taskflow"
 touch "$fixture/TaskFlowDocs/todo.md" "$fixture/CHANGELOG.md" "$fixture/other.md"
 touch "$fixture/package.json"
-printf '%s\n' CHANGELOG.md package.json > "$fixture/.taskflow/release-files"
+printf '%s\r\n' CHANGELOG.md package.json > "$fixture/.taskflow/release-files"
 export TASKFLOW_SESSION_ID=release-test
 (cd "$fixture" && bash "$HERE/base-document-permit" release-begin >/dev/null)
 event() {
