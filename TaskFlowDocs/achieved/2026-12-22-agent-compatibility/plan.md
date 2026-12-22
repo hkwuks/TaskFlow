@@ -1,6 +1,6 @@
 # Plan — 扩展 Agent 兼容并检查现有 Agent 最新版
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Spec Pointers
 
