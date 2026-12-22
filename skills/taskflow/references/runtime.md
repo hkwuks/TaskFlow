@@ -423,6 +423,13 @@ repo-root/
         ├── README.md                    # install + run instructions for every host
         ├── hooks.json                   # Claude Code wiring (SessionStart + UserPromptSubmit + PreToolUse gate + PostToolUse/PostToolBatch evidence; auto-loaded)
         ├── hooks-codex.json             # Codex CLI wiring (SessionStart + UserPromptSubmit + PreToolUse apply_patch gate + PostToolUse external-evidence)
+        ├── hooks-copilot.json           # Copilot CLI wiring
+        ├── hooks-gemini.json            # Gemini extension wiring for Unix
+        ├── hooks-gemini-windows.json    # Gemini extension wiring for Windows
+        ├── build-gemini                 # build standalone Gemini extension
+        ├── gemini-prompt                # translate Gemini prompt events
+        ├── copilot-session-start        # adapt Copilot session context
+        ├── test-gemini-package          # extension package and launcher fixture
         ├── hooks-codebuddy.json         # CodeBuddy wiring (SessionStart + UserPromptSubmit + PreToolUse gate + PostToolUse evidence)
         ├── hooks-dsh.json               # dsh wiring (SessionStart + UserPromptSubmit + base edit guard)
         ├── hooks-trae.json              # Trae wiring (SessionStart + UserPromptSubmit + PreToolUse gate + PostToolUse evidence)
