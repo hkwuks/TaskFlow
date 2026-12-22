@@ -71,6 +71,7 @@ No spec required — small, self-contained task.
 
 ## Verification / Review
 
+- GitHub Actions run https://github.com/hkwuks/TaskFlow/actions/runs/51019881327: Ubuntu、macOS 和 Windows smoke 均通过；evals、Todo 合并审计和 CI 复用检查通过。发布检查按影响范围跳过。
 - 2026-12-22 Step 1: Host parity, Gemini package and Windows relocation integration passed
 
 - 2026-12-22: `hooks/test-host-parity` 回归先因无条件 Desktop 指令失败，修复后通过。
