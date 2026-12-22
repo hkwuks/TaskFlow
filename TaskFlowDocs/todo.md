@@ -35,6 +35,21 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## Prevent Codex Desktop worktree relocation guidance from triggering in non-Deskto
+
+- ID: TF-20261222-aa55d7
+- Status: promoted
+- Priority: normal
+- Owner: Unknown
+- Source: user report: deployment session
+- Kind: defect
+- Added: 2026-12-22
+- Updated: 2026-12-22
+- Goal: Prevent Codex Desktop worktree relocation guidance from triggering in non-Desktop hosts
+- Task: `TaskFlowDocs/2026-12-22-codex-host-identification/`
+- Initial files: plan.md=1897d6fbedefab312df22dd7e258e56bc8327fac8cb90e4e83a9ed20fd1a4338 prd.md=b20bd5be9a8ac0cb2c4f9161002d57ba56a1b2654d9a27f8cf4a7cf6da9ebaf8
+- Next action: Complete PRD / Spec / Plan and request approval.
+
 ## 优化主分支 CI 安全复用及 Windows 测试耗时
 
 - ID: TF-20261217-341703
