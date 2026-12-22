@@ -73,6 +73,7 @@ taskflow/hooks/
 ├── external-evidence   # records outside URLs from tool events
 ├── capability-gate     # refuses a stage document's first body write
 ├── test-base-document-permit # scoped permit regression
+├── test-release-write-gate # scoped release confirmation regression
 ├── base-document-permit # user-issued one-edit document permit
 ├── base-write-gate     # refuses observable edits in a TaskFlow base checkout
 ├── base-status-reminder # asynchronously reports uncommitted base checkout changes
