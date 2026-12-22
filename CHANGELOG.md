@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+## [1.3.12] — 2026-12-23
+
+### Added
+
+- Support Gemini CLI and GitHub Copilot alongside the existing agent integrations.
+- Carry an explicit release request into session- and project-scoped preparation for declared release files, without repeated per-edit authorization.
+
+### Changed
+
+- Require evidence of Codex Desktop before suggesting its worktree relocation flow.
+- Reuse eligible verified CI results for main pushes, while preserving conservative checks.
+
+### Installation
+
+- Both marketplace catalogs and pinned commands use the single `v1.3.12` tag.
+
+### Verification
+
+- The [main Hooks workflow](https://github.com/hkwuks/TaskFlow/actions/runs/51116750472) passed Ubuntu and Windows; macOS was cancelled without an assigned runner. The [PR workflow](https://github.com/hkwuks/TaskFlow/actions/runs/51102392851) passed all three platforms against the identical Git tree `dd285bdfc0ab595a574ec2d5ae970903d382b565`.
+- Seven-host adapter coverage uses synthetic events and documentation review; live user interaction has not been verified for every host. Release preparation relies on the agent faithfully carrying out the user request, not on independent proof against same-user processes.
+- This release commit changes version metadata, installation examples, marketplace references and this changelog only.
+
+### Release
+
+- Tag `v1.3.12` selects the same release snapshot in both marketplace catalogs.
+
 ## [1.3.11] ? 2026-12-17
 
 ### Added
