@@ -1,6 +1,6 @@
 # 为 TaskFlow 基础工作区写前防护设计可验证的发布例外，避免
 > Task version: v2
-> Status: ready
+> Status: completed
 
 ## Goal
 

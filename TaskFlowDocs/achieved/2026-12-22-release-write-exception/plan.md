@@ -1,6 +1,6 @@
 # Plan — 为 TaskFlow 基础工作区写前防护设计可验证的发布例外，避免
 > Task version: v2
-> Status: ready
+> Status: completed
 
 ## Spec Pointers
 
@@ -145,6 +145,9 @@ v2：Agent 仅在可定位到用户明确发布请求时登记会话和仓库范
 ## Checkpoints
 
 ## Verification / Review
+
+- v2 最终代码 [PR Hooks 51097720551](https://github.com/hkwuks/TaskFlow/actions/runs/51097720551) 的 Ubuntu、macOS、Windows Smoke、发布检查、评估及 Todo 检查均通过；七宿主事件为夹具验证，非七个真人宿主会话。
+- 用户明确要求发布请求一次授权后继续实现、归档和合并，不重复请求同一授权；最终发布提交仍需遵循 `RELEASE.md` 的准确提交确认。
 
 - 2026-12-22 Step 2: Release gate, legacy permit, host parity and Skill validation passed; user-request trust boundary recorded.
 
