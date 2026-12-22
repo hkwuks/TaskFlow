@@ -79,7 +79,8 @@
 - `hooks/test-release-write-gate`: passed on Windows Git Bash; tests scoped confirmation, unsupported hosts, mixed targets, deletion, invalid configuration, expiration and per-session intent.
 - `hooks/test-base-document-permit`: passed on Windows Git Bash after the change; existing document permit remains single-use and user-issued.
 - Windows PowerShell synthetic `Write` event against the ninth configured path and a CRLF release-file list: `ask` in 4.88 seconds; this is a local timing, not a host latency guarantee. Initial run exposed CRLF rejection and was corrected before this measurement.
-- Seven-host results below are synthetic event checks and documentation review, not seven live host approval tests. Full Windows and Bash smoke suites are still running; no claim of completion is made yet.
+- Skill creator `quick_validate.py skills/taskflow`: passed using the existing torch Python environment with `PYTHONUTF8=1`. The default Python lacked PyYAML and its Windows default encoding could not read the skill.
+- Seven-host results below are synthetic event checks and documentation review, not seven live host approval tests. The local Windows smoke suite was stopped after its relocation integration test used a temporary Codex worktree outside the project; no `relocate-test-*` directory remained on inspection. The local Bash smoke started before the final edits and failed the no-interpreter fixture on Windows because the copied Git Bash executable could not load shared libraries. PR workflow 51069236080 passed on Ubuntu and Windows; macOS was cancelled without a runner and has been retried.
 - host-coverage/claude-code: verified | reference/hosts.md
 - host-coverage/codex: verified | reference/hosts.md
 - host-coverage/codebuddy: verified | reference/hosts.md
@@ -91,6 +92,8 @@
 ## Change Log
 
 ## Follow-ups
+
+- Windows smoke's configured Codex hook launch checks ran with the real task checkout as cwd and left the synthetic `taskflow-smoke-writer` session in its ownership ledger. The test process was confirmed stopped and its own session released; isolate the launcher checks in a fixture checkout in a separate task. The real checkout was not eligible for reuse while it contained uncommitted task documents.
 
 ## Version History
 
