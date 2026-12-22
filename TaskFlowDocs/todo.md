@@ -38,7 +38,7 @@ has an issue number or URL.
 ## Prevent Codex Desktop worktree relocation guidance from triggering in non-Deskto
 
 - ID: TF-20261222-aa55d7
-- Status: promoted
+- Status: in_progress
 - Priority: normal
 - Owner: Unknown
 - Source: user report: deployment session
