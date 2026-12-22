@@ -399,16 +399,17 @@ has an issue number or URL.
 ## 为 TaskFlow 基础工作区写前防护设计可验证的发布例外，避免
 
 - ID: TF-20261109-ccbb96
-- Status: inbox
+- Status: promoted
 - Priority: normal
 - Owner: Unknown
 - Source: user:2026-11-09-release-guard-exception
 - Kind: capability
 - Added: 2026-11-09
-- Updated: 2026-11-09
+- Updated: 2026-12-22
 - Goal: 为 TaskFlow 基础工作区写前防护设计可验证的发布例外，避免阻止合法发布文档编辑，同时防止通过自报发布绕过防护
-- Task: Not promoted.
-- Next action: Clarify and promote when ready.
+- Task: `TaskFlowDocs/2026-12-22-release-write-exception/`
+- Initial files: plan.md=e901d53515f6a0b4dbcbd1613f97d41973005ec12f1b9e7c431104074926473c prd.md=be88a5e61438e873bde476d57b57142bd285c80f3edbbd0cde76fc2db1b65bb5 spec.md=4a40fccaff2a28546bd81f058ce004c3f7f4acbcd68651ddb0a1f4da4bb77634
+- Next action: Complete PRD / Spec / Plan and request approval.
 
 ## 防止 TaskFlow 开发任务跳过独立 worktree，在 main 基础工作区直
 

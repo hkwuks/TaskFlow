@@ -34,10 +34,52 @@ canonical() {
   target_root="$(cd "$target_root" && pwd -P)" || return 1
   [ "$target_root" = "$root" ] && [ ! -L "$parent/$name" ] || return 1
   taskflow_project_resolve "$parent" && [ "$TASKFLOW_PROJECT_ROOT" = "$project" ] || return 1
-  case "$name" in *.md|*.txt|*.docx|*.pptx|*.xlsx|*.pdf) ;; *) return 1;; esac
+  if [ "${2:-document}" = document ]; then
+    case "$name" in *.md|*.txt|*.docx|*.pptx|*.xlsx|*.pdf) ;; *) return 1;; esac
+  fi
   printf '%s/%s\n' "$parent" "$name"
 }
 case "$mode" in
+  release-begin)
+    [ "$#" -eq 0 ] && [ -n "${TASKFLOW_SESSION_ID:-}" ] || exit 1
+    [ ! -L "$store/release-requests" ] || exit 1
+    mkdir -p "$store/release-requests"
+    request_id="$(printf '%s' "$TASKFLOW_SESSION_ID" | git hash-object --stdin)"
+    [ ! -L "$store/release-requests/$request_id" ] || exit 1
+    date +%s > "$store/release-requests/$request_id"
+    echo 'Release intent recorded; it is not user authorization.'
+    ;;
+  release-end)
+    [ "$#" -eq 0 ] && [ -n "${TASKFLOW_SESSION_ID:-}" ] && [ ! -L "$store/release-requests" ] || exit 1
+    request_id="$(printf '%s' "$TASKFLOW_SESSION_ID" | git hash-object --stdin)"
+    [ -f "$store/release-requests/$request_id" ] && [ ! -L "$store/release-requests/$request_id" ] || exit 1
+    rm "$store/release-requests/$request_id"
+    ;;
+  check-release)
+    [ "$#" -eq 0 ] && [ -n "${TASKFLOW_SESSION_ID:-}" ] && [ ! -L "$store/release-requests" ] || exit 1
+    request_id="$(printf '%s' "$TASKFLOW_SESSION_ID" | git hash-object --stdin)"
+    [ -f "$store/release-requests/$request_id" ] && [ ! -L "$store/release-requests/$request_id" ] || exit 1
+    started="$(cat "$store/release-requests/$request_id")"
+    case "$started" in ''|*[!0-9]*) exit 1 ;; esac
+    now="$(date +%s)"
+    [ "$now" -ge "$started" ] && [ "$((now - started))" -le 7200 ] || exit 1
+    [ ! -L "$project/.taskflow" ] && [ -f "$project/.taskflow/release-files" ] && [ ! -L "$project/.taskflow/release-files" ] || exit 1
+    count=0
+    while IFS= read -r path; do
+      [ -n "$path" ] || continue
+      normalized="$(canonical "$path" release)" || exit 1
+      found=0
+      while IFS= read -r allowed; do
+        [ -n "$allowed" ] || continue
+        case "$allowed" in /*|[A-Za-z]:/*|*'..'*) exit 1 ;; esac
+        configured="$(cd "$project" && canonical "$allowed" release)" || exit 1
+        [ "$normalized" != "$configured" ] || found=1
+      done < "$project/.taskflow/release-files"
+      [ "$found" = 1 ] || exit 1
+      count=$((count + 1))
+    done
+    [ "$count" -gt 0 ]
+    ;;
   grant)
     [ "$#" -gt 0 ] && [ ! -e "$permit" ] && [ ! -L "$permit" ] || exit 1
     mkdir "$permit" || exit 1
@@ -64,5 +106,5 @@ case "$mode" in
     rm "$permit/paths"
     rmdir "$permit"
     ;;
-  *) echo 'Usage: bash hooks/base-document-permit grant <document> [document...] | cancel' >&2; exit 2;;
+  *) echo 'Usage: bash hooks/base-document-permit grant <document> [document...] | cancel | release-begin | release-end' >&2; exit 2;;
 esac

@@ -1,0 +1,96 @@
+# Plan — 为 TaskFlow 基础工作区写前防护设计可验证的发布例外，避免
+> Task version: v1
+> Status: planning
+
+## Spec Pointers
+
+- `spec.md`
+
+## Reference Pointers
+
+## Related Tasks
+
+## Skills / Tools Used
+
+- [PRD] Declared `agent-skills:debugging-and-error-recovery` — 根因和信任边界。
+- [Spec] Declared `agent-skills:spec-driven-development` — 授权约束。
+- [Plan] Declared `agent-skills:planning-and-task-breakdown` — 分阶段验收。
+- [Test] Declared `agent-skills:test-driven-development` — 授权和拒绝回归。
+
+## Capability Contributions
+
+- [PRD] `agent-skills:debugging-and-error-recovery` | prd.md#Requirements | 区分发布授权和自报意图。
+- [Spec] `agent-skills:spec-driven-development` | spec.md#Invariants and Compatibility | 保留写前防护和授权边界。
+- [Plan] `agent-skills:planning-and-task-breakdown` | plan.md#Step 1 — Implement and verify | 划分核验与回归。
+- [Test] `agent-skills:test-driven-development` | plan.md#Step 1 — Implement and verify | 覆盖未授权及混合写入。
+
+## Repository Rule Checks
+
+- host-coverage: applies
+- host-coverage/claude-code: Step 1 | 检查事件和拒绝回归。
+- host-coverage/codex: Step 1 | 检查编辑与不支持 ask 的兜底。
+- host-coverage/codebuddy: Step 1 | 检查事件适配。
+- host-coverage/dsh: Step 1 | 检查桥接和适配。
+- host-coverage/trae: Step 1 | 检查事件适配。
+- host-coverage/gemini: Step 1 | 检查拒绝和兜底。
+- host-coverage/copilot: Step 1 | 检查事件和无人值守限制。
+
+## Preconditions
+
+- 已阅读 `TaskFlowDocs/repository-docs/index.md`、`LICENSE`、`CONTRIBUTING.md`、`CODE_STYLE.md`；遵守七宿主覆盖和发布规程。
+- 用户同意按仓库范围处理发布，不把 Agent 自报当作独立授权；无法验证时显式授权，发布提交须准确确认。
+
+## Plan Review
+
+- Verdict: sound
+- Coverage: 发布范围、用户授权、拒绝、宿主差异和恢复。
+- Verifiability: 合成事件回归与可用宿主实测分开记录。
+- Layer ownership: 项目限定范围；宿主交互或用户许可提供授权；发布检查不变。
+
+## Approval
+
+- Status: approved
+- Approved by: user
+- Approved at: 2026-12-22 20:33 +0800
+- Approved version: v1
+- Approved scope: PRD / Spec / Plan
+- Approved repository checks: 0659c979f1f8fc75487929903cff2b07b9a17afb
+
+## Steps
+
+### Step 1 — Implement and verify
+
+- Goal: 修复合法发布被基础工作区护栏误拦。
+- Dependencies: 本会话用户对方案的同意。
+- Files: 写入护栏、许可、宿主适配、文档与回归。
+- Implementation checklist:
+  - [ ] 先覆盖授权、未经授权、混合目标、取消和并发的回归。
+  - [ ] 项目限定发布文件范围；仅可核验授权时放行，不支持时显式授权。
+  - [ ] 验证七宿主事件及发布流程，不扩大最终提交批准。
+- Acceptance: 发布准备受控完成；普通开发、删除、移动及未授权写入仍被拦截。
+- Verification: 运行 hook 回归及仓库要求的测试，记录真机和夹具边界。
+- Rollback: 撤销本任务实现及测试提交。
+- Status: pending
+
+## Checkpoints
+
+## Verification / Review
+
+- `hooks/test-release-write-gate`: passed on Windows Git Bash; tests scoped confirmation, unsupported hosts, mixed targets, deletion, invalid configuration, expiration and per-session intent.
+- `hooks/test-base-document-permit`: passed on Windows Git Bash after the change; existing document permit remains single-use and user-issued.
+- Seven-host results below are synthetic event checks and documentation review, not seven live host approval tests. Full Windows and Bash smoke suites are still running; no claim of completion is made yet.
+- host-coverage/claude-code: verified | reference/hosts.md
+- host-coverage/codex: verified | reference/hosts.md
+- host-coverage/codebuddy: verified | reference/hosts.md
+- host-coverage/dsh: verified | reference/hosts.md
+- host-coverage/trae: verified | reference/hosts.md
+- host-coverage/gemini: verified | reference/hosts.md
+- host-coverage/copilot: verified | reference/hosts.md
+
+## Change Log
+
+## Follow-ups
+
+## Version History
+
+- v1 — planning.

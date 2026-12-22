@@ -408,6 +408,8 @@ For an explicitly authorized non-development document edit in a base checkout, t
 
 The `base-write-gate` checks observable file-edit targets before `capability-gate` consumes evidence. It is not a filesystem sandbox: shell and other unobserved paths can still write, and release edits may be refused. See `skills/taskflow/references/runtime.md` for host coverage.
 
+For release preparation, projects may list release file paths in `.taskflow/release-files`, one relative path per line. Run `TASKFLOW_SESSION_ID=<session> bash <plugin-root>/hooks/base-document-permit release-begin` in the base checkout before editing and `release-end` when finished. This records intent, not authorization, and expires after two hours. Claude Code, CodeBuddy, dsh, and interactive Copilot request the user's approval for each matching observable edit; other hosts retain the explicit user-issued document permit above. A missing session, mixed paths, moves and deletions remain denied. Codex does not currently support hook `ask`; never emit it there because the host may continue the call. In noninteractive Copilot, `ask` is denied. Existing release checks and exact-commit approval remain required.
+
 Codex and Claude Code also check the base checkout asynchronously after shell calls. They report existing uncommitted changes outside Todo without claiming which command or person caused them. Claude Code delivers asynchronous output to the agent on a later turn rather than showing it directly to the user. This is a Git status reminder, not a before/after comparison; ignored files and changes that disappear before the check may be missed.
 
 ## Codex worktree relocation
