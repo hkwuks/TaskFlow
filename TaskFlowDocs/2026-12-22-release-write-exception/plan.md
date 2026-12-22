@@ -64,23 +64,27 @@
 - Dependencies: 本会话用户对方案的同意。
 - Files: 写入护栏、许可、宿主适配、文档与回归。
 - Implementation checklist:
-  - [ ] 先覆盖授权、未经授权、混合目标、取消和并发的回归。
-  - [ ] 项目限定发布文件范围；仅可核验授权时放行，不支持时显式授权。
-  - [ ] 验证七宿主事件及发布流程，不扩大最终提交批准。
+  - [x] 先覆盖授权、未经授权、混合目标、取消和并发的回归。
+  - [x] 项目限定发布文件范围；仅可核验授权时放行，不支持时显式授权。
+  - [x] 验证七宿主事件及发布流程，不扩大最终提交批准；真实宿主交互及 Codex 非文档限制见下。
 - Acceptance: 发布准备受控完成；普通开发、删除、移动及未授权写入仍被拦截。
 - Verification: 运行 hook 回归及仓库要求的测试，记录真机和夹具边界。
 - Rollback: 撤销本任务实现及测试提交。
-- Status: pending
+- Status: done
 
 ## Checkpoints
 
 ## Verification / Review
 
+- 2026-12-22 Step 1: Focused regressions and PR CI passed; host and Codex limitations recorded.
+
 - `hooks/test-release-write-gate`: passed on Windows Git Bash; tests scoped confirmation, unsupported hosts, mixed targets, deletion, invalid configuration, expiration and per-session intent.
 - `hooks/test-base-document-permit`: passed on Windows Git Bash after the change; existing document permit remains single-use and user-issued.
 - Windows PowerShell synthetic `Write` event against the ninth configured path and a CRLF release-file list: `ask` in 4.88 seconds; this is a local timing, not a host latency guarantee. Initial run exposed CRLF rejection and was corrected before this measurement.
 - Skill creator `quick_validate.py skills/taskflow`: passed using the existing torch Python environment with `PYTHONUTF8=1`. The default Python lacked PyYAML and its Windows default encoding could not read the skill.
-- Seven-host results below are synthetic event checks and documentation review, not seven live host approval tests. The local Windows smoke suite was stopped after its relocation integration test used a temporary Codex worktree outside the project; no `relocate-test-*` directory remained on inspection. The local Bash smoke started before the final edits and failed the no-interpreter fixture on Windows because the copied Git Bash executable could not load shared libraries. PR workflow 51069236080 passed on Ubuntu and Windows; macOS was cancelled without a runner and has been retried.
+- Seven-host results below are synthetic event checks and documentation review, not seven live host approval tests. The local Windows smoke suite was stopped after its relocation integration test used a temporary Codex worktree outside the project; no `relocate-test-*` directory remained on inspection. The local Bash smoke started before the final edits and failed the no-interpreter fixture on Windows because the copied Git Bash executable could not load shared libraries.
+- PR workflow [51069236080](https://github.com/hkwuks/TaskFlow/actions/runs/51069236080) passed on Ubuntu, Windows and macOS; macOS passed on its third attempt after two cancellations without a runner. The docs-only follow-up workflow [51080466424](https://github.com/hkwuks/TaskFlow/actions/runs/51080466424) verified and reused those results.
+- The real v1.3.12 base-checkout release has not been performed. Codex still requires the existing user-issued document permit; other hosts were checked with simulated events, not live user dialogs. Exact release-commit approval remains required.
 - host-coverage/claude-code: verified | reference/hosts.md
 - host-coverage/codex: verified | reference/hosts.md
 - host-coverage/codebuddy: verified | reference/hosts.md
