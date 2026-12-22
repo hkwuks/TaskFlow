@@ -46,20 +46,23 @@ case "$mode" in
     mkdir -p "$store/release-requests"
     request_id="$(printf '%s' "$TASKFLOW_SESSION_ID" | git hash-object --stdin)"
     [ ! -L "$store/release-requests/$request_id" ] || exit 1
-    date +%s > "$store/release-requests/$request_id"
+    printf '%s\n%s\n' "$(date +%s)" "$(cd "$project" && pwd -P)" > "$store/release-requests/$request_id"
     echo 'Release preparation recorded for this session; use only after an explicit user release request.'
     ;;
   release-end)
     [ "$#" -eq 0 ] && [ -n "${TASKFLOW_SESSION_ID:-}" ] && [ ! -L "$store/release-requests" ] || exit 1
     request_id="$(printf '%s' "$TASKFLOW_SESSION_ID" | git hash-object --stdin)"
     [ -f "$store/release-requests/$request_id" ] && [ ! -L "$store/release-requests/$request_id" ] || exit 1
+    [ "$(sed -n '2p' "$store/release-requests/$request_id")" = "$(cd "$project" && pwd -P)" ] || exit 1
     rm "$store/release-requests/$request_id"
     ;;
   check-release)
     [ "$#" -eq 0 ] && [ -n "${TASKFLOW_SESSION_ID:-}" ] && [ ! -L "$store/release-requests" ] || exit 1
     request_id="$(printf '%s' "$TASKFLOW_SESSION_ID" | git hash-object --stdin)"
     [ -f "$store/release-requests/$request_id" ] && [ ! -L "$store/release-requests/$request_id" ] || exit 1
-    started="$(cat "$store/release-requests/$request_id")"
+    started="$(sed -n '1p' "$store/release-requests/$request_id")"
+    recorded_project="$(sed -n '2p' "$store/release-requests/$request_id")"
+    [ "$recorded_project" = "$(cd "$project" && pwd -P)" ] || exit 1
     case "$started" in ''|*[!0-9]*) exit 1 ;; esac
     now="$(date +%s)"
     [ "$now" -ge "$started" ] && [ "$((now - started))" -le 7200 ] || exit 1

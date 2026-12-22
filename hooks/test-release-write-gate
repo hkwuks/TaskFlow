@@ -16,6 +16,14 @@ patch='*** Begin Patch\n*** Update File: CHANGELOG.md\n*** End Patch'
 out="$(event codex "$patch")"
 [[ "$out" = *'"permissionDecision":"deny"'* ]] || { echo 'FAIL release without user-request registration allowed'; exit 1; }
 (cd "$fixture" && bash "$HERE/base-document-permit" release-begin >/dev/null)
+request_id="$(printf %s "$TASKFLOW_SESSION_ID" | git hash-object --stdin)"
+mkdir -p "$fixture/child/TaskFlowDocs" "$fixture/child/.taskflow"
+touch "$fixture/child/TaskFlowDocs/todo.md" "$fixture/child/CHANGELOG.md"
+printf 'child\n' > "$fixture/.taskflow/projects"
+printf 'CHANGELOG.md\n' > "$fixture/child/.taskflow/release-files"
+out="$(printf '{"hook_event_name":"PreToolUse","session_id":"release-test","tool_name":"apply_patch","cwd":"%s/child","tool_input":{"command":"%s"}}' "$fixture" "$patch" | bash "$HERE/capability-gate" codex)"
+[[ "$out" = *'"permissionDecision":"deny"'* ]] || { echo 'FAIL another project inherited release authorization'; exit 1; }
+if (cd "$fixture/child" && bash "$HERE/base-document-permit" release-end >/dev/null 2>&1); then echo 'FAIL another project revoked release authorization'; exit 1; fi
 for host in claude codebuddy dsh copilot codex trae gemini; do
   out="$(event "$host" "$patch")"
   [ -z "$out" ] || { echo "FAIL $host authorized release edit denied: $out"; exit 1; }
@@ -28,8 +36,7 @@ out="$(event trae "$patch")"
 [[ -z "$out" ]] || { echo "FAIL Trae authorized release denied: $out"; exit 1; }
 out="$(printf '{"hook_event_name":"BeforeTool","session_id":"release-test","tool_name":"write_file","cwd":"%s","tool_input":{"file_path":"%s/CHANGELOG.md"}}' "$fixture" "$fixture" | bash "$HERE/capability-gate")"
 [[ -z "$out" ]] || { echo "FAIL Gemini authorized release denied: $out"; exit 1; }
-request_id="$(printf %s "$TASKFLOW_SESSION_ID" | git hash-object --stdin)"
-printf '1\n' > "$fixture/.git/taskflow/release-requests/$request_id"
+printf '1\n%s\n' "$(cd "$fixture" && pwd -P)" > "$fixture/.git/taskflow/release-requests/$request_id"
 out="$(event claude "$patch")"
 [[ "$out" = *'"permissionDecision":"deny"'* ]] || { echo 'FAIL expired intent still asks'; exit 1; }
 (cd "$fixture" && bash "$HERE/base-document-permit" release-begin >/dev/null)

@@ -151,6 +151,7 @@ v2：Agent 仅在可定位到用户明确发布请求时登记会话和仓库范
 - v2 `hooks/test-release-write-gate`: passed on Windows Git Bash; Codex、Gemini 和其他宿主事件覆盖已登记发布、无登记、超出范围、过期、取消、混合目标及会话隔离。
 - v2 `hooks/test-base-document-permit`: passed; 原有文档许可仍单次消费。
 - v2 `hooks/test-host-parity`: passed with an isolated temporary Git fixture; all seven host coverage remains synthetic rather than live interaction.
+- 多子项目回归先复现同一 Git 仓库中另一个项目错误继承发布状态；现将登记绑定具体项目路径，跨项目不得消费或撤销。
 - v2 `quick_validate.py`: passed with existing torch Python and UTF-8 mode; `git diff --check` passed.
 - Hook 无法独立验证用户原话；登记由 Agent 根据明确的用户发布请求执行，同权限进程可伪造记录。实际 v1.3.12 发布尚未执行。
 
