@@ -35,12 +35,12 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
-## 扩展 Agent 兼容并检查现有 Agent 最新版
+## Prevent Codex Desktop worktree relocation guidance from triggering in non-Deskto
 
-- ID: TF-20261222-bd64ec
+- ID: TF-20261222-aa55d7
 - Status: done
-- Goal: 扩展 Agent 兼容并检查现有 Agent 最新版
-- Task: `TaskFlowDocs/achieved/2026-12-22-agent-compatibility/`
+- Goal: Prevent Codex Desktop worktree relocation guidance from triggering in non-Desktop hosts
+- Task: `TaskFlowDocs/achieved/2026-12-22-codex-host-identification/`
 - Next action: None — completed and archived.
 
 ## 优化主分支 CI 安全复用及 Windows 测试耗时
@@ -1575,5 +1575,13 @@ has an issue number or URL.
 - Status: done
 - Goal: 修复 TaskFlow 升级后仓库 Todo 合并驱动仍指向旧插件缓存
 - Task: `TaskFlowDocs/achieved/2026-12-13-stable-todo-driver/`
+- Next action: None — completed and archived.
+
+## 扩展 Agent 兼容并检查现有 Agent 最新版
+
+- ID: TF-20261222-bd64ec
+- Status: done
+- Goal: 扩展 Agent 兼容并检查现有 Agent 最新版
+- Task: `TaskFlowDocs/achieved/2026-12-22-agent-compatibility/`
 - Next action: None — completed and archived.
 

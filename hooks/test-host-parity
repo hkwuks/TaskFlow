@@ -8,6 +8,10 @@ repo="$1"
 mkdir -p "$repo/TaskFlowDocs/2026-11-10-parity-test"
 repo="$(cd "$repo" && pwd)"
 git -C "$repo" init -q
+prompt_event="{\"hook_event_name\":\"UserPromptSubmit\",\"cwd\":\"$repo\",\"prompt\":\"Continue the deployment in VS Code\"}"
+prompt_output="$(printf '%s' "$prompt_event" | bash "$HERE/prompt-reminder")"
+case "$prompt_output" in *'set TASKFLOW_CODEX_DESKTOP=1 for start'*) echo 'FAIL unverified host receives mandatory Desktop instruction' >&2; exit 1 ;; esac
+case "$prompt_output" in *'verify the host'* ) ;; *) echo 'FAIL host verification guidance missing' >&2; exit 1 ;; esac
 plan="$repo/TaskFlowDocs/2026-11-10-parity-test/plan.md"
 printf '# Plan\n> Task version: v1\n> Status: planning\n' > "$plan"
 copilot_start="{\"hook_event_name\":\"SessionStart\",\"cwd\":\"$repo\",\"session_id\":\"copilot-fixture\",\"source\":\"startup\"}"
