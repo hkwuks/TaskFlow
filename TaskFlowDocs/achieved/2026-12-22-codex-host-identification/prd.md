@@ -1,6 +1,6 @@
 # Prevent Codex Desktop worktree relocation guidance from triggering in non-Deskto
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Goal
 
