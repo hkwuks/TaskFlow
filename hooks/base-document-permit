@@ -64,6 +64,7 @@ case "$mode" in
     now="$(date +%s)"
     [ "$now" -ge "$started" ] && [ "$((now - started))" -le 7200 ] || exit 1
     [ ! -L "$project/.taskflow" ] && [ -f "$project/.taskflow/release-files" ] && [ ! -L "$project/.taskflow/release-files" ] || exit 1
+    project_path="$(cd "$project" && pwd -P)" || exit 1
     count=0
     while IFS= read -r path; do
       [ -n "$path" ] || continue
@@ -72,8 +73,11 @@ case "$mode" in
       while IFS= read -r allowed; do
         [ -n "$allowed" ] || continue
         case "$allowed" in /*|[A-Za-z]:/*|*'..'*) exit 1 ;; esac
-        configured="$(cd "$project" && canonical "$allowed" release)" || exit 1
-        [ "$normalized" != "$configured" ] || found=1
+        if [ "$normalized" = "$project_path/$allowed" ]; then
+          configured="$(cd "$project" && canonical "$allowed" release)" || exit 1
+          [ "$normalized" = "$configured" ] || exit 1
+          found=1; break
+        fi
       done < "$project/.taskflow/release-files"
       [ "$found" = 1 ] || exit 1
       count=$((count + 1))
