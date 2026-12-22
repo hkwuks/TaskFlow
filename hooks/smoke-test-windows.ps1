@@ -77,6 +77,9 @@ try {
     }
     'WINDOWS SCRIPT IS ASCII'
 
+    & "$here\run-hook.cmd" test-release-write-gate
+    if ($LASTEXITCODE -ne 0) { throw 'Release write gate regression failed' }
+
     if ($env:TASKFLOW_STDIN_SELFCHECK -ne '1') {
         # Exercise the configured commands, not only the launcher invoked directly.
         $codexHooks = [IO.File]::ReadAllText((Join-Path $here 'hooks-codex.json')) | ConvertFrom-Json

@@ -73,6 +73,7 @@ taskflow/hooks/
 ├── external-evidence   # records outside URLs from tool events
 ├── capability-gate     # refuses a stage document's first body write
 ├── test-base-document-permit # scoped permit regression
+├── test-release-write-gate # scoped release confirmation regression
 ├── base-document-permit # user-issued one-edit document permit
 ├── base-write-gate     # refuses observable edits in a TaskFlow base checkout
 ├── base-status-reminder # asynchronously reports uncommitted base checkout changes
@@ -407,6 +408,8 @@ Hosts without hooks run the base flow unchanged; hooks are optional.
 For an explicitly authorized non-development document edit in a base checkout, the user can run `bash <plugin-root>/hooks/base-document-permit grant <document> [document...]` from that checkout. The next observable edit whose targets are all listed consumes the permit; moves and deletions remain blocked. Only `.md`, `.txt`, `.docx`, `.pptx`, `.xlsx` and `.pdf` paths are accepted. An existing parent directory is required. Use `bash <plugin-root>/hooks/base-document-permit cancel` to revoke an unused permit. A later gate or tool failure can still prevent the edit after the permit is consumed, in which case it must be granted again. The permit is stored in the base checkout Git metadata and is not a security boundary against processes with the same permissions; its use requires the user's explicit authorization, and the agent must not grant itself an exception merely because a file has a document extension.
 
 The `base-write-gate` checks observable file-edit targets before `capability-gate` consumes evidence. It is not a filesystem sandbox: shell and other unobserved paths can still write, and release edits may be refused. See `skills/taskflow/references/runtime.md` for host coverage.
+
+For release preparation, projects may list release file paths in `.taskflow/release-files`, one relative path per line. After the user explicitly requests a release, the agent runs `TASKFLOW_SESSION_ID=<session> bash <plugin-root>/hooks/base-document-permit release-begin` in the base checkout and runs `release-end` when finished or cancelled. This permits matching observable edits in that session for two hours without repeated confirmation. If it expires while the same user request remains active, register again without asking the user to repeat the request. Do not start it merely because the agent decides to release. The record relies on the agent faithfully carrying out the user's request; it cannot prove that request or resist processes with the same permissions. Missing session, mixed paths, moves and deletions remain denied. Existing release checks and exact-commit approval remain required. Codex does not support hook `ask`; this path does not use it.
 
 Codex and Claude Code also check the base checkout asynchronously after shell calls. They report existing uncommitted changes outside Todo without claiming which command or person caused them. Claude Code delivers asynchronous output to the agent on a later turn rather than showing it directly to the user. This is a Git status reminder, not a before/after comparison; ignored files and changes that disappear before the check may be missed.
 
