@@ -13,3 +13,31 @@
 | Copilot CLI | [1.0.129](https://github.com/github/copilot-cli/releases/tag/v1.0.129) | [Hook 参考](https://docs.github.com/en/copilot/reference/hooks-reference)列出 PascalCase 输入和顶层决策；命令式用户提示 Hook 不注入输出。云端默认不安装插件。 | 隔离配置的真实会话日志记录 SessionStart 注入了 TaskFlow 上下文；另一会话加载了 TaskFlow Skill 并因任务选择未定而没有调用写工具。真实写前拒绝尚未实测，模拟输入见 host-parity。 |
 
 已执行的本地夹具及命令见上层 plan.md；不能从文档或模拟事件推断最新版已兼容。
+
+## host-coverage/claude-code
+
+- Evidence: Latest CLI plugin validation passed; host-parity covers the existing event adapter. No actual conversation was run.
+
+## host-coverage/codex
+
+- Evidence: Latest CLI started; host-parity covers its configured events. No actual plugin session was run.
+
+## host-coverage/codebuddy
+
+- Evidence: Latest CLI plugin and marketplace validation passed; host-parity covers its event adapter. No actual conversation was run.
+
+## host-coverage/dsh
+
+- Evidence: The candidate package activated in an isolated latest dsh host; host-parity covers the bridge. No actual Agent tool event was run.
+
+## host-coverage/trae
+
+- Evidence: Host-parity exercised the existing configured launcher and event fixtures; the latest Trae runtime and version could not be verified.
+
+## host-coverage/gemini
+
+- Evidence: Latest CLI installed the extension and listed its skill; the packaged launcher and native event fixtures passed. Authenticated conversation was not run.
+
+## host-coverage/copilot
+
+- Evidence: Latest CLI loaded the plugin and injected SessionStart context in a real session; native pre-write event fixtures passed. A real write hook was not observed.

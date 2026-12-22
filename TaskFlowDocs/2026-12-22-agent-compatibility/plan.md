@@ -95,12 +95,12 @@
 - Dependencies: Steps 1–2。
 - Files: CI、测试、runtime.md、任务验证记录。
 - Implementation checklist:
-  - [ ] CI 覆盖新增配置及关键事件，Linux、macOS、Windows 运行。
-  - [ ] 逐个记录 Claude Code、Codex、CodeBuddy、dsh、Trae、Gemini、Copilot 的测试及限制。
+  - [x] CI 覆盖新增配置及关键事件，Linux、macOS、Windows 运行。
+  - [x] 逐个记录 Claude Code、Codex、CodeBuddy、dsh、Trae、Gemini、Copilot 的测试及限制。
 - Acceptance: 全部自动化通过；不能实测的项目明确标注，不冒充实测。
 - Verification: hooks 工作流和适用的真实宿主试验。
 - Rollback: 恢复对应测试和 CI 变更。
-- Status: pending
+- Status: done
 
 ## Checkpoints
 
@@ -113,7 +113,18 @@
 - The new host-parity cases are owned by the host event adapter: they exercise native request and response shapes, rather than weakening existing expectations. Gemini package fixtures check the separate extension package layout required by that host.
 - Gemini extension root is passed as hook environment data rather than interpolated into shell source; the packaged Windows launcher regression passed. Gemini CLI 0.74.1 recursively hydrates hook environment values and passes them to the spawned hook process.
 - Initial Ubuntu CI failed because both hook inventory documents omitted the new files; both inventories were updated and locally checked against the actual hooks directory.
-- Windows local checks passed; the Linux, macOS, and Windows `Hooks` matrix remains pending on the PR commit.
+- GitHub Actions run https://github.com/hkwuks/TaskFlow/actions/runs/51000470671 passed on Ubuntu, macOS, and Windows for commit `42bc9c8`; macOS passed after an initial runner-allocation cancellation and a single-job retry. Release, evals, CI reuse, and Todo merge checks also passed.
+
+
+- host-coverage/claude-code: verified | reference/host-audit.md
+- host-coverage/codex: verified | reference/host-audit.md
+- host-coverage/codebuddy: verified | reference/host-audit.md
+- host-coverage/dsh: verified | reference/host-audit.md
+- host-coverage/trae: verified | reference/host-audit.md
+- host-coverage/gemini: verified | reference/host-audit.md
+- host-coverage/copilot: verified | reference/host-audit.md
+
+Evidence distinguishes fixture coverage, installed-host checks, and unverified real-session paths.
 
 ## Change Log
 
