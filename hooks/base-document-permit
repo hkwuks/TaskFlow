@@ -47,7 +47,7 @@ case "$mode" in
     request_id="$(printf '%s' "$TASKFLOW_SESSION_ID" | git hash-object --stdin)"
     [ ! -L "$store/release-requests/$request_id" ] || exit 1
     date +%s > "$store/release-requests/$request_id"
-    echo 'Release intent recorded; it is not user authorization.'
+    echo 'Release preparation recorded for this session; use only after an explicit user release request.'
     ;;
   release-end)
     [ "$#" -eq 0 ] && [ -n "${TASKFLOW_SESSION_ID:-}" ] && [ ! -L "$store/release-requests" ] || exit 1

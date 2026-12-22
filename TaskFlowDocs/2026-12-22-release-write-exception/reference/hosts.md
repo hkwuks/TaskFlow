@@ -1,6 +1,6 @@
 # Host verification
 
-All outcomes below describe synthetic hook events, not live user approval dialogs.
+These v1 observations describe the superseded prompt-based design. For v2, `hooks/test-release-write-gate` exercises the same registered release session across all seven host shapes, with Codex and Gemini explicitly covered. They are synthetic events, not live user sessions.
 
 ## host-coverage/claude-code
 - Evidence: `hooks/test-release-write-gate` asserts `ask` for a scoped release and denial for invalid edits. [Hook reference](https://code.claude.com/docs/en/hooks) documents PreToolUse `ask`.

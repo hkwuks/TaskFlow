@@ -2,7 +2,7 @@
 
 Run this process directly on the base checkout. A release ships previously merged work and does not create a TaskFlow task or a `todo.md` item. The release owner approves the exact release commit before an annotated tag is created, a ref is pushed, or a GitHub Release is published.
 
-For TaskFlow-managed base checkouts, use the release document authorization in `hooks/README.md`. Release intent is not permission and does not replace exact-commit approval.
+After the user's explicit release request, register session-scoped release preparation as described in `hooks/README.md`; do not ask the user to authorize its file edits again. The registration does not replace exact-commit approval.
 
 ## Prepare the release
 

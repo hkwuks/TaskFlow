@@ -72,7 +72,7 @@ deny() {
 
 event_json="$(cat)"
 event_name="$(printf '%s' "$event_json" | bash "$HERE/json-field" hook_event_name)" || exit 0
-base_verdict="$(printf '%s' "$event_json" | bash "$HERE/base-write-gate" "$host")"
+base_verdict="$(printf '%s' "$event_json" | bash "$HERE/base-write-gate")"
 if [ -n "$base_verdict" ]; then
   if [ "$host" = copilot ]; then
     printf '%s\n' "$base_verdict" | sed 's/^{"hookSpecificOutput":{"hookEventName":"PreToolUse",/{/; s/}}$/}/'

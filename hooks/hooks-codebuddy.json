@@ -67,7 +67,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CODEBUDDY_PLUGIN_ROOT}/hooks/capability-gate\" codebuddy",
+            "command": "bash \"${CODEBUDDY_PLUGIN_ROOT}/hooks/capability-gate\"",
             "timeout": 15
           }
         ]
