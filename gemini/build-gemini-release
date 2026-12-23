@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+[ "$#" -eq 1 ] || { echo 'usage: build-gemini-release <new-directory>' >&2; exit 2; }
+out="$1"
+[ ! -e "$out" ] && [ ! -L "$out" ] || { echo 'Release destination already exists' >&2; exit 2; }
+mkdir -p "$out"
+out="$(cd "$out" && pwd)"
+for platform in win32 linux darwin; do
+  package="$out/$platform"
+  bash "$HERE/build-gemini" "$package" "$platform"
+  tar -czf "$out/$platform.taskflow.tar.gz" -C "$package" .
+  rm -rf -- "$package"
+done
+echo "Gemini release archives prepared: $out"

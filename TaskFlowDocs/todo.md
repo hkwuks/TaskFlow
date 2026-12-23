@@ -35,6 +35,21 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## Prepare official plugin catalog compatibility and clarify installation for all s
+
+- ID: TF-20261223-0ff898
+- Status: in_progress
+- Priority: normal
+- Owner: Unknown
+- Source: direct user request
+- Kind: capability
+- Added: 2026-12-23
+- Updated: 2026-12-23
+- Goal: Prepare official plugin catalog compatibility and clarify installation for all supported hosts
+- Task: `TaskFlowDocs/2026-12-23-official-catalog-compatibility/`
+- Initial files: plan.md=32081ec92368cfa3dcbfdaef110d5cc3603ff1a3f747e03ff9d0c888eed4d2ba prd.md=9cc038338dc12b6edba6f3df3ff032d7ed6a1e865198798b58e6b4698b2b2df2 spec.md=26c0b4b9c91c8329eda8340d9e798972bd5011eeb58bc8ad45e222fc3b136646
+- Next action: Complete PRD / Spec / Plan and request approval.
+
 ## Prevent Codex Desktop worktree relocation guidance from triggering in non-Deskto
 
 - ID: TF-20261222-aa55d7

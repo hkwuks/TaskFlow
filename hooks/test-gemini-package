@@ -2,17 +2,17 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 target="$1"
-bash "$HERE/build-gemini" "$target"
+bash "$HERE/../gemini/build-gemini" "$target"
 [ -f "$target/gemini-extension.json" ]
 [ -f "$target/skills/taskflow/SKILL.md" ]
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) config=hooks-gemini-windows.json ;;
   *) config=hooks-gemini.json ;;
 esac
-cmp "$HERE/$config" "$target/hooks/hooks.json"
+cmp "$HERE/../gemini/$config" "$target/hooks/hooks.json"
 event='{"hook_event_name":"BeforeAgent","cwd":"'"$(cd "$target" && pwd)"'","session_id":"fixture"}'
 output="$(printf '%s' "$event" | bash "$target/hooks/gemini-prompt")"
-printf '%s' "$output" | bash "$target/hooks/json-field" hookSpecificOutput.additionalContext | grep -q 'TaskFlow'
+printf '%s' "$output" | bash "$target/hooks/json-field" hookSpecificOutput.additionalContext | grep -q 'task-workspace'
 workspace="${target}-workspace"
 mkdir -p "$workspace/TaskFlowDocs"
 workspace="$(cd "$workspace" && pwd)"
@@ -29,8 +29,36 @@ case "$(uname -s)" in
     output="$(printf '%s' "$event" | TASKFLOW_GEMINI_ROOT="$target" bash -c 'bash "$TASKFLOW_GEMINI_ROOT/hooks/capability-gate"')" ;;
 esac
 [ "$(printf '%s' "$output" | bash "$target/hooks/json-field" decision)" = deny ] || { echo 'FAIL Gemini environment path launcher' >&2; exit 1; }
-if bash "$HERE/build-gemini" "$target" >/dev/null 2>&1; then
+if bash "$HERE/../gemini/build-gemini" "$target" >/dev/null 2>&1; then
   echo 'FAIL: existing package overwritten' >&2
   exit 1
 fi
+for platform in win32 linux darwin; do
+  platform_target="${target}-${platform}"
+  bash "$HERE/../gemini/build-gemini" "$platform_target" "$platform"
+  case "$platform" in win32) config=hooks-gemini-windows.json ;; *) config=hooks-gemini.json ;; esac
+  cmp "$HERE/../gemini/$config" "$platform_target/hooks/hooks.json"
+  [ "$(bash "$HERE/json-field" version < "$platform_target/gemini-extension.json")" = "$(bash "$HERE/json-field" version < "$HERE/../package.json")" ]
+done
+if bash "$HERE/../gemini/build-gemini" "${target}-invalid" invalid >/dev/null 2>&1; then
+  echo 'FAIL: unsupported Gemini platform accepted' >&2
+  exit 1
+fi
+fixture="${target}-version-fixture"
+mkdir -p "$fixture/gemini" "$fixture/hooks"
+cp "$HERE/../gemini/build-gemini" "$fixture/gemini/build-gemini"
+cp "$HERE/json-field" "$fixture/hooks/json-field"
+printf '{"version":"1.2.3"}\n' > "$fixture/package.json"
+printf '{"version":"1.2.4"}\n' > "$fixture/gemini/gemini-extension.json"
+if bash "$fixture/gemini/build-gemini" "$fixture/output" linux >/dev/null 2>&1; then
+  echo 'FAIL: mismatched Gemini manifest version accepted' >&2
+  exit 1
+fi
+[ ! -e "$fixture/output" ] || { echo 'FAIL: version mismatch wrote package' >&2; exit 1; }
+bash "$HERE/../gemini/build-gemini-release" "${target}-release"
+for platform in win32 linux darwin; do
+  archive="${target}-release/${platform}.taskflow.tar.gz"
+  tar -tzf "$archive" | grep '^\./gemini-extension.json$' >/dev/null
+  tar -tzf "$archive" | grep '^\./hooks/hooks.json$' >/dev/null
+done
 echo 'Gemini package fixture passed'

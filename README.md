@@ -244,23 +244,35 @@ stateDiagram-v2
 
 TaskFlow supports Claude Code, Codex, CodeBuddy, dsh, Trae, Gemini CLI and GitHub Copilot CLI. The hosts differ in packaging and event coverage; see the installation instructions and [runtime reference](skills/taskflow/references/runtime.md).
 
-### Gemini CLI and GitHub Copilot CLI
+### Gemini CLI
 
 Check out the release tag you want, then prepare Gemini's separate extension package. The destination must not already exist; keep it if Gemini should update from that local source.
+These commands apply to releases containing the `gemini/` directory; for older tags, follow the README from that tag.
 
 ```bash
 git clone --branch <release-tag> https://github.com/hkwuks/TaskFlow.git taskflow-src
-bash taskflow-src/hooks/build-gemini taskflow-gemini
+bash taskflow-src/gemini/build-gemini taskflow-gemini
 gemini extensions install ./taskflow-gemini
+```
+
+### GitHub Copilot CLI
+
+Register the TaskFlow marketplace and install from it; a separate Git checkout is not required:
+
+```bash
 copilot plugin marketplace add 'hkwuks/TaskFlow#<release-tag>'
 copilot plugin install taskflow@taskflow
 ```
+
+This is TaskFlow's own marketplace, not the built-in `awesome-copilot` directory. Listing in an official or community catalog is subject to its discovery or review process; the commands above do not imply such a listing.
+
+CodeBuddy and WorkBuddy Enterprise document a shared `codebuddy-plugins-official` marketplace and compatible plugin manifests. TaskFlow's presence in that official marketplace and its behavior in a real WorkBuddy session have not yet been verified.
 
 Gemini's observable `write_file` and `replace` calls use the pre-write gate; other writes require an explicit TaskFlow workspace preflight. For Copilot CLI, command prompt-hook output is not injected by the host, so follow the TaskFlow skill's intake guidance directly. Copilot cloud jobs do not have installed plugins by default. These two integrations require real-host acceptance; fixture coverage alone does not establish that the host loaded the plugin.
 
 ## Install a specific version
 
-Starting with `v1.3.1`, one release tag contains both the marketplace catalog and the same plugin version.
+The release tag identifies both the TaskFlow marketplace catalog and its matching plugin version; no second tag is needed.
 
 When switching an existing Claude Code or Codex marketplace to a specific version, remove its `taskflow` registration in the corresponding host first with `claude plugin marketplace remove taskflow` or `codex plugin marketplace remove taskflow`. Then add the pinned marketplace and install the plugin again. If an administrator manages the Claude Code source, update that setting instead.
 
@@ -277,7 +289,8 @@ For CodeBuddy, dsh, or Trae, select the version with a Git checkout:
 git clone --branch v1.3.12 https://github.com/hkwuks/TaskFlow.git taskflow-v1.3.12
 codebuddy plugin marketplace add ./taskflow-v1.3.12
 codebuddy plugin install taskflow@taskflow
-dsh plugin --profile web add ./taskflow-v1.3.12
+package="$(npm pack --ignore-scripts ./taskflow-v1.3.12)"
+dsh plugin --profile web add "./$package"
 ```
 
 For Trae, use that checkout when copying the files described below. Keep the checkout if its path is used by your hook configuration.
@@ -375,15 +388,15 @@ CodeBuddy reloads hooks, skills, and agents on `/reload-plugins` without a resta
 
 ### Install with dsh
 
-TaskFlow's repository root is a dsh plugin package. To install a specific version, use the tagged checkout above. For a development checkout, point at its root:
+TaskFlow's repository root is a dsh plugin package. Pack the desired checkout first so dsh installs its declared dependencies:
 
 ```bash
-dsh plugin --profile web add <repo-root>
+package="$(npm pack --ignore-scripts <repo-root>)"
+dsh plugin --profile web add "./$package"
 ```
 
-No build step runs either way. `dsh/index.js` is plain ESM, so the build-script
-allowlist dsh's documentation describes for Git installs does not apply here and
-nothing asks you to authorize code execution at install time.
+`npm pack --ignore-scripts` does not run package scripts. Directly adding a local checkout can leave the hook bridge unresolved because the checkout is linked instead of installed with its dependencies.
+If pnpm reports that the TaskFlow agent skill is awaiting approval, review it with `pnpm approve` in the dsh profile directory before expecting that skill to be available.
 
 The package declares `dsh.bundle.patch`, so `dsh` appends it to the profile's
 `dsh.profile.bundles` itself — there is no profile YAML to write. Booting that
@@ -400,13 +413,13 @@ its output shape from the environment.
 dsh's SessionStart sources are `startup`, `resume`, `clear`, and `compact`; there
 is no `fork`, so the dsh matcher omits it.
 
-To upgrade, check out the new release tag in its own directory and add that checkout to the profile.
+To upgrade, pack the new release tag and add the resulting archive to the profile.
 
 ### Install with Trae
 
-Trae has no plugin marketplace a third-party repository can publish to, so there
-is no `trae plugin …` command. Its own surfaces are project-scoped files, and
-TaskFlow ships a wiring file in Trae's own `hooks.json` format for exactly that:
+The following configures Trae IDE using project-scoped files. Trae CLI has its own
+plugin marketplace, but TaskFlow's installation and hooks through that CLI have not
+been verified. TaskFlow provides a Trae IDE `hooks.json` wiring file:
 
 ```bash
 # from your project, with <taskflow> the TaskFlow checkout
@@ -458,8 +471,9 @@ codex plugin add taskflow@taskflow
 codebuddy plugin marketplace add <repo-root>
 codebuddy plugin install taskflow@taskflow
 
-# dsh (no marketplace: the directory is the package)
-dsh plugin --profile web add <repo-root>
+# dsh (install a package archive built from the desired checkout)
+package="$(npm pack --ignore-scripts <repo-root>)"
+dsh plugin --profile web add "./$package"
 ```
 
 Once installed, tell your Agent:

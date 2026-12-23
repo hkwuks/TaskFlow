@@ -20,8 +20,8 @@ TaskFlow ships reference hook configs for:
 | Codex CLI | `.codex-plugin/plugin.json` (`hooks` entry → `hooks/hooks-codex.json`), or `<repo>/.codex/hooks.json` for a manual install | `hooks/hooks-codex.json` |
 | CodeBuddy | `.codebuddy-plugin/plugin.json` (`hooks` entry → `hooks/hooks-codebuddy.json`), or `.codebuddy/settings.json` for a manual install | `hooks/hooks-codebuddy.json` |
 | dsh | the plugin package's `dsh/index.js` mounts `hooks-dsh.json` through dsh's Claude Code hook bridge; the bundle patch is what pulls the package in | `hooks/hooks-dsh.json` |
-| Trae | `hooks/hooks-trae.json` is Trae's own `hooks.json` format, copied to `<project>/.trae/hooks.json` at install time (or `~/.trae/hooks.json` / `~/.trae-cn/hooks.json` for a global install). Trae has no plugin marketplace a repository can publish to | `hooks/hooks-trae.json` |
-| Gemini CLI | build a separate extension from a tagged checkout with `hooks/build-gemini` | `hooks/hooks-gemini.json` and `hooks/hooks-gemini-windows.json` |
+| Trae | Trae IDE uses `hooks/hooks-trae.json`, copied to `<project>/.trae/hooks.json` (or `~/.trae/hooks.json` / `~/.trae-cn/hooks.json` globally). Trae CLI marketplace installation has not been verified | `hooks/hooks-trae.json` |
+| Gemini CLI | build a separate extension from a tagged checkout with `gemini/build-gemini` | `gemini/hooks-gemini.json` and `gemini/hooks-gemini-windows.json` |
 | Copilot CLI | root `plugin.json` points to the host's hook configuration | `hooks/hooks-copilot.json` |
 
 Gemini's `BeforeTool` carries `write_file` and `replace` with `file_path`; `capability-gate` returns Gemini's top-level `decision` and `reason`. `BeforeAgent` adapts the task reminder, and `AfterTool` records external evidence. Capability calls that cannot be attributed by the host require `hooks/task declared`. Gemini's `SessionStart` has no compact source; the Skill remains the fallback after compaction. The generated package is platform-specific: build it on the target OS. Git Bash is required on Windows.
@@ -32,14 +32,13 @@ Install the three marketplace hosts by command:
 `claude plugin marketplace add hkwuks/TaskFlow && claude plugin install taskflow@taskflow`;
 `codex plugin marketplace add hkwuks/TaskFlow && codex plugin add taskflow@taskflow`;
 `codebuddy plugin marketplace add hkwuks/TaskFlow && codebuddy plugin install taskflow@taskflow`
-(a local directory path works in place of the GitHub owner/repo). dsh has no marketplace
-and the package is on no registry: its command names the Git repository and pins the full
-commit — `dsh plugin --profile <name> add github:hkwuks/TaskFlow#<40-character-sha>` — with
-the sha taken from the release tag, which is the same commit the marketplace catalogs pin.
-A local directory path works there too. Trae has neither a
-marketplace nor a plugin command: its install is the copy above, described in
+(a local directory path works in place of the GitHub owner/repo). For dsh, pack the desired
+checkout with `npm pack --ignore-scripts <repo-root>` and add the resulting archive with
+`dsh plugin --profile <name> add <archive>`. Directly adding a local checkout can leave
+the hook bridge unresolved. TaskFlow's Trae IDE install is the copy above, described in
 `hooks/README.md`, and Trae also reads Claude Code hook configs when the user turns on
-**Import Hook configuration in CLAUDE**.
+**Import Hook configuration in CLAUDE**. Trae CLI documents its own plugin marketplace,
+but TaskFlow installation and hooks through that CLI have not been verified.
 
 The dsh bundle declares its Hook bridge and protocol as package dependencies: dsh 0.3.0-rc.4 no longer supplies the bridge in the base profile. This version requires Node `^24.22.3 || >=26.13.1`. A packaged candidate booted without an activation warning on 0.3.0-rc.4 with Node 24.22.3; older dsh releases and live task events were not verified in that check.
 
@@ -216,9 +215,7 @@ against an installed host, this was read. It is written down anyway because the
 wiring ships, and shipping it unlabelled would be worse than shipping it labelled.
 The first run on Trae either confirms it or corrects it.
 
-- **No plugin mechanism.** Trae's marketplace is a curated in-app catalog with no
-  documented way for a repository to publish an entry, and there is no
-  `trae plugin …` command. What a project gets is `$PROJECT_FOLDER/.trae/skills/`
+- **Trae IDE project setup.** What a project gets is `$PROJECT_FOLDER/.trae/skills/`
   and `$PROJECT_FOLDER/.trae/hooks.json`; the global pair is `~/.trae/hooks.json`
   and `~/.trae/skills/` (Trae CN uses the `-cn` suffix: `~/.trae-cn/`). TaskFlow's
   install is therefore a copy
@@ -412,6 +409,7 @@ repo-root/
     ├── .codebuddy-plugin/plugin.json    # CodeBuddy manifest (skills: ./skills/taskflow)
     # Trae has no manifest directory: its hooks.json is copied, not installed
     ├── package.json                     # dsh plugin package (dsh.bundle.patch)
+    ├── gemini/                        # Gemini manifest, host wiring and package builders
     ├── dsh/
     │   ├── index.js                     # mounts the skill provider and the hook bridge
     │   └── cordis.patch.yml             # bundle layer: one insert of the plugin row
@@ -424,9 +422,6 @@ repo-root/
         ├── hooks.json                   # Claude Code wiring (SessionStart + UserPromptSubmit + PreToolUse gate + PostToolUse/PostToolBatch evidence; auto-loaded)
         ├── hooks-codex.json             # Codex CLI wiring (SessionStart + UserPromptSubmit + PreToolUse apply_patch gate + PostToolUse external-evidence)
         ├── hooks-copilot.json           # Copilot CLI wiring
-        ├── hooks-gemini.json            # Gemini extension wiring for Unix
-        ├── hooks-gemini-windows.json    # Gemini extension wiring for Windows
-        ├── build-gemini                 # build standalone Gemini extension
         ├── gemini-prompt                # translate Gemini prompt events
         ├── copilot-session-start        # adapt Copilot session context
         ├── test-gemini-package          # extension package and launcher fixture

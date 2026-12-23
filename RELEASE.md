@@ -43,7 +43,7 @@ Follow `CONTRIBUTING.md` for the bookkeeping that belongs to no development task
    git push --atomic origin main:refs/heads/main refs/tags/vX.Y.Z:refs/tags/vX.Y.Z
    ```
 
-4. Verify the live tag and branch resolve to the approved release commit. Publish the GitHub Release from the existing tag with title `TaskFlow X.Y.Z`. Open the English release notes with `TaskFlow X.Y.Z — YYYY-MM-DD` and include the release commit, tag, checks and install impact.
+4. Verify the live tag and branch resolve to the approved release commit. Run `bash gemini/build-gemini-release <new-output-directory>` and attach the three resulting platform archives when publishing the GitHub Release from the existing tag with title `TaskFlow X.Y.Z`. The output directory must not exist. Open the English release notes with `TaskFlow X.Y.Z — YYYY-MM-DD` and include the release commit, tag, checks and install impact.
 5. Read back the GitHub Release, verify `releases/latest` and the two catalogs at the tag, and verify the resulting main CI run.
 
 The four manifests are `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, `.codebuddy-plugin/plugin.json`, and `package.json`. The marketplace files are `.claude-plugin/marketplace.json` and `.codebuddy-plugin/marketplace.json`. Trae uses its hook configuration and the Skill from the selected checkout.

@@ -13,9 +13,6 @@ taskflow/hooks/
 ├── hooks-dsh.json      # dsh wiring
 ├── hooks-trae.json     # Trae IDE wiring (copied to .trae/hooks.json)
 ├── hooks-copilot.json  # Copilot CLI wiring
-├── hooks-gemini.json   # Gemini extension wiring for Unix
-├── hooks-gemini-windows.json # Gemini extension wiring for Windows
-├── build-gemini        # build a standalone Gemini extension
 ├── gemini-prompt       # translate Gemini prompt events
 ├── copilot-session-start # adapt Copilot session context
 ├── test-gemini-package # extension package and launcher fixture
@@ -199,8 +196,9 @@ codex plugin add taskflow@taskflow
 codebuddy plugin marketplace add hkwuks/TaskFlow  # or a local path
 codebuddy plugin install taskflow@taskflow
 
-# dsh (no marketplace and no registry entry: pin the release commit)
-dsh plugin --profile web add github:hkwuks/TaskFlow#<40-character-sha>
+# dsh (pack a checkout at the desired release tag)
+package="$(npm pack --ignore-scripts <taskflow-checkout>)"
+dsh plugin --profile web add "./$package"
 ```
 
 The plugin manifests (`.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`,
@@ -217,7 +215,7 @@ SessionStart hook automatically:
   runs `bash "${CODEBUDDY_PLUGIN_ROOT}/hooks/session-start"`. CodeBuddy's own
   bundled plugins use the `CODEBUDDY_` spelling, and it substitutes the
   `CLAUDE_` spelling too, so either resolves.
-- dsh has no manifest and no marketplace entry. The package's `dsh/index.js`
+- dsh declares `dsh.bundle` in `package.json`. The package's `dsh/index.js`
   mounts `hooks/hooks-dsh.json` on dsh's Claude Code hook bridge at load time,
   and the command sets `CLAUDE_PLUGIN_ROOT` itself: the bridge substitutes that
   variable inside the command string but never exports it, and `session-start`
@@ -258,9 +256,9 @@ the current CodeBuddy documentation; earlier package inspection observed only
 dsh manual install — there is none to speak of: mounting the hook means mounting
 a plugin. Add the repository as a bundle and let `dsh/index.js` do it.
 
-Trae manual install — Trae has no plugin marketplace a third-party repository can
-publish to, so there is no `trae plugin …` command; its own surfaces are the
-project-scoped `.trae/` files. From a checked-out copy:
+Trae IDE manual install uses project-scoped `.trae/` files. Trae CLI also has a
+plugin marketplace, but TaskFlow's installation there has not been verified.
+From a checked-out copy:
 
 ```bash
 # 1. the skill (Trae reads $PROJECT_FOLDER/.trae/skills/<name>/SKILL.md)
