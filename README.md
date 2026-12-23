@@ -247,11 +247,11 @@ TaskFlow supports Claude Code, Codex, CodeBuddy, dsh, Trae, Gemini CLI and GitHu
 ### Gemini CLI
 
 Check out the release tag you want, then prepare Gemini's separate extension package. The destination must not already exist; keep it if Gemini should update from that local source.
-These commands apply to releases containing the `gemini/` directory; for older tags, follow the README from that tag.
+These commands apply to releases containing `tools/build-gemini`; for older tags, follow the README from that tag.
 
 ```bash
 git clone --branch <release-tag> https://github.com/hkwuks/TaskFlow.git taskflow-src
-bash taskflow-src/gemini/build-gemini taskflow-gemini
+bash taskflow-src/tools/build-gemini taskflow-gemini
 gemini extensions install ./taskflow-gemini
 ```
 

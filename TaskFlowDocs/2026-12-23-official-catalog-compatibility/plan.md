@@ -65,7 +65,7 @@
 
 - Goal: 以同一版本标签生成符合官方命名和根布局的 Windows、Linux、macOS 扩展附件，保留 Claude 的现有 Hook。
 - Dependencies: 官方附件安装与画廊发现行为验证；不使用未经验证的自动收录假设。
-- Files: `gemini/build-gemini`、`hooks/test-gemini-package`、发布流程及其测试。
+- Files: `tools/build-gemini`、`hooks/test-gemini-package`、发布流程及其测试。
 - Implementation checklist:
   - [ ] 确定产物与当前发布脚本的对接点，实现可重复的平台打包和版本一致性检查。
   - [ ] 检查附件根清单和平台 Hook；真实 Gemini 环境可用时执行安装、会话及写入门控。
@@ -104,6 +104,8 @@
 
 ## Verification / Review
 
+- 根据用户要求将 Gemini 构建脚本移至 `tools/`，宿主清单和 Hook 配置保留在 `gemini/`；以包含盘符、中文和空格的 Windows 绝对路径运行打包回归通过，并核对发布检查与 CI 路径分类。
+
 - PR #181 首轮 Windows smoke 失败：GNU tar 将盘符路径中的冒号解析为远程主机。本机以含盘符、空格和中文的路径复现；改用在包目录内读取相对路径后，同一 Gemini 打包用例通过。等待新一轮 CI。
 
 - 2026-12-23：Windows 上在项目内隔离用户目录运行 Gemini CLI 0.74.1，生成的包通过 `extensions validate`、本地 `extensions install` 和 `extensions list`；核对安装后的 Windows Hook 配置与源码一致，Skill 可见。未测试真实模型会话、写入拦截或 GitHub Release 安装。安装缓存和用户配置已清理。
@@ -137,6 +139,8 @@
 - 2026-12-23 Step 1: Windows fixture passed; gallery and real hosts pending
 
 ## Change Log
+
+- 用户取消 Claude 官方目录投稿；Claude Code 现有插件兼容和验证仍在范围内。CodeBuddy 投稿继续，用户愿意配合登录 CNB。
 
 ## Follow-ups
 

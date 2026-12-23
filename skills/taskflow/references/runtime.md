@@ -21,7 +21,7 @@ TaskFlow ships reference hook configs for:
 | CodeBuddy | `.codebuddy-plugin/plugin.json` (`hooks` entry → `hooks/hooks-codebuddy.json`), or `.codebuddy/settings.json` for a manual install | `hooks/hooks-codebuddy.json` |
 | dsh | the plugin package's `dsh/index.js` mounts `hooks-dsh.json` through dsh's Claude Code hook bridge; the bundle patch is what pulls the package in | `hooks/hooks-dsh.json` |
 | Trae | Trae IDE uses `hooks/hooks-trae.json`, copied to `<project>/.trae/hooks.json` (or `~/.trae/hooks.json` / `~/.trae-cn/hooks.json` globally). Trae CLI marketplace installation has not been verified | `hooks/hooks-trae.json` |
-| Gemini CLI | build a separate extension from a tagged checkout with `gemini/build-gemini` | `gemini/hooks-gemini.json` and `gemini/hooks-gemini-windows.json` |
+| Gemini CLI | build a separate extension from a tagged checkout with `tools/build-gemini` | `gemini/hooks-gemini.json` and `gemini/hooks-gemini-windows.json` |
 | Copilot CLI | root `plugin.json` points to the host's hook configuration | `hooks/hooks-copilot.json` |
 
 Gemini's `BeforeTool` carries `write_file` and `replace` with `file_path`; `capability-gate` returns Gemini's top-level `decision` and `reason`. `BeforeAgent` adapts the task reminder, and `AfterTool` records external evidence. Capability calls that cannot be attributed by the host require `hooks/task declared`. Gemini's `SessionStart` has no compact source; the Skill remains the fallback after compaction. The generated package is platform-specific: build it on the target OS. Git Bash is required on Windows.
@@ -409,7 +409,8 @@ repo-root/
     ├── .codebuddy-plugin/plugin.json    # CodeBuddy manifest (skills: ./skills/taskflow)
     # Trae has no manifest directory: its hooks.json is copied, not installed
     ├── package.json                     # dsh plugin package (dsh.bundle.patch)
-    ├── gemini/                        # Gemini manifest, host wiring and package builders
+    ├── gemini/                        # Gemini manifest and host wiring
+    ├── tools/                         # developer tools, including Gemini package builders
     ├── dsh/
     │   ├── index.js                     # mounts the skill provider and the hook bridge
     │   └── cordis.patch.yml             # bundle layer: one insert of the plugin row

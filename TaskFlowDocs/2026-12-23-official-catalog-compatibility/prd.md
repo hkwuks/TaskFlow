@@ -19,6 +19,7 @@ Prepare official plugin catalog compatibility and clarify installation for all s
 
 ## Requirements
 
+- 用户后续决定不向 Claude 官方目录投稿；仍须维持并验证 Claude Code 现有兼容与安装。
 - 区分七个宿主的安装方式、官方目录与自建目录，核对中英文说明并披露真实验证状态。
 - 为公开收录可行的宿主准备兼容和验证方案，不改变既有宿主的行为或版本固定机制。
 - 明确官方目录不能提供完整功能时的差异，不静默移除 Hook。

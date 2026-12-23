@@ -20,6 +20,7 @@
 
 ## Claude Code
 
+- 用户已取消 Claude 官方目录收录申请；保留现有 Claude Code 插件兼容、安装方式和验证，不提交该目录。
 - 提交入口：https://claude.ai/directory/manage 。使用 `.claude-plugin/plugin.json`、根 README 和 Hook，提交前复核目录要求与身份权限。
 - Claude Code 2.1.311 的 `plugin validate .claude-plugin/plugin.json --profile directory --json` 通过，提示缺少图标但标为非阻断；是否需要正式展示图标由提交界面和审核决定。
 - 来源：https://github.com/anthropics/claude-plugins-official

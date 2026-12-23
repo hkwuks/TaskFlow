@@ -215,11 +215,11 @@ TaskFlow 支持 Claude Code、Codex、CodeBuddy、dsh、Trae、Gemini CLI 和 Gi
 ### Gemini CLI
 
 先检出所需发布标签，再构建 Gemini 独立扩展包。目标目录必须不存在；如需让 Gemini 从本地来源更新，请保留它。
-以下命令适用于包含 `gemini/` 目录的版本；较早版本请按照对应标签中的 README 操作。
+以下命令适用于包含 `tools/build-gemini` 的版本；较早版本请按照对应标签中的 README 操作。
 
 ```bash
 git clone --branch <release-tag> https://github.com/hkwuks/TaskFlow.git taskflow-src
-bash taskflow-src/gemini/build-gemini taskflow-gemini
+bash taskflow-src/tools/build-gemini taskflow-gemini
 gemini extensions install ./taskflow-gemini
 ```
 

@@ -14,7 +14,7 @@
 ## Project Structure / Affected Files
 
 - `README.md`、`README.zh-CN.md`：拆分宿主安装、版本和限制说明。
-- `hooks/build-gemini`、`hooks/test-gemini-package`、发布构建及相关清单：验证后确定改动范围。
+- `tools/build-gemini`、`tools/build-gemini-release`、`hooks/test-gemini-package`、发布构建及相关清单：验证后确定改动范围。
 - 七宿主运行时配置与各自测试：回归既有入口。
 
 ## Interfaces, Data Flow, and Contracts
