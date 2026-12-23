@@ -277,19 +277,19 @@ The release tag identifies both the TaskFlow marketplace catalog and its matchin
 When switching an existing Claude Code or Codex marketplace to a specific version, remove its `taskflow` registration in the corresponding host first with `claude plugin marketplace remove taskflow` or `codex plugin marketplace remove taskflow`. Then add the pinned marketplace and install the plugin again. If an administrator manages the Claude Code source, update that setting instead.
 
 ```bash
-claude plugin marketplace add 'https://github.com/hkwuks/TaskFlow.git#v1.3.12'
+claude plugin marketplace add 'https://github.com/hkwuks/TaskFlow.git#v1.3.13'
 claude plugin install taskflow@taskflow
-codex plugin marketplace add hkwuks/TaskFlow --ref v1.3.12
+codex plugin marketplace add hkwuks/TaskFlow --ref v1.3.13
 codex plugin add taskflow@taskflow
 ```
 
 For CodeBuddy, dsh, or Trae, select the version with a Git checkout:
 
 ```bash
-git clone --branch v1.3.12 https://github.com/hkwuks/TaskFlow.git taskflow-v1.3.12
-codebuddy plugin marketplace add ./taskflow-v1.3.12
+git clone --branch v1.3.13 https://github.com/hkwuks/TaskFlow.git taskflow-v1.3.13
+codebuddy plugin marketplace add ./taskflow-v1.3.13
 codebuddy plugin install taskflow@taskflow
-package="$(npm pack --ignore-scripts ./taskflow-v1.3.12)"
+package="$(npm pack --ignore-scripts ./taskflow-v1.3.13)"
 dsh plugin --profile web add "./$package"
 ```
 
@@ -313,7 +313,7 @@ Verify it loaded:
 
 ```bash
 claude plugin list
-#   taskflow@taskflow    Version: 1.3.12    Status: ✔ enabled
+#   taskflow@taskflow    Version: 1.3.13    Status: ✔ enabled
 ```
 
 To update an existing installation:
@@ -371,7 +371,7 @@ Verify it loaded:
 ```bash
 codebuddy plugin list
 #   > taskflow@taskflow
-#     Version: 1.3.12
+#     Version: 1.3.13
 #     Scope: user
 #     Status: enabled
 ```

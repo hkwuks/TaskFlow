@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [1.3.13] — 2026-12-23
+
+### Changed
+
+- Package Gemini CLI as a dedicated extension with host-specific hooks and a release asset.
+- Update Gemini CLI and GitHub Copilot installation guidance, and prepare catalog integration for supported agents.
+
+### Installation
+
+- Marketplace catalogs and pinned installation examples use the single `v1.3.13` tag.
+
+### Verification
+
+- Base validation: [main Hooks workflow](https://github.com/hkwuks/TaskFlow/actions/runs/51365678002). The preceding [PR workflow](https://github.com/hkwuks/TaskFlow/actions/runs/51356855713) passed Ubuntu and Windows; macOS was cancelled while waiting for a runner. The prior commit passed the three-platform matrix before documentation-only changes.
+- Host event fixtures and documentation checks do not replace live interactive verification for every agent. External catalog submissions and review remain separate from this release.
+- This release commit changes version metadata, installation examples, marketplace references and this changelog only.
+
 ## [1.3.12] — 2026-12-23
 
 ### Added
