@@ -1,6 +1,6 @@
 # 收录材料与待办
 
-本文件准备公开资料，不代表已提交或已收录。正式版本必须指向包含本任务改动的发布标签及其实际提交，不使用旧版 `v1.3.12` 冒充。
+本文件记录公开投稿材料与状态；提交不代表已收录。需要固定版本的正式投稿必须指向包含本任务改动的发布标签及其实际提交，不使用旧版 `v1.3.12` 冒充。
 
 ## Gemini CLI
 
@@ -33,5 +33,6 @@
 ## dsh 社区目录
 
 - 社区目录：https://github.com/awesome-dsh-plugin/awesome-dsh-plugin ，不是 DeepSeek 官方市场。
-- 仓库 `package.json` 已声明 `dsh.bundle`；按投稿规则准备独立 YAML 和 PR，发布版本及可安装行为确认后再提交。
+- 仓库 `package.json` 已声明 `dsh.bundle`；按投稿规则使用独立 YAML，当前发布版本及可安装行为已在投稿正文中说明验证范围。
+- 已提交社区目录 PR：https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25837 。当前等待对方检查和审核，尚未收录；提交正文说明了已验证的 npm 打包安装及未验证的真实任务事件。
 - 来源：https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/blob/main/contributing.md
