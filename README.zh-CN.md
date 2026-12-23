@@ -212,21 +212,33 @@ TaskFlow 支持 Claude Code、Codex、CodeBuddy、dsh、Trae、Gemini CLI 和 Gi
 
 ## 安装指定版本
 
-### Gemini CLI 和 GitHub Copilot CLI
+### Gemini CLI
 
 先检出所需发布标签，再构建 Gemini 独立扩展包。目标目录必须不存在；如需让 Gemini 从本地来源更新，请保留它。
+以下命令适用于包含 `tools/build-gemini` 的版本；较早版本请按照对应标签中的 README 操作。
 
 ```bash
 git clone --branch <release-tag> https://github.com/hkwuks/TaskFlow.git taskflow-src
-bash taskflow-src/hooks/build-gemini taskflow-gemini
+bash taskflow-src/tools/build-gemini taskflow-gemini
 gemini extensions install ./taskflow-gemini
+```
+
+### GitHub Copilot CLI
+
+添加 TaskFlow 自有插件市场后安装，无须单独克隆仓库：
+
+```bash
 copilot plugin marketplace add 'hkwuks/TaskFlow#<release-tag>'
 copilot plugin install taskflow@taskflow
 ```
 
+这是 TaskFlow 自有市场，不是内置的 `awesome-copilot` 目录。官方或社区目录的收录取决于各自的发现或审核流程；上面的命令不代表已经收录。
+
+CodeBuddy 与 WorkBuddy Enterprise 的官方文档使用相同的 `codebuddy-plugins-official` 市场和兼容的插件清单。TaskFlow 是否已被该官方市场收录，以及其在真实 WorkBuddy 会话中的行为，尚未验证。
+
 Gemini 可观察的 `write_file` 和 `replace` 调用接入写前门；其他写入需要显式执行 TaskFlow 工作树预检。Copilot CLI 不注入命令式提示 Hook 的输出，须直接遵循 TaskFlow Skill 的登记指引。Copilot 云端任务默认没有安装插件。这两种接入仍需真实宿主验收，夹具通过不代表宿主已成功加载。
 
-从 `v1.3.1` 起，一个发布标签包含对应版本的市场目录和插件内容。
+一个发布标签同时确定 TaskFlow 的市场目录和对应版本的插件，不需要第二个标签。
 
 Claude Code 或 Codex 已注册 `taskflow` 市场时，切换到指定版本前，先在对应宿主运行 `claude plugin marketplace remove taskflow` 或 `codex plugin marketplace remove taskflow`，再添加指定版本的市场并重新安装插件。Claude Code 市场来源由管理员管理时，需更新对应设置。
 
@@ -243,7 +255,8 @@ CodeBuddy、dsh 和 Trae 可以通过检出指定标签选择版本：
 git clone --branch v1.3.12 https://github.com/hkwuks/TaskFlow.git taskflow-v1.3.12
 codebuddy plugin marketplace add ./taskflow-v1.3.12
 codebuddy plugin install taskflow@taskflow
-dsh plugin --profile web add ./taskflow-v1.3.12
+package="$(npm pack --ignore-scripts ./taskflow-v1.3.12)"
+dsh plugin --profile web add "./$package"
 ```
 
 Trae 从这个检出目录复制下文列出的文件。如果 hook 配置引用了该目录，请保留它。
@@ -340,14 +353,15 @@ CodeBuddy 通过 `/reload-plugins` 重新加载 hooks、技能和代理，无需
 
 ### 用 dsh 安装
 
-TaskFlow 仓库的根目录就是 dsh 插件包。固定版本时使用上文的标签检出。开发时直接指向本地检出目录。
+TaskFlow 仓库的根目录就是 dsh 插件包。先将所需版本的检出目录打包，确保 dsh 安装其声明的依赖：
 
 ```bash
-dsh plugin --profile web add <仓库根目录>
+package="$(npm pack --ignore-scripts <仓库根目录>)"
+dsh plugin --profile web add "./$package"
 ```
 
-两条路径都不执行构建。`dsh/index.js` 是纯 ESM，因此 dsh 文档中针对 Git 安装的
-build-script allowlist 在这里不适用，安装过程也不会要求你授权执行任何代码。
+`npm pack --ignore-scripts` 不运行包脚本。直接添加本地检出目录可能只建立链接，导致 Hook 桥接依赖无法解析。
+如果 pnpm 提示 TaskFlow 的 Agent Skill 等待批准，请先在 dsh profile 目录运行 `pnpm approve` 审核，否则不要假定该 Skill 已可用。
 
 该包声明了 `dsh.bundle.patch`，所以 `dsh` 会自行把它追加到 profile 的
 `dsh.profile.bundles`——不需要手写任何 profile YAML。启动该 profile 即可挂载
@@ -362,12 +376,12 @@ dsh 通过 `hooks/hooks-dsh.json` 和 dsh 自带的 Claude Code hook 桥接，�
 dsh 的 SessionStart 来源是 `startup`、`resume`、`clear`、`compact`，没有 `fork`，
 因此 dsh 的 matcher 不含它。
 
-升级时，在新目录检出目标标签，再把该目录添加到 profile。
+升级时，打包新版本标签并将得到的归档添加到 profile。
 
 ### 用 Trae 安装
 
-Trae 没有可供第三方仓库发布插件的市场，因此不存在 `trae plugin …` 命令。它面向仓库的
-接口是项目级文件，TaskFlow 为此专门提供了一份 Trae 自有格式的 `hooks.json`：
+以下通过项目级文件配置 Trae IDE。Trae CLI 有自己的插件市场，但 TaskFlow 通过该 CLI
+安装及运行 Hook 尚未验证。TaskFlow 提供 Trae IDE 自有格式的 `hooks.json`：
 
 ```bash
 # 在你的项目里执行，<taskflow> 是 TaskFlow 检出目录
@@ -411,8 +425,9 @@ codex plugin add taskflow@taskflow
 codebuddy plugin marketplace add <仓库根目录>
 codebuddy plugin install taskflow@taskflow
 
-# dsh（无市场：目录本身即插件包）
-dsh plugin --profile web add <仓库根目录>
+# dsh（安装从所需检出版本构建的包）
+package="$(npm pack --ignore-scripts <仓库根目录>)"
+dsh plugin --profile web add "./$package"
 ```
 
 安装后告诉你的 Agent：

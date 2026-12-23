@@ -2,7 +2,7 @@
 # release-version — write every mechanical version literal a release has to move.
 # Usage: release-version <x.y.z> [root]
 #
-# A release updates the four host bundle manifests, both marketplace refs,
+# A release updates the five host bundle manifests, both marketplace refs,
 # and the two `plugin list` sample outputs in each README. The `CHANGELOG.md` section is
 # prose, so only that is left to the author — and this command refuses to run
 # until that section exists, which is what binds the prose to the same commit as
@@ -38,6 +38,7 @@ claude_manifest=".claude-plugin/plugin.json"
 codex_manifest=".codex-plugin/plugin.json"
 codebuddy_manifest=".codebuddy-plugin/plugin.json"
 dsh_manifest="package.json"
+gemini_manifest="gemini/gemini-extension.json"
 readmes="README.md README.zh-CN.md"
 catalogs=".claude-plugin/marketplace.json .codebuddy-plugin/marketplace.json"
 
@@ -48,7 +49,7 @@ catalogs=".claude-plugin/marketplace.json .codebuddy-plugin/marketplace.json"
 jversion() { sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1" | head -1; }
 
 # shellcheck disable=SC2086  # $readmes and $catalogs are deliberate word lists
-for file in "$claude_manifest" "$codex_manifest" "$codebuddy_manifest" "$dsh_manifest" $readmes $catalogs CHANGELOG.md; do
+for file in "$claude_manifest" "$codex_manifest" "$codebuddy_manifest" "$dsh_manifest" "$gemini_manifest" $readmes $catalogs CHANGELOG.md; do
   [ -f "$file" ] || { echo "release-version: missing $file" >&2; exit 3; }
 done
 
@@ -174,6 +175,7 @@ stage_manifest "$codebuddy_manifest" "$new+codebuddy.$stamp"
 # own integrity record, so there is no stale host-side copy for a suffix to
 # defeat.
 stage_manifest "$dsh_manifest" "$new"
+stage_manifest "$gemini_manifest" "$new"
 
 # The README samples are `plugin list` output, so the literal sits after a
 # `Version: ` label. Only lines whose value is already X.Y.Z are touched: the

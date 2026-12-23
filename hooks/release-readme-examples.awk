@@ -7,7 +7,7 @@ BEGIN {
   pattern["Codex"] = "^codex plugin marketplace add hkwuks/TaskFlow --ref " tag "$"
   pattern["Git checkout"] = "^git clone --branch " tag " " repo " taskflow-" tag "$"
   pattern["CodeBuddy"] = "^codebuddy plugin marketplace add [.]/taskflow-" tag "$"
-  pattern["dsh"] = "^dsh plugin --profile web add [.]/taskflow-" tag "$"
+  pattern["dsh"] = "^package=\"[$][(]npm pack --ignore-scripts [.]/taskflow-" tag "[)]\"$"
 }
 {
   line = $0
