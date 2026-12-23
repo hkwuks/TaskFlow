@@ -104,6 +104,8 @@
 
 ## Verification / Review
 
+- PR #181 首轮 Windows smoke 失败：GNU tar 将盘符路径中的冒号解析为远程主机。本机以含盘符、空格和中文的路径复现；改用在包目录内读取相对路径后，同一 Gemini 打包用例通过。等待新一轮 CI。
+
 - 2026-12-23：Windows 上在项目内隔离用户目录运行 Gemini CLI 0.74.1，生成的包通过 `extensions validate`、本地 `extensions install` 和 `extensions list`；核对安装后的 Windows Hook 配置与源码一致，Skill 可见。未测试真实模型会话、写入拦截或 GitHub Release 安装。安装缓存和用户配置已清理。
 - 2026-12-23：发布测试切片通过版本漂移、清单、标签和 `release-version` 回归；修复 dsh 安装示例增加一行后测试仍截取五行的问题。全量 smoke 因耗时中止，不计为通过。
 

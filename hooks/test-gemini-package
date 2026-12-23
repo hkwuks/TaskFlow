@@ -57,8 +57,7 @@ fi
 [ ! -e "$fixture/output" ] || { echo 'FAIL: version mismatch wrote package' >&2; exit 1; }
 bash "$HERE/../gemini/build-gemini-release" "${target}-release"
 for platform in win32 linux darwin; do
-  archive="${target}-release/${platform}.taskflow.tar.gz"
-  tar -tzf "$archive" | grep '^\./gemini-extension.json$' >/dev/null
-  tar -tzf "$archive" | grep '^\./hooks/hooks.json$' >/dev/null
+  (cd "${target}-release" && tar -tzf "./${platform}.taskflow.tar.gz") | grep '^\./gemini-extension.json$' >/dev/null
+  (cd "${target}-release" && tar -tzf "./${platform}.taskflow.tar.gz") | grep '^\./hooks/hooks.json$' >/dev/null
 done
 echo 'Gemini package fixture passed'
