@@ -144,6 +144,11 @@
 
 ## Follow-ups
 
+- dsh 社区目录投稿：[PR #25837](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/25837) 已提交并通过自动检查，等待维护者审核；投稿条目以该 PR 为准。
+- Gemini：仓库已添加 `gemini-cli-extension` topic；发布后仍需核实 Release 包安装、Git 回退和画廊发现。
+- Copilot：投稿需使用包含本任务改动的正式版本、标签及对应提交。
+- CodeBuddy / WorkBuddy：官方市场投稿及 WorkBuddy 客户端验证仍未完成。Claude 官方目录投稿已取消，保留 Claude Code 兼容性。
+
 ## Version History
 
 - v1 — planning.
