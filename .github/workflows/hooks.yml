@@ -143,6 +143,7 @@ jobs:
         run: |
           python3 tools/test-ci-reuse.py -v
           python3 tools/test-local-ci-evidence.py -v
+          python3 tools/test-agent-replay-config.py -v
 
   # The hooks carry no language runtime, so this job installs none: setup-python
   # is deliberately absent. If a hook ever grows an interpreter dependency, the

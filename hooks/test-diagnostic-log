@@ -13,6 +13,11 @@ event='{"hook_event_name":"PostToolUse","tool_name":"mcp__secret_'"$secret"'","c
 printf '%s' "$event" | bash "$HERE/diagnostic-event" worker
 [ ! -e "$root/.git/taskflow/diagnostics/events" ]
 bash "$HERE/diagnostic-log" enable
+# Gemini's AfterTool uses the same documented fields with a distinct event name.
+gemini_post='{"hook_event_name":"AfterTool","session_id":"synthetic","cwd":"'"$root"'","tool_name":"run_shell_command","tool_input":{"command":"'"$secret"'"},"tool_response":{"llmContent":"'"$secret"'"}}'
+printf '%s' "$gemini_post" | bash "$HERE/diagnostic-event" worker
+grep -E '\|tool\|observed\|shell\|unknown$' "$root/.git/taskflow/diagnostics/events" >/dev/null || { echo 'FAIL Gemini AfterTool diagnostic not recorded' >&2; exit 1; }
+! grep -F "$secret" "$root/.git/taskflow/diagnostics/events"
 # Copilot's plugin hook configuration must actually deliver session and tool events.
 for hook in SessionStart PostToolUse; do
   grep -E '"'"$hook"'".*diagnostic-event' "$HERE/hooks-copilot.json" >/dev/null || {

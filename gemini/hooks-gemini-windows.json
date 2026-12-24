@@ -11,7 +11,8 @@
             }
           }
         ]
-      }
+      },
+      {"hooks": [{"type": "command", "command": "& \"$env:TASKFLOW_GEMINI_ROOT/hooks/run-hook.cmd\" diagnostic-event", "env": {"TASKFLOW_GEMINI_ROOT": "${extensionPath}"}}]}
     ],
     "BeforeAgent": [
       {
@@ -24,7 +25,8 @@
             }
           }
         ]
-      }
+      },
+      {"hooks": [{"type": "command", "command": "& \"$env:TASKFLOW_GEMINI_ROOT/hooks/run-hook.cmd\" diagnostic-event", "env": {"TASKFLOW_GEMINI_ROOT": "${extensionPath}"}}]}
     ],
     "BeforeTool": [
       {
@@ -51,7 +53,8 @@
             }
           }
         ]
-      }
+      },
+      {"hooks": [{"type": "command", "command": "& \"$env:TASKFLOW_GEMINI_ROOT/hooks/run-hook.cmd\" diagnostic-event", "env": {"TASKFLOW_GEMINI_ROOT": "${extensionPath}"}}]}
     ]
   }
 }

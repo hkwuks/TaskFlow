@@ -390,6 +390,8 @@ try {
         & "$here\run-hook.cmd" test-host-parity $parityRoot
         $fixtureClock.Stop(); "WINDOWS FIXTURE TIMING: test-host-parity $([math]::Round($fixtureClock.Elapsed.TotalSeconds, 1))s"
         if ($LASTEXITCODE -ne 0) { throw 'host parity fixture failed' }
+        & "$here\run-hook.cmd" test-agent-replay (Join-Path $Root 'agent-replay')
+        if ($LASTEXITCODE -ne 0) { throw 'agent replay fixture failed' }
         $fixtureClock = [Diagnostics.Stopwatch]::StartNew()
         & "$here\run-hook.cmd" test-gemini-package (Join-Path $Root 'gemini-package')
         $fixtureClock.Stop(); "WINDOWS FIXTURE TIMING: test-gemini-package $([math]::Round($fixtureClock.Elapsed.TotalSeconds, 1))s"

@@ -22,12 +22,12 @@ name="$(field hook_event_name)" || exit 0
 tool="$(field tool_name)" || exit 0
 case "$name" in
   SessionStart) event=session; result=observed; kind=none ;;
-  UserPromptSubmit) event=prompt; result=observed; kind=none ;;
+  UserPromptSubmit|BeforeAgent) event=prompt; result=observed; kind=none ;;
   SubagentStart) event=agent; result=observed; kind=agent ;;
-  PostToolUse|PostToolUseFailure)
+  PostToolUse|PostToolUseFailure|AfterTool)
     event=tool
-    case "$name" in PostToolUse) result=observed ;; *) result=failed ;; esac
-    case "$tool" in Skill|skill) kind=skill ;; Agent|Task) kind=agent ;; mcp__*) kind=mcp ;; Bash|PowerShell|shell|shell_command|exec_command) kind=shell ;; *) kind=other ;; esac ;;
+    case "$name" in PostToolUse|AfterTool) result=observed ;; *) result=failed ;; esac
+    case "$tool" in Skill|skill) kind=skill ;; Agent|Task) kind=agent ;; mcp__*) kind=mcp ;; Bash|PowerShell|shell|shell_command|exec_command|run_shell_command) kind=shell ;; *) kind=other ;; esac ;;
   *) exit 0 ;;
 esac
 capability=unknown
