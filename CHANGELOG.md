@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [1.3.14] — 2026-12-24
+
+### Added
+
+- Add synthetic gate and diagnostic replay coverage for seven supported agents, with CI checks for host configuration.
+- Record Gemini session, prompt and tool events in opt-in redacted diagnostics.
+
+### Installation
+
+- Marketplace catalogs and pinned installation examples use the single `v1.3.14` tag.
+
+### Verification
+
+- The [PR Hooks workflow](https://github.com/hkwuks/TaskFlow/actions/runs/51562775679) passed on Ubuntu, macOS and Windows; the [merged main workflow](https://github.com/hkwuks/TaskFlow/actions/runs/51572765040) provides the base validation.
+- Synthetic replay does not replace interactive testing in each live agent host.
+- This release commit changes version metadata, installation examples, marketplace references and this changelog only.
+
 ## [1.3.13] — 2026-12-23
 
 ### Changed

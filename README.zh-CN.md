@@ -243,19 +243,19 @@ Gemini 可观察的 `write_file` 和 `replace` 调用接入写前门；其他写
 Claude Code 或 Codex 已注册 `taskflow` 市场时，切换到指定版本前，先在对应宿主运行 `claude plugin marketplace remove taskflow` 或 `codex plugin marketplace remove taskflow`，再添加指定版本的市场并重新安装插件。Claude Code 市场来源由管理员管理时，需更新对应设置。
 
 ```bash
-claude plugin marketplace add 'https://github.com/hkwuks/TaskFlow.git#v1.3.13'
+claude plugin marketplace add 'https://github.com/hkwuks/TaskFlow.git#v1.3.14'
 claude plugin install taskflow@taskflow
-codex plugin marketplace add hkwuks/TaskFlow --ref v1.3.13
+codex plugin marketplace add hkwuks/TaskFlow --ref v1.3.14
 codex plugin add taskflow@taskflow
 ```
 
 CodeBuddy、dsh 和 Trae 可以通过检出指定标签选择版本：
 
 ```bash
-git clone --branch v1.3.13 https://github.com/hkwuks/TaskFlow.git taskflow-v1.3.13
-codebuddy plugin marketplace add ./taskflow-v1.3.13
+git clone --branch v1.3.14 https://github.com/hkwuks/TaskFlow.git taskflow-v1.3.14
+codebuddy plugin marketplace add ./taskflow-v1.3.14
 codebuddy plugin install taskflow@taskflow
-package="$(npm pack --ignore-scripts ./taskflow-v1.3.13)"
+package="$(npm pack --ignore-scripts ./taskflow-v1.3.14)"
 dsh plugin --profile web add "./$package"
 ```
 
@@ -279,7 +279,7 @@ claude plugin install taskflow@taskflow
 
 ```bash
 claude plugin list
-#   taskflow@taskflow    Version: 1.3.13    Status: ✔ enabled
+#   taskflow@taskflow    Version: 1.3.14    Status: ✔ enabled
 ```
 
 更新已有安装：
@@ -336,7 +336,7 @@ CodeBuddy 读取 `.codebuddy-plugin/marketplace.json` 这份目录，其中带�
 ```bash
 codebuddy plugin list
 #   > taskflow@taskflow
-#     Version: 1.3.13
+#     Version: 1.3.14
 #     Scope: user
 #     Status: enabled
 ```
