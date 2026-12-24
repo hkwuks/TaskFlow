@@ -63,7 +63,7 @@
 - Acceptance: 四个 Windows 作业都成功才允许复用完整 smoke，任何缺失或失败均拒绝；仅回放夹具变化且可信 CI 基线通过时可复用核心分片。本地已运行完整 fixtures 才能同时复用两组夹具。
 - Verification: 运行复用单元测试，独立运行 Windows 分片并核对工作流连接。
 - Rollback: 恢复单 Windows 作业和现有复用名单。
-- Status: checking；实际 Windows 分片与远端 GitHub Actions 仍待 CI 验证。
+- Status: done；远端三平台检查通过，本地证明上传端到端验证保留为后续事项。
 
 ## Checkpoints
 
@@ -83,6 +83,7 @@
 - 核心检查改为在保持标准输入打开的子进程中只运行一遍，包含原有 Codex Hook 和环境检查；同机 core 实测通过，580.1 秒降至 338.2 秒（约 42%）。为主要 Windows 夹具循环添加逐项计时；远端 CI 和其他独立夹具耗时尚待观测。
 - 基于已批准的 Windows 并行优化，将 fixtures 拆成两个独立 GitHub 作业；默认 fixtures 仍运行全部内容。校验覆盖两组均必需且失败或缺失不复用，作业实际耗时与隔离并行结果仍待 CI 验证。
 - 补充所有 Windows 夹具及远程 Todo 子项耗时；所有者状态记录各比较字段的短诊断指纹，CI 未命中时显示差异字段，指纹不参与复用授权。只有实际 CI 运行后才能按测量结果平衡分组和判断命中率。
+- PR #182 的 Hooks run 51543115757 在提交 d306911 上通过：Ubuntu 1m56s，macOS 重试后 7m14s，Windows core 2m07s、fixtures-a 6m30s、fixtures-b 10m18s、remote 3m40s；其余检查通过。首次 macOS 未分配运行器，重试后实际执行。未上传所有者证明，不能声称本地到 CI 的真实复用已验证。
 ## Change Log
 
 ## Follow-ups

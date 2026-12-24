@@ -80,12 +80,21 @@
 
 ## Verification / Review
 
+- host-coverage/claude-code: verified | reference/host-results.md
+- host-coverage/codex: verified | reference/host-results.md
+- host-coverage/codebuddy: verified | reference/host-results.md
+- host-coverage/dsh: verified | reference/host-results.md
+- host-coverage/trae: verified | reference/host-results.md
+- host-coverage/gemini: verified | reference/host-results.md
+- host-coverage/copilot: verified | reference/host-results.md
+
 - CI 接入：两个回放脚本已分别由 Unix 与 Windows smoke 入口调用；新增始终执行的 `tools/test-ci-reuse.py` 断言三个相关路径触发 smoke，避免分类器错误跳过后无法自检。
 - Windows Git Bash / Python: `tools/test-ci-reuse.py -v` 通过 16 项；分别检查三个路径均为 `smoke=true`。此项仅验证本地分类，不冒称线上 CI 已通过。
 - CI 审查：2026-12-23 成功运行 51337084769 的 Windows smoke 执行约 19 分 31 秒，Ubuntu 约 3 分 10 秒，macOS 约 6 分 47 秒；作业之外另有排队时间。没有逐用例计时证据证明某项可安全删除。
 - Windows Git Bash: `hooks/test-diagnostic-log` 先因缺少 Copilot 接线失败，接线后通过；覆盖关闭状态、异步写入、导出白名单、敏感字符串和不阻塞。
 - Windows Git Bash: `hooks/test-host-parity` 通过；合成 Copilot 事件覆盖声明后放行、主工作树拦截和只读不拦截，以及补丁与路径变体。
 - 当前验证直接调用 Hook，不证明 Copilot CLI 已发现、启动或执行它；其他宿主依靠既有夹具，不冒称真人会话验证。
+- PR #182 的 Hooks run 51543115757 在提交 d306911 上通过 Ubuntu、macOS 和四个 Windows 作业，host-parity 与诊断夹具由各平台 smoke 运行；覆盖 Claude Code、Codex、CodeBuddy、dsh、Trae、Gemini 和 Copilot 的事件夹具，不等同于七个宿主的真人交互测试。
 
 ## Change Log
 
