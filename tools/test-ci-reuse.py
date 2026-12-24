@@ -3,6 +3,7 @@ import importlib.util
 import io
 import json
 import pathlib
+import shutil
 import subprocess
 import unittest
 from unittest.mock import mock_open, patch
@@ -22,6 +23,13 @@ DOCS = b"TaskFlowDocs/2026-11-10-demo/plan.md\0"
 
 
 class ReuseTests(unittest.TestCase):
+    def test_copilot_replay_paths_trigger_smoke(self):
+        classifier = pathlib.Path(__file__).with_name("workflow-affected")
+        for path in ("hooks/hooks-copilot.json", "hooks/test-diagnostic-log", "hooks/test-host-parity"):
+            with self.subTest(path=path):
+                output = subprocess.run([shutil.which("bash"), classifier.as_posix(), path], check=True, capture_output=True, text=True).stdout
+                self.assertIn("smoke=true", output.splitlines())
+
     def test_merge_push_requires_exact_merge_and_identical_tree(self):
         pr = {"number": 12, "merged_at": "2026-01-01", "merge_commit_sha": HEAD,
               "base": {"sha": BASE}, "head": {"sha": OLD, "repo": {"full_name": "owner/repo"}}}
