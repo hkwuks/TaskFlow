@@ -3,6 +3,7 @@ import importlib.util
 import io
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import unittest
@@ -23,6 +24,118 @@ DOCS = b"TaskFlowDocs/2026-11-10-demo/plan.md\0"
 
 
 class ReuseTests(unittest.TestCase):
+    def test_windows_fixture_partition_preserves_all_fixture_names(self):
+        text = (pathlib.Path(__file__).parent.parent / 'hooks/smoke-test-windows.ps1').read_text(encoding='ascii')
+        groups = {}
+        for line in text.splitlines():
+            if '$fixtureTests += @(' in line:
+                name = 'a' if "'fixtures-a'" in line else 'b'
+                groups[name] = set(re.findall(r"'((?:test-)[^']+)'", line))
+                self.assertIn("'all', 'fixtures'", line)
+        self.assertEqual(set(groups), {'a', 'b'})
+        self.assertFalse(groups['a'] & groups['b'])
+        self.assertEqual(groups['a'] | groups['b'], {
+            'test-ledger-lock', 'test-reuse-worktree', 'test-project-scope', 'test-project-workspace',
+            'test-recurring-tasks', 'test-recurring-schedule', 'test-repository-rule-checks',
+            'test-repository-assets', 'test-version-baseline', 'test-version-inheritance', 'test-research-evidence',
+        })
+
+    def test_local_impact_uses_ci_classifier_and_fails_closed(self):
+        output = io.StringIO()
+        with patch.object(reuse.sys, "argv", ["ci-reuse.py", "impact", "origin/main"]), \
+             patch.object(reuse, "run", side_effect=[b"hooks/a\0", b"new file\0", b"smoke=true\nrelease=false\nevals=false\n"]) as run, \
+             patch("sys.stdout", output):
+            reuse.main()
+        self.assertEqual(run.call_args.args, ("bash", "tools/workflow-affected", "hooks/a", "new file"))
+        self.assertIn("release=false", output.getvalue())
+        output = io.StringIO()
+        with patch.object(reuse.sys, "argv", ["ci-reuse.py", "impact", "missing"]), \
+             patch.object(reuse, "run", side_effect=OSError("missing")), patch("sys.stdout", output):
+            reuse.main()
+        self.assertIn("smoke=true\nrelease=true\nevals=true", output.getvalue())
+
+    def test_local_windows_core_impact_includes_untracked_and_fails_closed(self):
+        for tracked, untracked, expected in (
+            (b"", b"", "windows-core=unchanged"),
+            (b"hooks/test-host-parity\0", b"", "windows-core=unchanged"),
+            (b"hooks/test-host-parity\0", b"hooks/new-hook\0", "windows-core=run"),
+            (b"hooks/session-start\0", b"", "windows-core=run"),
+        ):
+            output = io.StringIO()
+            with self.subTest(tracked=tracked, untracked=untracked), patch.object(reuse.sys, "argv", ["ci-reuse.py", "windows-core-impact", "origin/main"]), patch.object(reuse, "run", side_effect=[tracked, untracked]), patch("sys.stdout", output):
+                reuse.main()
+            self.assertIn(expected, output.getvalue())
+            self.assertIn("not a test result", output.getvalue())
+        output = io.StringIO()
+        with patch.object(reuse.sys, "argv", ["ci-reuse.py", "windows-core-impact", "missing"]), patch.object(reuse, "run", side_effect=OSError("offline")), patch("sys.stdout", output):
+            reuse.main()
+        self.assertIn("windows-core=run", output.getvalue())
+
+    def test_windows_core_reuse_requires_verified_executed_job(self):
+        job = {"name": "smoke-windows-core", "head_sha": OLD, "status": "completed", "conclusion": "success"}
+        def command(*args):
+            if "--name-only" in args:
+                return b"hooks/test-host-parity\0"
+            return b""
+        for jobs, metadata, expected in (
+            ([job], META, True),
+            ([], META, False),
+            ([{**job, "conclusion": "skipped"}], META, False),
+            ([{**job, "conclusion": "failure"}], META, False),
+            ([{**job, "head_sha": HEAD}], META, False),
+            ([job, job], META, False),
+            ([job], {**META, "base": "f" * 40}, False),
+            ([job], {**META, "pr": "99"}, False),
+            ([{**job, "status": "in_progress", "conclusion": None}], META, False),
+        ):
+            def api(path):
+                if "/workflows/" in path:
+                    return {"workflow_runs": [CANDIDATE]}
+                if "/artifacts?" in path:
+                    return {"artifacts": [ARTIFACT]}
+                return {"jobs": jobs, "total_count": len(jobs)}
+            with self.subTest(jobs=jobs, metadata=metadata), patch.object(reuse, "api", side_effect=api), patch.object(reuse, "run", side_effect=command), patch.object(reuse, "metadata_from_artifact", return_value=metadata):
+                self.assertEqual(reuse.find_reusable_windows_core(CURRENT)[0], expected)
+        with patch.object(reuse, "api", side_effect=OSError("offline")):
+            with self.assertRaises(OSError):
+                reuse.find_reusable_windows_core(CURRENT)
+        written = mock_open()
+        with patch.object(reuse.sys, "argv", ["ci-reuse.py", "windows-core"]), patch.object(reuse, "context", return_value=CURRENT), patch.object(reuse, "find_reusable_windows_core", side_effect=OSError("offline")), patch.dict(reuse.os.environ, {"GITHUB_OUTPUT": "out"}), patch("builtins.open", written), patch("sys.stdout", new_callable=io.StringIO):
+            reuse.main()
+            written().write.assert_called_once_with("reuse_windows_core=false\n")
+
+    def test_windows_core_change_boundary_is_conservative(self):
+        cases = {
+            b"hooks/test-host-parity\0": True,
+            b"hooks/test-diagnostic-log\0": True,
+            b"hooks/test-host-parity\0TaskFlowDocs/2026-12-24-example/plan.md\0": True,
+            b"hooks/test-environment-context\0": False,
+            b"hooks/test-release-write-gate\0": False,
+            b"hooks/session-start\0": False,
+            b"hooks/smoke-test-windows.ps1\0": False,
+            b".github/workflows/hooks.yml\0": False,
+            b"TaskFlowDocs/todo.md\0": False,
+            b"hooks/test-host-parity": False,
+            b"": False,
+        }
+        for paths, expected in cases.items():
+            with self.subTest(paths=paths), patch.object(reuse, "run", return_value=paths):
+                self.assertEqual(reuse.windows_core_inputs_unchanged(OLD, HEAD), expected)
+
+    def test_windows_fixture_shard_is_required_for_smoke_reuse(self):
+        required = reuse.JOBS["smoke"]
+        self.assertIn("smoke-windows-remote", required)
+        self.assertIn("smoke-windows-fixtures-a", required)
+        self.assertIn("smoke-windows-fixtures-b", required)
+        jobs = [{"name": name, "head_sha": OLD, "status": "completed", "conclusion": "success"} for name in required]
+        self.assertTrue(all(name in reuse.successful_jobs(jobs, OLD) for name in required))
+        for shard in ("smoke-windows-fixtures-a", "smoke-windows-fixtures-b", "smoke-windows-remote"):
+            for conclusion in (None, "failure", "skipped", "cancelled"):
+                changed = [job for job in jobs if job["name"] != shard]
+                if conclusion is not None:
+                    changed.append({"name": shard, "head_sha": OLD, "status": "completed", "conclusion": conclusion})
+                self.assertFalse(all(name in reuse.successful_jobs(changed, OLD) for name in required))
+
     def test_copilot_replay_paths_trigger_smoke(self):
         classifier = pathlib.Path(__file__).with_name("workflow-affected")
         for path in ("hooks/hooks-copilot.json", "hooks/test-diagnostic-log", "hooks/test-host-parity"):
@@ -76,7 +189,7 @@ class ReuseTests(unittest.TestCase):
                                    else {"jobs": jobs, "total_count": len(jobs) + 1})
         with patch.object(reuse, "api", side_effect=incomplete), patch.object(reuse, "run", side_effect=command):
             self.assertFalse(any(reuse.reusable_release_push("owner/repo", OLD, HEAD)[0].values()))
-        skipped = [{**j, "conclusion": "skipped"} if j["name"] == "smoke (windows-latest)" else j for j in jobs]
+        skipped = [{**j, "conclusion": "skipped"} if j["name"] == "smoke-windows-core" else j for j in jobs]
         def api_skipped(path):
             return {"workflow_runs": [candidate]} if "/workflows/" in path else {"jobs": skipped, "total_count": len(skipped)}
         with patch.object(reuse, "api", side_effect=api_skipped), patch.object(reuse, "run", side_effect=command):
