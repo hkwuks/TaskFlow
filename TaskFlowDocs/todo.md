@@ -38,17 +38,10 @@ has an issue number or URL.
 ## Optimize CI latency with isolated parallel Windows tests and verifiable local-re
 
 - ID: TF-20261224-f47df5
-- Status: in_progress
-- Priority: normal
-- Owner: Unknown
-- Source: direct user request
-- Kind: capability
-- Added: 2026-12-24
-- Updated: 2026-12-24
+- Status: done
 - Goal: Optimize CI latency with isolated parallel Windows tests and verifiable local-result reuse
-- Task: `TaskFlowDocs/2026-12-24-ci-latency/`
-- Initial files: plan.md=610fdb193e24a31bf262edd8d1f702f31e6ca461b70c72ecbce8c2301c0c35ea prd.md=72da1eca2bab35a8853fcf18aa852f8545425ab996f8454ddbbf943195dc2e7e spec.md=c30371ed9dbbe1c5b6d73df3bd17bf4bcf0e1321304b53dd160c13ff261f90db
-- Next action: Complete PRD / Spec / Plan and request approval.
+- Task: `TaskFlowDocs/achieved/2026-12-24-ci-latency/`
+- Next action: None — completed and archived.
 
 ## Copilot replay and diagnostic integration
 
