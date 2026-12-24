@@ -35,6 +35,22 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## Optimize CI latency with isolated parallel Windows tests and verifiable local-re
+
+- ID: TF-20261224-f47df5
+- Status: done
+- Goal: Optimize CI latency with isolated parallel Windows tests and verifiable local-result reuse
+- Task: `TaskFlowDocs/achieved/2026-12-24-ci-latency/`
+- Next action: None — completed and archived.
+
+## Copilot replay and diagnostic integration
+
+- ID: TF-20261224-2c977b
+- Status: done
+- Goal: Build high-quality synthetic Copilot replay tests compatible with TaskFlow diagnostic logging.
+- Task: `TaskFlowDocs/achieved/2026-12-24-copilot-replay/`
+- Next action: None — completed and archived.
+
 ## Prepare official plugin catalog compatibility and clarify installation for all s
 
 - ID: TF-20261223-0ff898

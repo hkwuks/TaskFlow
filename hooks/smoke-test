@@ -3127,6 +3127,15 @@ workflow_jobs="$(awk '
         print k " has the wrong condition: [" cond[k] "]"; bad = 1
       }
     }
+    if (needs["smoke-windows-fixtures-a"] != "changes" || cond["smoke-windows-fixtures-a"] != cond["smoke"] || needs["smoke-windows-fixtures-b"] != "changes" || cond["smoke-windows-fixtures-b"] != cond["smoke"]) {
+      print "Windows fixture shards must use the smoke decision"; bad = 1
+    }
+    if (needs["smoke-windows-remote"] != "changes" || cond["smoke-windows-remote"] != cond["smoke"]) {
+      print "Windows remote shard must use the smoke decision"; bad = 1
+    }
+    if (needs["smoke-windows-core"] != "changes" || cond["smoke-windows-core"] != cond["smoke"] " && needs.changes.outputs.reuse_windows_core != \x27true\x27") {
+      print "Windows core shard must use the smoke decision and verified core reuse"; bad = 1
+    }
     if (needs["ci-reuse-test"] != "" || cond["ci-reuse-test"] != "") {
       print "ci-reuse-test must stay unconditional"; bad = 1
     }

@@ -87,16 +87,42 @@ Use short-lived branches named `feature/<description>`, `fix/<description>`, `do
 
 ## Checks
 
-CI is the test authority. The `Hooks` workflow runs the full matrix — the smoke
-suite on `ubuntu-latest`, `macos-latest`, and `windows-latest`, plus
-`hooks/release-check`, the Todo merge audit, and the evals — for every pull
-request and every push to `main`. Push the branch and read the verdict there
-rather than reproducing the matrix locally: a local run spends time and resources
-CI has already spent, and it adjudicates one host where CI adjudicates three.
+CI is the test authority. The `Hooks` workflow selects affected checks on pull
+requests and retains the smoke suite on `ubuntu-latest`, `macos-latest`, and
+`windows-latest`, the release check, Todo merge audit, and evals. A main push
+normally runs all checks; proven unchanged results may be reused. Do not repeat
+the full matrix locally when CI will run it.
 
-Run something locally only when CI cannot cover it — the host-specific, such as
-the Windows suite on a Windows machine, and the pre-push, where failing early is
-worth more than failing in CI. Two checks no CI job runs, so they stay local for
+To see the same conservative path classification locally, run
+`python tools/ci-reuse.py impact origin/main` from the repository root. It includes
+tracked and untracked changes; refresh the baseline first. `false` means a check
+is unaffected, not that it passed. Unknown inputs or errors select all checks;
+the Todo merge audit always runs in CI.
+
+On Windows, an owner may optionally run an affected shard locally and let CI
+reuse it when the commit tree and selected Windows and tool versions match:
+
+```powershell
+python tools/local-ci-evidence.py run core       # or fixtures / remote
+git push
+python tools/local-ci-evidence.py publish core   # same shard, clean checkout
+```
+
+Run the test on the committed tree before pushing; publish before opening the PR
+when possible. If the PR run already checked for evidence, rerun it after
+publishing. Only the personal repository owner can publish, and fork PRs do not
+reuse these results. This trusts the owner's account and machine; it is not proof
+of execution. Missing evidence, API errors, or environment differences make CI
+run the shard normally. Re-running a previously published local shard first
+invalidates its remote status, so that operation requires GitHub access. Other
+platforms are still checked independently.
+The CI log names mismatched tree or environment fields when the owner's status
+contains comparable diagnostics; these short fingerprints are diagnostic only
+and never replace the full reuse check. Windows fixture logs report individual
+test durations for identifying a skewed shard.
+
+Run locally when useful for early feedback or when CI cannot cover the case.
+Two checks no CI job runs, so they stay local for
 every change:
 
 ```bash

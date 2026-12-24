@@ -13,7 +13,7 @@ SHA = re.compile(r"^[0-9a-f]{40}$")
 DOC = re.compile(r"^TaskFlowDocs/(?:achieved/)?\d{4}-\d{2}-\d{2}-[^/]+/(?:[^/]+/)*[^/]+\.md$")
 DEADLINE = time.monotonic() + 25
 JOBS = {
-    "smoke": ("smoke (ubuntu-latest)", "smoke (macos-latest)", "smoke (windows-latest)"),
+    "smoke": ("smoke (ubuntu-latest)", "smoke (macos-latest)", "smoke-windows-core", "smoke-windows-fixtures-a", "smoke-windows-fixtures-b", "smoke-windows-remote"),
     "release": ("release",),
     "evals": ("evals",),
 }
@@ -181,6 +181,55 @@ def successful_jobs(jobs, expected_head):
             and job.get("conclusion") == "success"}
 
 
+def windows_core_paths_unchanged(raw, allow_empty=False):
+    if not raw:
+        return allow_empty
+    if not raw.endswith(b"\0"):
+        return False
+    safe = {b"hooks/test-host-parity", b"hooks/test-diagnostic-log"}
+    try:
+        paths = raw[:-1].split(b"\0")
+        return bool(paths) and all(p in safe or DOC.fullmatch(p.decode("utf-8")) for p in paths)
+    except UnicodeDecodeError:
+        return False
+
+
+def windows_core_inputs_unchanged(old, head):
+    raw = run("git", "diff", "--no-renames", "--name-only", "-z", old, head)
+    return windows_core_paths_unchanged(raw)
+
+
+def find_reusable_windows_core(current):
+    repo = current["repo"]
+    runs = api(f"repos/{repo}/actions/workflows/hooks.yml/runs?event=pull_request&status=success&per_page=20").get("workflow_runs", [])
+    checked = 0
+    for candidate in runs:
+        if str(candidate.get("id")) == current["run"] or not SHA.fullmatch(candidate.get("head_sha", "")):
+            continue
+        if (candidate.get("head_repository") or {}).get("full_name") != repo:
+            continue
+        try:
+            old = candidate["head_sha"]
+            run("git", "merge-base", "--is-ancestor", old, current["head"])
+            if not windows_core_inputs_unchanged(old, current["head"]):
+                continue
+            run("git", "diff", "--quiet", current["base"], old, "--", ".github/workflows/hooks.yml", "tools/ci-reuse.py", "tools/workflow-affected")
+            checked += 1
+            if checked > 3:
+                break
+            artifacts = api(f"repos/{repo}/actions/runs/{candidate['id']}/artifacts?per_page=100").get("artifacts", [])
+            match = next((a for a in artifacts if a.get("name") == "taskflow-ci-" + str(candidate["id"])), None)
+            if not match or not metadata_matches(metadata_from_artifact(repo, match), candidate, current):
+                continue
+            data = api(f"repos/{repo}/actions/runs/{candidate['id']}/jobs?per_page=100&filter=latest")
+            jobs = data.get("jobs", [])
+            if data.get("total_count") == len(jobs) and "smoke-windows-core" in successful_jobs(jobs, old):
+                return True, candidate["html_url"]
+        except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, zipfile.BadZipFile, json.JSONDecodeError):
+            continue
+    return False, ""
+
+
 def metadata_from_artifact(repo, artifact):
     if artifact.get("expired") or not 0 < artifact.get("size_in_bytes", 0) <= 16384:
         raise ValueError("unusable artifact")
@@ -263,6 +312,42 @@ def main():
     if len(sys.argv) == 3 and sys.argv[1] == "write":
         with open(sys.argv[2], "w", encoding="utf-8") as out:
             json.dump(context(), out)
+        return
+    if len(sys.argv) == 3 and sys.argv[1] == "impact":
+        try:
+            tracked = run("git", "diff", "--no-renames", "--name-only", "-z", sys.argv[2], "--")
+            untracked = run("git", "ls-files", "--others", "--exclude-standard", "-z")
+            raw = tracked + untracked
+            if raw and not raw.endswith(b"\0"):
+                raise ValueError("invalid path list")
+            paths = [p.decode("utf-8") for p in raw.split(b"\0") if p]
+            result = run("bash", "tools/workflow-affected", *paths).decode("utf-8")
+            if not re.fullmatch(r"smoke=(?:true|false)\nrelease=(?:true|false)\nevals=(?:true|false)\n", result):
+                raise ValueError("invalid classification")
+        except (OSError, ValueError, UnicodeError, subprocess.SubprocessError):
+            result = "smoke=true\nrelease=true\nevals=true\n"
+        print(result, end="")
+        print("Classification is not a passing test result; Todo merge audit always runs in CI.")
+        return
+    if len(sys.argv) == 3 and sys.argv[1] == "windows-core-impact":
+        try:
+            tracked = run("git", "diff", "--no-renames", "--name-only", "-z", sys.argv[2], "--")
+            untracked = run("git", "ls-files", "--others", "--exclude-standard", "-z")
+            unchanged = windows_core_paths_unchanged(tracked + untracked, allow_empty=True)
+        except (OSError, subprocess.SubprocessError):
+            unchanged = False
+        print("windows-core=unchanged" if unchanged else "windows-core=run")
+        print("Unchanged requires an independently trusted passing baseline; it is not a test result.")
+        return
+    if len(sys.argv) == 2 and sys.argv[1] == "windows-core":
+        reused, source = False, ""
+        try:
+            reused, source = find_reusable_windows_core(context())
+        except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, zipfile.BadZipFile, json.JSONDecodeError):
+            pass
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+            out.write(f"reuse_windows_core={'true' if reused else 'false'}\n")
+        print("Previous successful Windows core: " + source if reused else "No reusable Windows core; normal checks apply.")
         return
     result, source = {key: False for key in JOBS}, ""
     try:

@@ -13,14 +13,28 @@ event='{"hook_event_name":"PostToolUse","tool_name":"mcp__secret_'"$secret"'","c
 printf '%s' "$event" | bash "$HERE/diagnostic-event" worker
 [ ! -e "$root/.git/taskflow/diagnostics/events" ]
 bash "$HERE/diagnostic-log" enable
+# Copilot's plugin hook configuration must actually deliver session and tool events.
+for hook in SessionStart PostToolUse; do
+  grep -E '"'"$hook"'".*diagnostic-event' "$HERE/hooks-copilot.json" >/dev/null || {
+    echo "FAIL Copilot $hook diagnostic wiring missing" >&2; exit 1;
+  }
+done
+copilot_start='{"hook_event_name":"SessionStart","session_id":"synthetic","timestamp":"2026-12-24T00:00:00Z","cwd":"'"$root"'","source":"startup"}'
+copilot_post='{"hook_event_name":"PostToolUse","session_id":"synthetic","timestamp":"2026-12-24T00:00:01Z","cwd":"'"$root"'","tool_name":"Bash","tool_input":{"command":"echo '"$secret"'"},"tool_result":{"result_type":"success","text_result_for_llm":"'"$secret"'"}}'
+printf '%s' "$copilot_start" | bash "$HERE/diagnostic-event" worker
+printf '%s' "$copilot_post" | bash "$HERE/diagnostic-event" worker
+grep -E '\|session\|observed\|none\|unknown$' "$root/.git/taskflow/diagnostics/events" >/dev/null
+grep -E '\|tool\|observed\|shell\|unknown$' "$root/.git/taskflow/diagnostics/events" >/dev/null
+! grep -F "$secret" "$root/.git/taskflow/diagnostics/events"
 printf '%s' "$event" | bash "$HERE/diagnostic-event" worker
 # Exercise the real detached entry point and wait only in this test.
+before_detached="$(wc -l < "$root/.git/taskflow/diagnostics/events")"
 printf '%s' "$event" | bash "$HERE/diagnostic-event"
 for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
-  [ "$(wc -l < "$root/.git/taskflow/diagnostics/events")" -ge 2 ] && break
+  [ "$(wc -l < "$root/.git/taskflow/diagnostics/events")" -gt "$before_detached" ] && break
   sleep 0.2
 done
-[ "$(wc -l < "$root/.git/taskflow/diagnostics/events")" -ge 2 ]
+[ "$(wc -l < "$root/.git/taskflow/diagnostics/events")" -gt "$before_detached" ]
 # A fixed skill can be identified, while arbitrary identifiers are never stored.
 skill_event='{"hook_event_name":"PostToolUse","tool_name":"Skill","cwd":"'"$root"'","tool_input":{"skill":"agent-skills:spec-driven-development"}}'
 printf '%s' "$skill_event" | bash "$HERE/diagnostic-event" worker

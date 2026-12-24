@@ -46,6 +46,9 @@ grep -qx 'invoke|dsh:skill|2026-11-10-parity-test|v1|Plan|smoke|dsh-1' "$store/e
 prd_event="{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"write\",\"cwd\":\"$repo\",\"tool_input\":{\"file_path\":\"$repo/TaskFlowDocs/2026-11-10-parity-test/prd.md\"}}"
 verdict="$(printf '%s' "$prd_event" | bash "$HERE/capability-gate")"
 [ -z "$verdict" ] && [ ! -f "$store/released" ] || { echo "FAIL declaration spent an observed event: $verdict" >&2; exit 1; }
+copilot_declared="{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"synthetic-allow\",\"timestamp\":\"2026-12-24T00:00:00Z\",\"cwd\":\"$repo\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$repo/TaskFlowDocs/2026-11-10-parity-test/prd.md\"}}"
+verdict="$(printf '%s' "$copilot_declared" | bash "$HERE/capability-gate" copilot)"
+[ -z "$verdict" ] || { echo "FAIL Copilot declared stage blocked: $verdict" >&2; exit 1; }
 event="{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"write\",\"session_id\":\"smoke\",\"cwd\":\"$repo\",\"tool_input\":{\"file_path\":\"$plan\"}}"
 verdict="$(printf '%s' "$event" | bash "$HERE/capability-gate")"
 [ -z "$verdict" ] || { echo "FAIL dsh write did not consume invocation: $verdict" >&2; exit 1; }
@@ -79,6 +82,10 @@ touch "$repo/TaskFlowDocs/todo.md"
 copilot_event="{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Write\",\"cwd\":\"$repo\",\"tool_input\":{\"file_path\":\"$repo/TaskFlowDocs/2026-11-10-parity-test/prd.md\"}}"
 verdict="$(printf '%s' "$copilot_event" | bash "$HERE/capability-gate" copilot)"
 [ "$(printf '%s' "$verdict" | bash "$HERE/json-field" permissionDecision)" = deny ] || { echo "FAIL Copilot denial not top-level: $verdict" >&2; exit 1; }
+# Documented VS Code-compatible payloads: read operations must not be gated.
+copilot_read="{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"synthetic-1\",\"timestamp\":\"2026-12-24T00:00:00Z\",\"cwd\":\"$repo\",\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"$repo/TaskFlowDocs/2026-11-10-parity-test/prd.md\"}}"
+verdict="$(printf '%s' "$copilot_read" | bash "$HERE/capability-gate" copilot)"
+[ -z "$verdict" ] || { echo "FAIL Copilot read was blocked: $verdict" >&2; exit 1; }
 for path_key in path filePath; do
   copilot_path="{\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Edit\",\"cwd\":\"$repo\",\"tool_input\":{\"$path_key\":\"$repo/TaskFlowDocs/2026-11-10-parity-test/prd.md\"}}"
   verdict="$(printf '%s' "$copilot_path" | bash "$HERE/capability-gate" copilot)"

@@ -9,6 +9,7 @@ on:
 permissions:
   contents: read
   actions: read
+  statuses: read
 
 # A push supersedes the run it replaced, so its queued jobs are worth cancelling
 # on a branch — three pushes to one pull request used to queue three macOS jobs,
@@ -37,6 +38,7 @@ jobs:
       release: ${{ steps.classify.outputs.release }}
       evals: ${{ steps.classify.outputs.evals }}
       reuse_smoke: ${{ steps.reuse.outputs.reuse_smoke == 'true' || steps.push_reuse.outputs.reuse_smoke == 'true' }}
+      reuse_windows_core: ${{ steps.windows_core_reuse.outputs.reuse_windows_core == 'true' }}
       reuse_release: ${{ steps.reuse.outputs.reuse_release == 'true' || steps.push_reuse.outputs.reuse_release == 'true' }}
       reuse_evals: ${{ steps.reuse.outputs.reuse_evals == 'true' || steps.push_reuse.outputs.reuse_evals == 'true' }}
     steps:
@@ -120,13 +122,27 @@ jobs:
           TF_CI_HEAD: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/ci-reuse.py push
+      - name: Find reusable Windows core checks
+        id: windows_core_reuse
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        env:
+          TF_CI_REPO: ${{ github.repository }}
+          TF_CI_PR: ${{ github.event.pull_request.number }}
+          TF_CI_BASE: ${{ github.event.pull_request.base.sha }}
+          TF_CI_HEAD: ${{ github.event.pull_request.head.sha }}
+          TF_CI_RUN: ${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci-reuse.py windows-core
 
   ci-reuse-test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Test conservative CI reuse
-        run: python3 tools/test-ci-reuse.py -v
+        run: |
+          python3 tools/test-ci-reuse.py -v
+          python3 tools/test-local-ci-evidence.py -v
 
   # The hooks carry no language runtime, so this job installs none: setup-python
   # is deliberately absent. If a hook ever grows an interpreter dependency, the
@@ -137,17 +153,93 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - name: Run bash smoke tests
         if: runner.os != 'Windows'
         run: bash hooks/smoke-test
-      - name: Run Windows smoke tests
-        if: runner.os == 'Windows'
+
+  smoke-windows-core:
+    needs: changes
+    if: needs.changes.outputs.smoke == 'true' && needs.changes.outputs.reuse_smoke != 'true' && needs.changes.outputs.reuse_windows_core != 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check owner-attested local result
+        id: local
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TASKFLOW_CI_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python tools/local-ci-evidence.py verify core
+      - name: Run Windows core tests
+        if: steps.local.outputs.reuse != 'true'
         shell: powershell
-        run: .\hooks\smoke-test-windows.ps1
+        run: .\hooks\smoke-test-windows.ps1 -Shard core
+
+  smoke-windows-fixtures-a:
+    needs: changes
+    if: needs.changes.outputs.smoke == 'true' && needs.changes.outputs.reuse_smoke != 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check owner-attested local result
+        id: local
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TASKFLOW_CI_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python tools/local-ci-evidence.py verify fixtures
+      - name: Run Windows fixture tests A
+        if: steps.local.outputs.reuse != 'true'
+        shell: powershell
+        run: .\hooks\smoke-test-windows.ps1 -Shard fixtures-a
+
+  smoke-windows-fixtures-b:
+    needs: changes
+    if: needs.changes.outputs.smoke == 'true' && needs.changes.outputs.reuse_smoke != 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check owner-attested local result
+        id: local
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TASKFLOW_CI_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python tools/local-ci-evidence.py verify fixtures
+      - name: Run Windows fixture tests B
+        if: steps.local.outputs.reuse != 'true'
+        shell: powershell
+        run: .\hooks\smoke-test-windows.ps1 -Shard fixtures-b
+
+  smoke-windows-remote:
+    needs: changes
+    if: needs.changes.outputs.smoke == 'true' && needs.changes.outputs.reuse_smoke != 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check owner-attested local result
+        id: local
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TASKFLOW_CI_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python tools/local-ci-evidence.py verify remote
+      - name: Run Windows remote Todo tests
+        if: steps.local.outputs.reuse != 'true'
+        shell: powershell
+        run: .\hooks\smoke-test-windows.ps1 -Shard remote
 
   # The release literals are compared on every change, not only when someone
   # remembers to run the checklist: a README sample or CHANGELOG section left on

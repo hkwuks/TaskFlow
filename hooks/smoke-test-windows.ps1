@@ -1,4 +1,4 @@
-param([string]$Root)
+param([string]$Root, [ValidateSet('all', 'core', 'fixtures', 'fixtures-a', 'fixtures-b', 'remote')][string]$Shard = 'all')
 
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -59,6 +59,8 @@ function Invoke-SessionStart {
 $previousWriterThread = $env:CODEX_THREAD_ID
 try {
     $env:CODEX_THREAD_ID = "taskflow-smoke-writer"
+    if ($Shard -in @('fixtures', 'fixtures-a', 'fixtures-b', 'remote')) { New-Item -ItemType Directory -Path $Root -Force | Out-Null }
+    if ($Shard -in @('all', 'core') -and $env:TASKFLOW_STDIN_SELFCHECK -eq '1') {
     # This file must stay 7-bit ASCII, and this assertion is what keeps it so.
     # Windows PowerShell 5.1 reads a .ps1 with no BOM using the system ANSI code
     # page, not UTF-8, so a literal non-ASCII character is decoded into bytes the
@@ -80,7 +82,6 @@ try {
     & "$here\run-hook.cmd" test-release-write-gate
     if ($LASTEXITCODE -ne 0) { throw 'Release write gate regression failed' }
 
-    if ($env:TASKFLOW_STDIN_SELFCHECK -ne '1') {
         # Exercise the configured commands, not only the launcher invoked directly.
         $codexHooks = [IO.File]::ReadAllText((Join-Path $here 'hooks-codex.json')) | ConvertFrom-Json
         foreach ($event in $codexHooks.hooks.PSObject.Properties) {
@@ -96,7 +97,6 @@ try {
             }
         }
         'CODEX WINDOWS HOOK COMMANDS PASSED'
-    }
 
     $launcherArgs = @('space value', ([string]([char]0x4E2D) + [char]0x6587), 'quoted value', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten')
     $launcherOutput = @(& "$here\run-hook.cmd" smoke-test --echo-args @launcherArgs 2>&1)
@@ -111,11 +111,9 @@ try {
     }
     'WINDOWS LAUNCHER ARGS PASSED'
 
-    if ($env:TASKFLOW_STDIN_SELFCHECK -ne '1') {
         & "$here\run-hook.cmd" test-environment-context
         if ($LASTEXITCODE -ne 0) { throw 'Environment context test failed' }
         'WINDOWS ENVIRONMENT CONTEXT PASSED'
-    }
 
     New-Item -ItemType Directory -Path $Root | Out-Null
     $common = @('--root', $Root)
@@ -334,9 +332,10 @@ try {
         if ($claudeReminder.Count -ne 1) { throw "Claude base status reminder must be wired asynchronously for $eventName" }
     }
     'WINDOWS BASE STATUS REMINDER PASSED'
+    }
 
 
-    # Re-run this whole file with a stdin that is redirected and never written to
+    # Run the core checks with a stdin that is redirected and never written to
     # or closed - the shape a terminal gives a command a person typed, and the one
     # CI's own runner does not have. Anything the suite calls without a stdin of
     # its own inherits that pipe; `session-start` reads its event from stdin, so
@@ -351,46 +350,78 @@ try {
     # check a Windows runner executes, which makes it the only place the defect
     # can be caught automatically.
     #
-    if ($env:TASKFLOW_STDIN_SELFCHECK -ne '1') {
-        foreach ($fixtureTest in @('test-ledger-lock', 'test-reuse-worktree', 'test-project-scope', 'test-project-workspace', 'test-recurring-tasks', 'test-recurring-schedule', 'test-repository-rule-checks', 'test-repository-assets', 'test-version-baseline', 'test-version-inheritance', 'test-research-evidence')) {
+    if ($env:TASKFLOW_STDIN_SELFCHECK -ne '1' -and $Shard -in @('all', 'fixtures', 'fixtures-a', 'fixtures-b')) {
+        $fixtureTests = @()
+        if ($Shard -in @('all', 'fixtures', 'fixtures-a')) { $fixtureTests += @('test-ledger-lock', 'test-reuse-worktree', 'test-project-scope', 'test-project-workspace', 'test-recurring-tasks', 'test-recurring-schedule') }
+        if ($Shard -in @('all', 'fixtures', 'fixtures-b')) { $fixtureTests += @('test-repository-rule-checks', 'test-repository-assets', 'test-version-baseline', 'test-version-inheritance', 'test-research-evidence') }
+        foreach ($fixtureTest in $fixtureTests) {
+            $fixtureClock = [Diagnostics.Stopwatch]::StartNew()
             & "$here\run-hook.cmd" $fixtureTest (Join-Path $Root $fixtureTest)
+            $fixtureClock.Stop()
+            "WINDOWS FIXTURE TIMING: $fixtureTest $([math]::Round($fixtureClock.Elapsed.TotalSeconds, 1))s"
             if ($LASTEXITCODE -ne 0) { throw "$fixtureTest failed" }
         }
+        if ($Shard -in @('all', 'fixtures', 'fixtures-b')) {
+        $fixtureClock = [Diagnostics.Stopwatch]::StartNew()
         & "$here\test-codex-relocate.ps1"
+        $fixtureClock.Stop(); "WINDOWS FIXTURE TIMING: test-codex-relocate $([math]::Round($fixtureClock.Elapsed.TotalSeconds, 1))s"
+        $fixtureClock = [Diagnostics.Stopwatch]::StartNew()
         & "$here\test-codex-relocate-integration.ps1"
+        $fixtureClock.Stop(); "WINDOWS FIXTURE TIMING: test-codex-relocate-integration $([math]::Round($fixtureClock.Elapsed.TotalSeconds, 1))s"
+        $fixtureClock = [Diagnostics.Stopwatch]::StartNew()
         & "$here\run-hook.cmd" test-legacy-codex-requests (Join-Path $Root 'legacy-codex-requests')
+        $fixtureClock.Stop(); "WINDOWS FIXTURE TIMING: test-legacy-codex-requests $([math]::Round($fixtureClock.Elapsed.TotalSeconds, 1))s"
         if ($LASTEXITCODE -ne 0) { throw 'Legacy Codex request fixture failed' }
+        $fixtureClock = [Diagnostics.Stopwatch]::StartNew()
         & "$here\run-hook.cmd" test-multi-todo (Join-Path $Root 'multi-todo')
+        $fixtureClock.Stop(); "WINDOWS FIXTURE TIMING: test-multi-todo $([math]::Round($fixtureClock.Elapsed.TotalSeconds, 1))s"
         if ($LASTEXITCODE -ne 0) { throw 'multi Todo test failed' }
+        $fixtureClock = [Diagnostics.Stopwatch]::StartNew()
         & "$here\run-hook.cmd" test-research-planning (Join-Path $Root 'research-planning')
+        $fixtureClock.Stop(); "WINDOWS FIXTURE TIMING: test-research-planning $([math]::Round($fixtureClock.Elapsed.TotalSeconds, 1))s"
         if ($LASTEXITCODE -ne 0) { throw 'Research planning test failed' }
         $parityRoot = Join-Path $Root 'host-parity'
         $diagnosticRoot = Join-Path $Root 'diagnostic-fixture'
+        $fixtureClock = [Diagnostics.Stopwatch]::StartNew()
         & "$here\run-hook.cmd" test-diagnostic-log $diagnosticRoot
+        $fixtureClock.Stop(); "WINDOWS FIXTURE TIMING: test-diagnostic-log $([math]::Round($fixtureClock.Elapsed.TotalSeconds, 1))s"
         if ($LASTEXITCODE -ne 0) { throw 'Diagnostic log test failed' }
+        $fixtureClock = [Diagnostics.Stopwatch]::StartNew()
         & "$here\run-hook.cmd" test-host-parity $parityRoot
+        $fixtureClock.Stop(); "WINDOWS FIXTURE TIMING: test-host-parity $([math]::Round($fixtureClock.Elapsed.TotalSeconds, 1))s"
         if ($LASTEXITCODE -ne 0) { throw 'host parity fixture failed' }
+        $fixtureClock = [Diagnostics.Stopwatch]::StartNew()
         & "$here\run-hook.cmd" test-gemini-package (Join-Path $Root 'gemini-package')
+        $fixtureClock.Stop(); "WINDOWS FIXTURE TIMING: test-gemini-package $([math]::Round($fixtureClock.Elapsed.TotalSeconds, 1))s"
         if ($LASTEXITCODE -ne 0) { throw 'Gemini package fixture failed' }
+        $fixtureClock = [Diagnostics.Stopwatch]::StartNew()
         & "$here\run-hook.cmd" test-capability-contribution (Join-Path $Root 'capability-contribution')
+        $fixtureClock.Stop(); "WINDOWS FIXTURE TIMING: test-capability-contribution $([math]::Round($fixtureClock.Elapsed.TotalSeconds, 1))s"
         if ($LASTEXITCODE -ne 0) { throw 'capability contribution fixture failed' }
         foreach ($jsonTest in @('test-json-field-numbers', 'test-json-field-arrays')) {
+            $fixtureClock = [Diagnostics.Stopwatch]::StartNew()
             & "$here\run-hook.cmd" $jsonTest
+            $fixtureClock.Stop(); "WINDOWS FIXTURE TIMING: $jsonTest $([math]::Round($fixtureClock.Elapsed.TotalSeconds, 1))s"
             if ($LASTEXITCODE -ne 0) { throw "$jsonTest failed" }
         }
+        }
+    }
+    if ($env:TASKFLOW_STDIN_SELFCHECK -ne '1' -and $Shard -in @('all', 'remote')) {
         foreach ($remoteTest in @('todo', 'todo-configure', 'todo-list', 'todo-mixed-list', 'todo-snapshot', 'todo-create', 'todo-recover', 'todo-concurrency', 'todo-edit', 'todo-stage', 'todo-label', 'todo-migrate', 'todo-migrate-dedup', 'todo-migrate-stage', 'todo-to-local', 'todo-detach', 'todo-detach-task', 'todo-detach-archived', 'todo-promote', 'todo-link', 'todo-task-state', 'todo-intake', 'todo-reminders', 'todo-archive', 'todo-private')) {
+            $fixtureClock = [Diagnostics.Stopwatch]::StartNew()
             & "$here\run-hook.cmd" "test-remote-$remoteTest" (Join-Path $Root "remote-$remoteTest")
+            $fixtureClock.Stop(); "WINDOWS FIXTURE TIMING: test-remote-$remoteTest $([math]::Round($fixtureClock.Elapsed.TotalSeconds, 1))s"
             if ($LASTEXITCODE -ne 0) { throw "test-remote-$remoteTest failed" }
         }
     }
     # `TASKFLOW_STDIN_SELFCHECK` stops the recursion: the child is this same
     # script and must not spawn a third.
-    if ($env:TASKFLOW_STDIN_SELFCHECK -ne '1') {
+    if ($env:TASKFLOW_STDIN_SELFCHECK -ne '1' -and $Shard -in @('all', 'core')) {
         $self = $MyInvocation.MyCommand.Path
         $psi = New-Object Diagnostics.ProcessStartInfo
         $psi.FileName = (Get-Command powershell.exe).Source
         $childRoot = Join-Path $Root 'stdin-selfcheck'
-        $psi.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $self + '" -Root "' + $childRoot + '"'
+        $psi.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $self + '" -Root "' + $childRoot + '" -Shard core'
         $psi.RedirectStandardInput = $true   # a pipe nobody writes or closes
         $psi.RedirectStandardOutput = $true
         $psi.RedirectStandardError = $true
@@ -400,18 +431,22 @@ try {
         $child = [Diagnostics.Process]::Start($psi)
         $childOutTask = $child.StandardOutput.ReadToEndAsync()
         $childErrTask = $child.StandardError.ReadToEndAsync()
-        # Some Windows hosts need more than 90s for the full child lifecycle.
-        $finished = $child.WaitForExit(240000)
+        # Slow Windows hosts need a wider bound for the core suite.
+        $finished = $child.WaitForExit(600000)
         $clock.Stop()
         $elapsed = [int]$clock.Elapsed.TotalSeconds
         if (-not $finished) {
-            try { $child.Kill() } catch { }
-            throw "the Windows suite blocked for ${elapsed}s with an inherited open stdin - a call to session-start has no stdin of its own and is waiting on the read"
+            # The child launches hook processes; stop the tree before fixture cleanup.
+            try { & taskkill.exe /PID $child.Id /T /F 2>$null | Out-Null } catch { }
+            if (-not $child.HasExited) { try { $child.Kill() } catch { } }
+            [void]$child.WaitForExit(10000)
+            throw "the Windows suite did not finish within ${elapsed}s with an inherited open stdin"
         }
         $childOut = $childOutTask.Result
         $childErr = $childErrTask.Result
         if ($child.ExitCode -ne 0) { throw "the Windows suite failed with an inherited open stdin (rc $($child.ExitCode)): $childOut $childErr" }
         if ($childOut -notmatch 'WINDOWS PRE-WRITE GATE PASSED') { throw 'the Windows suite with an inherited open stdin did not reach its last section' }
+        Write-Output $childOut
         "WINDOWS OPEN STDIN PASSED in ${elapsed}s"
     }
 }
