@@ -519,6 +519,7 @@ repo-root/
         ├── test-research-evidence       # evidence structure and approval regression
         ├── test-capability-contribution # approval and scoped stage correction fixture
         ├── test-host-parity             # synthetic host event and declaration fixture
+        ├── test-agent-replay            # seven-host gate and diagnostic replay fixture
         ├── test-environment-context     # environment snapshot and refresh fixture
         ├── smoke-test-windows.ps1       # PowerShell/cmd full lifecycle regression
         ├── test-multi-todo              # shared task and per-item lifecycle regression
