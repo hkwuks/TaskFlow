@@ -63,7 +63,7 @@
 - Acceptance: 四个 Windows 作业都成功才允许复用完整 smoke，任何缺失或失败均拒绝；仅回放夹具变化且可信 CI 基线通过时可复用核心分片。本地已运行完整 fixtures 才能同时复用两组夹具。
 - Verification: 运行复用单元测试，独立运行 Windows 分片并核对工作流连接。
 - Rollback: 恢复单 Windows 作业和现有复用名单。
-- Status: done；远端三平台检查通过，本地证明上传端到端验证保留为后续事项。
+- Status: done
 
 ## Checkpoints
 
