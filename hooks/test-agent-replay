@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Synthetic host events exercise the gate and opt-in diagnostics without an LLM.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+root="${1:?pass an empty fixture directory}"
+mkdir -p "$root"
+root="$(cd "$root" && pwd)"
+unset TASKFLOW_TASK_ID TASKFLOW_PHASE TASKFLOW_REPO_ROOT
+secret='synthetic-private-input-4817'
+run_gate() {
+  if [ "$host" = copilot ]; then bash "$HERE/capability-gate" copilot
+  else bash "$HERE/capability-gate"; fi
+}
+for host in claude-code codex codebuddy dsh trae gemini copilot; do
+  repo="$root/$host"
+  mkdir -p "$repo/TaskFlowDocs/2026-12-24-replay"
+  git -C "$repo" init -q
+  printf '# Plan\n> Task version: v1\n> Status: planning\n' > "$repo/TaskFlowDocs/2026-12-24-replay/plan.md"
+  target="$repo/TaskFlowDocs/2026-12-24-replay/prd.md"
+  event=PreToolUse; tool=Write
+  case "$host" in
+    codex) tool=apply_patch ;;
+    dsh) tool=write ;;
+    gemini) event=BeforeTool; tool=write_file ;;
+  esac
+  if [ "$tool" = apply_patch ]; then
+    input="{\"command\":\"*** Begin Patch\\n*** Add File: $target\\n+fixture\\n*** End Patch\"}"
+  else
+    input="{\"file_path\":\"$target\"}"
+  fi
+  write="{\"hook_event_name\":\"$event\",\"cwd\":\"$repo\",\"session_id\":\"replay\",\"tool_name\":\"$tool\",\"tool_input\":$input}"
+  verdict="$(printf '%s' "$write" | run_gate)"
+  case "$host" in
+    copilot) decision="$(printf '%s' "$verdict" | bash "$HERE/json-field" permissionDecision)" ;;
+    gemini) decision="$(printf '%s' "$verdict" | bash "$HERE/json-field" decision)" ;;
+    *) decision="$(printf '%s' "$verdict" | bash "$HERE/json-field" hookSpecificOutput.permissionDecision)" ;;
+  esac
+  [ "$decision" = deny ] || { echo "FAIL $host: missing-stage write not denied in host format" >&2; exit 1; }
+  read="{\"hook_event_name\":\"$event\",\"cwd\":\"$repo\",\"tool_name\":\"read_file\",\"tool_input\":{\"file_path\":\"$target\"}}"
+  verdict="$(printf '%s' "$read" | run_gate)"
+  [ -z "$verdict" ] || { echo "FAIL $host: read blocked" >&2; exit 1; }
+  unrelated="{\"hook_event_name\":\"$event\",\"cwd\":\"$repo\",\"tool_name\":\"$tool\",\"tool_input\":{\"file_path\":\"$repo/notes.txt\"}}"
+  verdict="$(printf '%s' "$unrelated" | run_gate)"
+  [ -z "$verdict" ] || { echo "FAIL $host: unrelated path blocked" >&2; exit 1; }
+  TASKFLOW_TASK_ID=2026-12-24-replay bash "$HERE/task" declared PRD --capability 'replay:fixture' --root "$repo" >/dev/null
+  verdict="$(printf '%s' "$write" | run_gate)"
+  [ -z "$verdict" ] || { echo "FAIL $host: declared stage blocked: $verdict" >&2; exit 1; }
+  log="$repo/.git/taskflow/diagnostics/events"
+  post=PostToolUse; shell=Bash
+  case "$host" in dsh) shell=shell ;; gemini) post=AfterTool; shell=run_shell_command ;; esac
+  payload="{\"hook_event_name\":\"$post\",\"cwd\":\"$repo\",\"session_id\":\"replay\",\"tool_name\":\"$shell\",\"tool_input\":{\"command\":\"$secret\"},\"tool_response\":{\"llmContent\":\"$secret\"}}"
+  printf '%s' "$payload" | bash "$HERE/diagnostic-event" worker
+  [ ! -e "$log" ] || { echo "FAIL $host: disabled diagnostics wrote a record" >&2; exit 1; }
+  (cd "$repo" && bash "$HERE/diagnostic-log" enable >/dev/null)
+  session="{\"hook_event_name\":\"SessionStart\",\"cwd\":\"$repo\",\"session_id\":\"replay\",\"transcript_path\":\"$secret\"}"
+  printf '%s' "$session" | bash "$HERE/diagnostic-event" worker
+  if [ "$host" = gemini ]; then
+    prompt="{\"hook_event_name\":\"BeforeAgent\",\"cwd\":\"$repo\",\"prompt\":\"$secret\"}"
+    printf '%s' "$prompt" | bash "$HERE/diagnostic-event" worker
+    grep -E '\|prompt\|observed\|none\|unknown$' "$log" >/dev/null || { echo 'FAIL Gemini prompt diagnostic missing' >&2; exit 1; }
+  fi
+  printf '%s' "$payload" | bash "$HERE/diagnostic-event" worker
+  grep -E '\|session\|observed\|none\|unknown$' "$log" >/dev/null || { echo "FAIL $host: session diagnostic missing" >&2; exit 1; }
+  grep -E '\|tool\|observed\|shell\|unknown$' "$log" >/dev/null || { echo "FAIL $host: diagnostic event missing" >&2; exit 1; }
+  ! grep -F "$secret" "$log" >/dev/null || { echo "FAIL $host: private content logged" >&2; exit 1; }
+  echo "PASS $host synthetic gate and diagnostic replay"
+done

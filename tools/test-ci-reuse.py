@@ -136,9 +136,11 @@ class ReuseTests(unittest.TestCase):
                     changed.append({"name": shard, "head_sha": OLD, "status": "completed", "conclusion": conclusion})
                 self.assertFalse(all(name in reuse.successful_jobs(changed, OLD) for name in required))
 
-    def test_copilot_replay_paths_trigger_smoke(self):
+    def test_replay_paths_trigger_smoke(self):
         classifier = pathlib.Path(__file__).with_name("workflow-affected")
-        for path in ("hooks/hooks-copilot.json", "hooks/test-diagnostic-log", "hooks/test-host-parity"):
+        for path in ("hooks/hooks-copilot.json", "hooks/test-diagnostic-log", "hooks/test-host-parity",
+                     "hooks/test-agent-replay", "hooks/diagnostic-event", "gemini/hooks-gemini.json",
+                     "gemini/hooks-gemini-windows.json", "tools/test-agent-replay-config.py"):
             with self.subTest(path=path):
                 output = subprocess.run([shutil.which("bash"), classifier.as_posix(), path], check=True, capture_output=True, text=True).stdout
                 self.assertIn("smoke=true", output.splitlines())

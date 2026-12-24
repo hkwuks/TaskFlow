@@ -24,7 +24,9 @@ TaskFlow ships reference hook configs for:
 | Gemini CLI | build a separate extension from a tagged checkout with `tools/build-gemini` | `gemini/hooks-gemini.json` and `gemini/hooks-gemini-windows.json` |
 | Copilot CLI | root `plugin.json` points to the host's hook configuration | `hooks/hooks-copilot.json` |
 
-Gemini's `BeforeTool` carries `write_file` and `replace` with `file_path`; `capability-gate` returns Gemini's top-level `decision` and `reason`. `BeforeAgent` adapts the task reminder, and `AfterTool` records external evidence. Capability calls that cannot be attributed by the host require `hooks/task declared`. Gemini's `SessionStart` has no compact source; the Skill remains the fallback after compaction. The generated package is platform-specific: build it on the target OS. Git Bash is required on Windows.
+Gemini's `BeforeTool` carries `write_file` and `replace` with `file_path`; `capability-gate` returns Gemini's top-level `decision` and `reason`. `BeforeAgent` adapts the task reminder, and `AfterTool` records external evidence. When diagnostic logging is enabled, `SessionStart`, `BeforeAgent`, and `AfterTool` also feed the existing redacted asynchronous diagnostic worker. Capability calls that cannot be attributed by the host require `hooks/task declared`. Gemini's `SessionStart` has no compact source; the Skill remains the fallback after compaction. The generated package is platform-specific: build it on the target OS. Git Bash is required on Windows.
+
+Seven-host synthetic event replay checks the gate and opt-in diagnostics without a model; a configuration test executes each declared diagnostic command with synthetic inputs. These tests are not a substitute for a live host discovering and invoking the hooks.
 
 Copilot CLI uses PascalCase events with snake_case inputs and top-level decisions. Freeform `Edit` patch strings are parsed as patches. Command `UserPromptSubmit` hook output is discarded by Copilot; follow the Skill guidance on each new task. Shell and unobserved writes need explicit workspace preflight. Cloud jobs have no installed plugins by default; a repository must provide its own supported setup. These integrations have fixture coverage but have not been verified in live Gemini or Copilot sessions.
 
@@ -517,6 +519,7 @@ repo-root/
         ├── test-research-evidence       # evidence structure and approval regression
         ├── test-capability-contribution # approval and scoped stage correction fixture
         ├── test-host-parity             # synthetic host event and declaration fixture
+        ├── test-agent-replay            # seven-host gate and diagnostic replay fixture
         ├── test-environment-context     # environment snapshot and refresh fixture
         ├── smoke-test-windows.ps1       # PowerShell/cmd full lifecycle regression
         ├── test-multi-todo              # shared task and per-item lifecycle regression

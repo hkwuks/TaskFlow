@@ -35,6 +35,21 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## Build two-layer fixture replay and diagnostic logging coverage for all supported
+
+- ID: TF-20261224-9f97ba
+- Status: promoted
+- Priority: normal
+- Owner: Unknown
+- Source: User requested seven-host replay fixtures as a gate and diagnostic logging for debugging
+- Kind: capability
+- Added: 2026-12-24
+- Updated: 2026-12-24
+- Goal: Build two-layer fixture replay and diagnostic logging coverage for all supported agents
+- Task: `TaskFlowDocs/2026-12-24-agent-replay-diagnostics/`
+- Initial files: plan.md=a7dadb2b327aa626b91a1d85ab6cf2ef5ef628bef12fec32dc56797718d19b22 prd.md=e06c17d76f6117408983a6bc71fcaedf03653a468b2205436d797d8417d9cf31 spec.md=f9ac5dca44c1f36744da80a556b4538c66017ecb247b234694324067eadb1def
+- Next action: Complete PRD / Spec / Plan and request approval.
+
 ## Optimize CI latency with isolated parallel Windows tests and verifiable local-re
 
 - ID: TF-20261224-f47df5
