@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [1.3.15] ? 2026-12-25
+
+### Changed
+
+- Report the previous and current worktree names and paths when a worktree is reused.
+- Allow trusted CI reuse for qualifying archived-task follow-ups while retaining job and workflow checks.
+- Align the Copilot plugin manifest and hooks with Agent Plugins and move detailed guidance into a referenced document to meet the Skill line limit.
+
+### Installation
+
+- Marketplace catalogs and pinned installation examples use the single `v1.3.15` tag. Copilot catalog review remains separate from this release.
+
+### Verification
+
+- The [merged main Hooks workflow](https://github.com/hkwuks/TaskFlow/actions/runs/51729930419) is the release base validation; the [PR workflow](https://github.com/hkwuks/TaskFlow/actions/runs/51728738475) passed on Ubuntu, macOS and Windows.
+- Seven-host synthetic event replay and an isolated Copilot CLI installation passed; live interactive hook execution remains unverified.
+- This release commit changes version metadata, installation examples, marketplace references and this changelog only.
+
 ## [1.3.14] — 2026-12-24
 
 ### Added
