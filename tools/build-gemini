@@ -3,7 +3,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$HERE/.." && pwd)"
 hooks="$root/hooks"
-gemini="$root/gemini"
+gemini="$root/.gemini-plugin"
 [ "$#" -ge 1 ] && [ "$#" -le 2 ] || { echo 'usage: build-gemini <new-directory> [win32|linux|darwin]' >&2; exit 2; }
 target="$1"
 platform="${2:-}"
@@ -20,6 +20,6 @@ case "$version" in ''|*[!0-9.]*) echo 'Invalid plugin version' >&2; exit 2 ;; es
 mkdir -p "$target"
 cp -R "$root/hooks" "$target/hooks"
 cp -R "$root/skills" "$target/skills"
-cp "$gemini/$config" "$target/hooks/hooks.json"
+cp "$hooks/$config" "$target/hooks/hooks.json"
 cp "$gemini/gemini-extension.json" "$target/gemini-extension.json"
 echo "Gemini extension prepared: $target"

@@ -10,6 +10,8 @@ taskflow/hooks/
 ├── hooks.json          # Claude Code wiring
 ├── hooks-codex.json    # Codex CLI wiring
 ├── hooks-codebuddy.json # CodeBuddy wiring
+├── hooks-gemini.json   # Gemini Linux and macOS wiring
+├── hooks-gemini-windows.json # Gemini Windows wiring
 ├── hooks-dsh.json      # dsh wiring
 ├── hooks-trae.json     # Trae IDE wiring (copied to .trae/hooks.json)
 ├── hooks-copilot.json  # Copilot CLI wiring

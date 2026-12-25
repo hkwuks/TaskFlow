@@ -9,7 +9,7 @@ case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) config=hooks-gemini-windows.json ;;
   *) config=hooks-gemini.json ;;
 esac
-cmp "$HERE/../gemini/$config" "$target/hooks/hooks.json"
+cmp "$HERE/$config" "$target/hooks/hooks.json"
 event='{"hook_event_name":"BeforeAgent","cwd":"'"$(cd "$target" && pwd)"'","session_id":"fixture"}'
 output="$(printf '%s' "$event" | bash "$target/hooks/gemini-prompt")"
 printf '%s' "$output" | bash "$target/hooks/json-field" hookSpecificOutput.additionalContext | grep -q 'task-workspace'
@@ -37,7 +37,7 @@ for platform in win32 linux darwin; do
   platform_target="${target}-${platform}"
   bash "$HERE/../tools/build-gemini" "$platform_target" "$platform"
   case "$platform" in win32) config=hooks-gemini-windows.json ;; *) config=hooks-gemini.json ;; esac
-  cmp "$HERE/../gemini/$config" "$platform_target/hooks/hooks.json"
+  cmp "$HERE/$config" "$platform_target/hooks/hooks.json"
   [ "$(bash "$HERE/json-field" version < "$platform_target/gemini-extension.json")" = "$(bash "$HERE/json-field" version < "$HERE/../package.json")" ]
 done
 if bash "$HERE/../tools/build-gemini" "${target}-invalid" invalid >/dev/null 2>&1; then
@@ -45,11 +45,11 @@ if bash "$HERE/../tools/build-gemini" "${target}-invalid" invalid >/dev/null 2>&
   exit 1
 fi
 fixture="${target}-version-fixture"
-mkdir -p "$fixture/gemini" "$fixture/hooks" "$fixture/tools"
+mkdir -p "$fixture/.gemini-plugin" "$fixture/hooks" "$fixture/tools"
 cp "$HERE/../tools/build-gemini" "$fixture/tools/build-gemini"
 cp "$HERE/json-field" "$fixture/hooks/json-field"
 printf '{"version":"1.2.3"}\n' > "$fixture/package.json"
-printf '{"version":"1.2.4"}\n' > "$fixture/gemini/gemini-extension.json"
+printf '{"version":"1.2.4"}\n' > "$fixture/.gemini-plugin/gemini-extension.json"
 if bash "$fixture/tools/build-gemini" "$fixture/output" linux >/dev/null 2>&1; then
   echo 'FAIL: mismatched Gemini manifest version accepted' >&2
   exit 1

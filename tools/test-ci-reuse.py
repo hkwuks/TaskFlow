@@ -139,8 +139,8 @@ class ReuseTests(unittest.TestCase):
     def test_replay_paths_trigger_smoke(self):
         classifier = pathlib.Path(__file__).with_name("workflow-affected")
         for path in ("hooks/hooks-copilot.json", "hooks/test-diagnostic-log", "hooks/test-host-parity",
-                     "hooks/test-agent-replay", "hooks/diagnostic-event", "gemini/hooks-gemini.json",
-                     "gemini/hooks-gemini-windows.json", "tools/test-agent-replay-config.py"):
+                     "hooks/test-agent-replay", "hooks/diagnostic-event", "hooks/hooks-gemini.json",
+                     "hooks/hooks-gemini-windows.json", "tools/test-agent-replay-config.py"):
             with self.subTest(path=path):
                 output = subprocess.run([shutil.which("bash"), classifier.as_posix(), path], check=True, capture_output=True, text=True).stdout
                 self.assertIn("smoke=true", output.splitlines())
