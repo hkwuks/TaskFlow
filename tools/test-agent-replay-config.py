@@ -17,7 +17,7 @@ HOSTS = {
     'codebuddy': ('hooks/hooks-codebuddy.json', 'PreToolUse', 'Write', 'PostToolUse'),
     'dsh': ('hooks/hooks-dsh.json', 'PreToolUse', 'write', 'PostToolUse'),
     'trae': ('hooks/hooks-trae.json', 'PreToolUse', 'Write', 'PostToolUse'),
-    'gemini': ('gemini/hooks-gemini.json', 'BeforeTool', 'write_file', 'AfterTool'),
+    'gemini': ('hooks/hooks-gemini.json', 'BeforeTool', 'write_file', 'AfterTool'),
     'copilot': ('hooks/hooks-copilot.json', 'PreToolUse', 'Write', 'PostToolUse'),
 }
 
@@ -47,7 +47,7 @@ class HostConfigurationTests(unittest.TestCase):
                     self.assertTrue(any('diagnostic-event' in c for c in commands(doc, prompt_event)))
 
     def test_gemini_windows_has_matching_diagnostics(self):
-        doc = json.loads((ROOT / 'gemini/hooks-gemini-windows.json').read_text(encoding='utf-8'))
+        doc = json.loads((ROOT / 'hooks/hooks-gemini-windows.json').read_text(encoding='utf-8'))
         for event in ('SessionStart', 'BeforeAgent', 'AfterTool'):
             with self.subTest(event=event):
                 self.assertTrue(any('diagnostic-event' in c for c in commands(doc, event)))
@@ -100,7 +100,7 @@ class HostConfigurationTests(unittest.TestCase):
                    TASKFLOW_GEMINI_ROOT=ROOT.as_posix())
         hosts = dict(HOSTS)
         if os.name == 'nt':
-            hosts['gemini-windows'] = ('gemini/hooks-gemini-windows.json', 'BeforeTool', 'write_file', 'AfterTool')
+            hosts['gemini-windows'] = ('hooks/hooks-gemini-windows.json', 'BeforeTool', 'write_file', 'AfterTool')
         with tempfile.TemporaryDirectory(prefix='.replay-', dir=ROOT) as temp:
             for host, (path, _, _, post) in hosts.items():
                 with self.subTest(host=host):

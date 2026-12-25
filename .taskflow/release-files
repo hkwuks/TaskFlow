@@ -7,3 +7,4 @@ package.json
 .codex-plugin/plugin.json
 .codebuddy-plugin/plugin.json
 .codebuddy-plugin/marketplace.json
+.gemini-plugin/gemini-extension.json

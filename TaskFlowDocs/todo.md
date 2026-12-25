@@ -35,6 +35,14 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## Unify Gemini source configuration and label release assets
+
+- ID: TF-20261225-84aa2e
+- Status: done
+- Goal: Unify Gemini source configuration and label release assets without changing extension identity
+- Task: `TaskFlowDocs/achieved/2026-12-25-gemini-repository-install/`
+- Next action: None — completed and archived.
+
 ## Build two-layer fixture replay and diagnostic logging coverage for all supported
 
 - ID: TF-20261224-9f97ba

@@ -38,7 +38,7 @@ claude_manifest=".claude-plugin/plugin.json"
 codex_manifest=".codex-plugin/plugin.json"
 codebuddy_manifest=".codebuddy-plugin/plugin.json"
 dsh_manifest="package.json"
-gemini_manifest="gemini/gemini-extension.json"
+gemini_manifest=".gemini-plugin/gemini-extension.json"
 readmes="README.md README.zh-CN.md"
 catalogs=".claude-plugin/marketplace.json .codebuddy-plugin/marketplace.json"
 

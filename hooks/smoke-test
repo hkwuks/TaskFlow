@@ -6452,8 +6452,8 @@ echo "== release-check catches version drift and a bad marketplace pin =="
 # README samples, and the marketplace `ref`/`sha` pair to the release author. Each
 # case below is a drift that shipped silently before.
 rel="$tmp/release-check"
-mkdir -p "$rel/.claude-plugin" "$rel/.codex-plugin" "$rel/.codebuddy-plugin" "$rel/gemini"
-printf '{\n  "version": "9.9.9"\n}\n' > "$rel/gemini/gemini-extension.json"
+mkdir -p "$rel/.claude-plugin" "$rel/.codex-plugin" "$rel/.codebuddy-plugin" "$rel/.gemini-plugin"
+printf '{\n  "version": "9.9.9"\n}\n' > "$rel/.gemini-plugin/gemini-extension.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.9"\n}\n' > "$rel/.claude-plugin/plugin.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.9+codex.20260915"\n}\n' > "$rel/.codex-plugin/plugin.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.9+codebuddy.20260917"\n}\n' > "$rel/.codebuddy-plugin/plugin.json"
@@ -6482,9 +6482,9 @@ cp "$rel/.claude-plugin/marketplace.json" "$rel/.codebuddy-plugin/marketplace.js
 
 bash "$HERE/release-check" "$rel" >"$rel/out" 2>&1 || { echo "FAIL consistent release rejected:"; cat "$rel/out"; exit 1; }
 grep -q 'STATUS: pass' "$rel/out" || { echo "FAIL consistent release did not pass"; cat "$rel/out"; exit 1; }
-printf '{\n  "version": "9.9.8"\n}\n' > "$rel/gemini/gemini-extension.json"
+printf '{\n  "version": "9.9.8"\n}\n' > "$rel/.gemini-plugin/gemini-extension.json"
 if bash "$HERE/release-check" "$rel" >"$rel/out" 2>&1; then echo "FAIL stale Gemini manifest accepted"; exit 1; fi
-printf '{\n  "version": "9.9.9"\n}\n' > "$rel/gemini/gemini-extension.json"
+printf '{\n  "version": "9.9.9"\n}\n' > "$rel/.gemini-plugin/gemini-extension.json"
 
 # Changing an installation reference must fail even with correct plugin-list versions.
 sed 's/--ref v9[.]9[.]9/--ref v9.9.8/' "$rel/README.md" > "$rel/README.zh-CN.md"
@@ -6696,8 +6696,8 @@ echo ok
 # offline assertion can tell. Every case below therefore turns on a fact the
 # file itself carries.
 sch="$tmp/schema-check"
-mkdir -p "$sch/.claude-plugin" "$sch/.codex-plugin" "$sch/.codebuddy-plugin" "$sch/gemini"
-printf '{\n  "version": "9.9.9"\n}\n' > "$sch/gemini/gemini-extension.json"
+mkdir -p "$sch/.claude-plugin" "$sch/.codex-plugin" "$sch/.codebuddy-plugin" "$sch/.gemini-plugin"
+printf '{\n  "version": "9.9.9"\n}\n' > "$sch/.gemini-plugin/gemini-extension.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.9"\n}\n' > "$sch/.claude-plugin/plugin.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.9+codex.20260915"\n}\n' > "$sch/.codex-plugin/plugin.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.9+codebuddy.20260917"\n}\n' > "$sch/.codebuddy-plugin/plugin.json"
@@ -6785,8 +6785,8 @@ echo "== release-version writes every literal, and refuses before it writes any 
 # assertion below either checks a written literal or checks that a refusal left
 # the tree byte-identical.
 rv="$tmp/release-version"
-mkdir -p "$rv/.claude-plugin" "$rv/.codex-plugin" "$rv/.codebuddy-plugin" "$rv/gemini"
-printf '{\n  "version": "9.9.9"\n}\n' > "$rv/gemini/gemini-extension.json"
+mkdir -p "$rv/.claude-plugin" "$rv/.codex-plugin" "$rv/.codebuddy-plugin" "$rv/.gemini-plugin"
+printf '{\n  "version": "9.9.9"\n}\n' > "$rv/.gemini-plugin/gemini-extension.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.9",\n  "engines": {\n    "node": "9.9.9"\n  }\n}\n' > "$rv/.claude-plugin/plugin.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.9+codex.20260915"\n}\n' > "$rv/.codex-plugin/plugin.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.9+codebuddy.20260917"\n}\n' > "$rv/.codebuddy-plugin/plugin.json"
@@ -6859,7 +6859,7 @@ grep -q 'release-version OK: 9.9.9 -> 9.9.10 (11 literals in 9 files)' "$tmp/rv-
   || { echo "FAIL release-version did not report all eleven literals"; cat "$tmp/rv-out"; exit 1; }
 grep -q '"version": "9.9.10"' "$rv/.claude-plugin/plugin.json" || { echo "FAIL claude manifest not written"; exit 1; }
 grep -q '"version": "9.9.10"' "$rv/package.json" || { echo "FAIL dsh manifest not written"; exit 1; }
-grep -q '"version": "9.9.10"' "$rv/gemini/gemini-extension.json" || { echo "FAIL Gemini manifest not written"; exit 1; }
+grep -q '"version": "9.9.10"' "$rv/.gemini-plugin/gemini-extension.json" || { echo "FAIL Gemini manifest not written"; exit 1; }
 # The cachebuster survives with today's date, not the fixture's old one.
 grep -q "\"version\": \"9.9.10+codex.$(date +%Y%m%d)\"" "$rv/.codex-plugin/plugin.json" \
   || { echo "FAIL codex cachebuster not rewritten"; cat "$rv/.codex-plugin/plugin.json"; exit 1; }
@@ -6954,8 +6954,8 @@ grep -q 'carries changes outside the pin: hooks-stray.sh' "$tmp/rv-out" \
 # follows the pin. A fresh fixture rather than a continuation, because the chain
 # above deliberately ends holding a stray file and a TaskFlowDocs path.
 pv="$tmp/release-postpin"
-mkdir -p "$pv/.claude-plugin" "$pv/.codex-plugin" "$pv/.codebuddy-plugin" "$pv/gemini"
-printf '{\n  "version": "9.9.10"\n}\n' > "$pv/gemini/gemini-extension.json"
+mkdir -p "$pv/.claude-plugin" "$pv/.codex-plugin" "$pv/.codebuddy-plugin" "$pv/.gemini-plugin"
+printf '{\n  "version": "9.9.10"\n}\n' > "$pv/.gemini-plugin/gemini-extension.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.10"\n}\n' > "$pv/.claude-plugin/plugin.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.10+codex.20261101"\n}\n' > "$pv/.codex-plugin/plugin.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.10+codebuddy.20261101"\n}\n' > "$pv/.codebuddy-plugin/plugin.json"
