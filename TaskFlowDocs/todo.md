@@ -35,6 +35,21 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## Correct trusted CI reuse for archived task follow-up commits
+
+- ID: TF-20261225-2c1b09
+- Status: promoted
+- Priority: normal
+- Owner: Unknown
+- Source: direct user request
+- Kind: defect
+- Added: 2026-12-25
+- Updated: 2026-12-25
+- Goal: Correct trusted CI reuse for archived task follow-up commits
+- Task: `TaskFlowDocs/2026-12-25-ci-archive-reuse/`
+- Initial files: plan.md=aa96c7dbed623ebcce6d09429e4d7d390cfe4b2aedbbc66fc0692502ab5f5692 prd.md=61b7fd0a8ec081adf1dc6912bf68d266d54973873feb8b3f6d7bd6cafed6fd94 spec.md=78594eddf965262548a4fcd6d039804ab8c3b3624d446e1aa3a557be870f17ce
+- Next action: Complete PRD / Spec / Plan and request approval.
+
 ## Unify Gemini source configuration and label release assets
 
 - ID: TF-20261225-84aa2e

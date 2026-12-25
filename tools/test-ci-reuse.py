@@ -264,6 +264,11 @@ class ReuseTests(unittest.TestCase):
         unchanged = b"\n## Other entry\n\n- ID: TF-20261212-123abc\n- Status: inbox\n"
         before = template + entry + unchanged
         after = template + closed + unchanged
+        promoted = before.replace(b'- Status: in_progress', b'- Status: promoted\n- Priority: normal\n- Owner: Unknown\n- Source: direct user request')
+        self.assertTrue(reuse.archived_entries_only(promoted, after, set(removed), set(added)))
+        self.assertFalse(reuse.archived_entries_only(promoted.replace(b'promoted', b'blocked'), after, set(removed), set(added)))
+        self.assertFalse(reuse.archived_entries_only(promoted, after.replace(b'Fix example', b'Changed goal'), set(removed), set(added)))
+        self.assertFalse(reuse.archived_entries_only(promoted, after, set(removed), set(added[:-1])))
         jobs = [{"name": name, "head_sha": OLD, "status": "completed", "conclusion": "success"}
                 for name in reuse.JOBS["smoke"]]
 
@@ -339,6 +344,27 @@ class ReuseTests(unittest.TestCase):
         with patch.object(reuse, "api", side_effect=api), patch.object(reuse, "run", side_effect=lambda *a: DOCS if "--name-only" in a else b""), patch.object(reuse, "metadata_from_artifact", return_value=META):
             result, _ = reuse.find_reusable(CURRENT)
         self.assertFalse(any(result.values()))
+
+    def test_classifier_change_reuses_only_actual_successful_jobs(self):
+        names = [name for group in reuse.JOBS.values() for name in group]
+        jobs = [{"name": name, "head_sha": OLD, "status": "completed", "conclusion": "success"}
+                for name in names]
+        def api(path):
+            if "/workflows/" in path:
+                return {"workflow_runs": [CANDIDATE]}
+            if "/artifacts?" in path:
+                return {"artifacts": [ARTIFACT]}
+            return {"jobs": jobs, "total_count": len(jobs)}
+        def command(*args):
+            if "--quiet" in args:
+                self.assertNotIn("tools/workflow-affected", args)
+                self.assertIn(".github/workflows/hooks.yml", args)
+                self.assertIn("tools/ci-reuse.py", args)
+            return DOCS if "--name-only" in args else b""
+        with patch.object(reuse, "api", side_effect=api), patch.object(reuse, "run", side_effect=command), patch.object(reuse, "metadata_from_artifact", return_value=META):
+            self.assertTrue(all(reuse.find_reusable(CURRENT)[0].values()))
+            jobs[0]["conclusion"] = "skipped"
+            self.assertFalse(reuse.find_reusable(CURRENT)[0]["smoke"])
 
     def test_artifact_rejects_extra_files_and_expired(self):
         archive = io.BytesIO()

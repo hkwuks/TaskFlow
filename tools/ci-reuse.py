@@ -134,7 +134,7 @@ def archived_entries_only(before, after, deleted, added):
         task_match = re.fullmatch(
             rb"`(TaskFlowDocs/\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]*)/`", values[b"Task"]
         )
-        if (not old.startswith(b"## ") or values[b"Status"] != b"in_progress" or not task_match
+        if (not old.startswith(b"## ") or values[b"Status"] not in (b"in_progress", b"promoted") or not task_match
                 or not re.fullmatch(rb"TF?-\d{8}-[0-9a-f]+", todo_id)):
             return False
         id_line = b"\n- ID: " + todo_id + b"\n"
@@ -213,7 +213,7 @@ def find_reusable_windows_core(current):
             run("git", "merge-base", "--is-ancestor", old, current["head"])
             if not windows_core_inputs_unchanged(old, current["head"]):
                 continue
-            run("git", "diff", "--quiet", current["base"], old, "--", ".github/workflows/hooks.yml", "tools/ci-reuse.py", "tools/workflow-affected")
+            run("git", "diff", "--quiet", current["base"], old, "--", ".github/workflows/hooks.yml", "tools/ci-reuse.py")
             checked += 1
             if checked > 3:
                 break
@@ -257,9 +257,9 @@ def find_reusable(current):
             run("git", "merge-base", "--is-ancestor", old, current["head"])
             if not reusable_followup(old, current["head"]):
                 continue
-            # The prior PR must not control the workflow, metadata writer or
-            # earlier classifier that produced its claimed baseline.
-            run("git", "diff", "--quiet", current["base"], old, "--", ".github/workflows/hooks.yml", "tools/ci-reuse.py", "tools/workflow-affected")
+            # The prior PR must not control the workflow or metadata writer;
+            # every reused job is independently required to have succeeded.
+            run("git", "diff", "--quiet", current["base"], old, "--", ".github/workflows/hooks.yml", "tools/ci-reuse.py")
             checked += 1
             if checked > 3:
                 break

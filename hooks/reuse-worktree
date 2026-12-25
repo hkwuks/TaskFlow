@@ -214,6 +214,7 @@ else
     [ "$(cat "$saved_branch_file")" = "$new_branch" ] || fail 'Target branch differs from the branch recorded for this snapshot.'
   base_branch='@resume'
 fi
+previous_root="$root"
 target_root="$root"
 if [ "$command" != park ]; then
   slug="${new_branch#*/}"
@@ -418,4 +419,5 @@ fi
 write_field phase verified
 mv "$journal" "$snapshot/journal" || fail 'Could not preserve completed handoff journal.'
 printf 'Worktree origin: reused\n'
+printf 'Worktree previous: %s\nWorktree current: %s\n' "$previous_root" "$root"
 printf 'Handoff %s: %s on branch %s at %s. Previous ledger snapshot: %s\n' "$command" "$root" "$new_branch" "$base_sha" "$snapshot"

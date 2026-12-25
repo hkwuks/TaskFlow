@@ -7,9 +7,11 @@ fixture="$1"; [ ! -e "$fixture" ] || exit 2
 mkdir -p "$fixture"
 fixture="$(cd "$fixture" && pwd -P)"
 HERE="$(cd "$(dirname "$0")" && pwd)"
+grep -F 'previous and current names and full paths' "$HERE/../skills/taskflow/SKILL.md" >/dev/null || { echo 'FAIL agent notification omits previous/current names and paths'; exit 1; }
 repo="$fixture/repo"; wt="$repo/.worktrees/old"; task=2026-01-01-old
 mkdir -p "$repo"
 git -C "$repo" init -q
+repo_git="$(git -C "$repo" rev-parse --show-toplevel)"
 git -C "$repo" config user.name 'TaskFlow test'
 git -C "$repo" config user.email 'taskflow-test@example.invalid'
 git -C "$repo" checkout -q -b main
@@ -178,6 +180,8 @@ if wait "$first"; then wins=$((wins+1)); fi
 if wait "$second"; then wins=$((wins+1)); fi
 [ "$wins" -eq 1 ] || { cat "$fixture/race1" "$fixture/race2"; exit 1; }
 grep -hFx "Worktree origin: reused" "$fixture/race1" "$fixture/race2" >/dev/null || { echo "FAIL explicit reuse not identified"; exit 1; }
+grep -hF "Worktree previous: $repo_git/.worktrees/old" "$fixture/race1" "$fixture/race2" >/dev/null || { echo 'FAIL previous worktree missing'; exit 1; }
+grep -hF "Worktree current: $repo_git/.worktrees/new" "$fixture/race1" "$fixture/race2" >/dev/null || { echo 'FAIL current worktree missing'; exit 1; }
 wt="$repo/.worktrees/new"
 [[ "$(owner status)" = 'occupied '*session=fixture-owner ]] || exit 1
 [ -d "$wt" ] && [ ! -e "$repo/.worktrees/old" ] || { echo 'FAIL worktree not renamed'; exit 1; }
@@ -245,6 +249,8 @@ grep -q 'differs from its snapshot commit' "$fixture/conflict-resume"
 git -C "$repo" branch -d feature/old
 bash "$HERE/reuse-worktree" resume "$next_task" "$task" feature/old "$snapshot_id" --root "$wt" > "$fixture/resume-out"
 grep -Fx 'Worktree origin: reused' "$fixture/resume-out" >/dev/null || { echo 'FAIL resumed reuse not identified'; exit 1; }
+grep -F "Worktree previous: $repo_git/.worktrees/new" "$fixture/resume-out" >/dev/null || { echo 'FAIL resumed previous path missing'; exit 1; }
+grep -F "Worktree current: $repo_git/.worktrees/old" "$fixture/resume-out" >/dev/null || { echo 'FAIL resumed current path missing'; exit 1; }
 wt="$repo/.worktrees/old"
 [ -d "$wt" ] && [ ! -e "$repo/.worktrees/new" ] || { echo 'FAIL resumed worktree not renamed'; exit 1; }
 [ "$(git -C "$wt" symbolic-ref --short HEAD)" = feature/old ] || { echo 'FAIL original branch not restored'; exit 1; }
@@ -281,6 +287,8 @@ git -C "$repo" branch -d feature/old
 (cd "$repo" && bash "$HERE/task-workspace" start feature/automatic main) > "$fixture/auto"
 grep -q 'Handoff start:' "$fixture/auto"
 grep -Fx 'Worktree origin: reused' "$fixture/auto" >/dev/null || { echo 'FAIL automatic reuse not identified'; exit 1; }
+grep -F "Worktree previous: $repo_git/.worktree/relocated tree" "$fixture/auto" >/dev/null || { echo 'FAIL automatic previous path missing'; exit 1; }
+grep -F "Worktree current: $repo_git/.worktree/automatic" "$fixture/auto" >/dev/null || { echo 'FAIL automatic current path missing'; exit 1; }
 automatic="$repo/.worktree/automatic"
 grep -Fq "Task workspace: $(git -C "$repo" rev-parse --show-toplevel)/.worktree/automatic" "$fixture/auto"
 [ ! -e "$wt" ] && [ -d "$automatic" ]
