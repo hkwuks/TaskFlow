@@ -54,7 +54,7 @@ def trusted_main_baseline(candidate, expected_head):
 RELEASE_PATHS = frozenset((
     ".claude-plugin/marketplace.json", ".claude-plugin/plugin.json",
     ".codebuddy-plugin/marketplace.json", ".codebuddy-plugin/plugin.json",
-    ".codex-plugin/plugin.json", "package.json", "CHANGELOG.md",
+    ".codex-plugin/plugin.json", ".gemini-plugin/gemini-extension.json", "package.json", "plugin.json", "CHANGELOG.md",
     "README.md", "README.zh-CN.md",
 ))
 

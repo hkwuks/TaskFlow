@@ -1,6 +1,10 @@
 {
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "taskflow",
+  "version": "1.3.14",
   "description": "TaskFlow workflow for coding agents",
-  "skills": "skills/",
-  "hooks": "hooks/hooks-copilot.json"
+  "author": {"name": "TaskFlow", "url": "https://github.com/hkwuks"},
+  "repository": "https://github.com/hkwuks/TaskFlow",
+  "homepage": "https://github.com/hkwuks/TaskFlow",
+  "license": "AGPL-3.0-only"
 }

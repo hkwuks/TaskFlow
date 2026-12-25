@@ -1,8 +1,0 @@
-{
-  "version": 1,
-  "hooks": {
-    "SessionStart": [{"type":"command","bash":"bash \"$PLUGIN_ROOT/hooks/copilot-session-start\"","powershell":"& \"$env:PLUGIN_ROOT\\hooks\\run-hook.cmd\" copilot-session-start"}, {"type":"command","bash":"bash \"$PLUGIN_ROOT/hooks/diagnostic-event\"","powershell":"& \"$env:PLUGIN_ROOT\\hooks\\run-hook.cmd\" diagnostic-event"}],
-    "PreToolUse": [{"type":"command","matcher":"Write|Edit","bash":"bash \"$PLUGIN_ROOT/hooks/capability-gate\" copilot","powershell":"& \"$env:PLUGIN_ROOT\\hooks\\run-hook.cmd\" capability-gate copilot"}],
-    "PostToolUse": [{"type":"command","bash":"bash \"$PLUGIN_ROOT/hooks/external-evidence\"","powershell":"& \"$env:PLUGIN_ROOT\\hooks\\run-hook.cmd\" external-evidence"}, {"type":"command","bash":"bash \"$PLUGIN_ROOT/hooks/diagnostic-event\"","powershell":"& \"$env:PLUGIN_ROOT\\hooks\\run-hook.cmd\" diagnostic-event"}]
-  }
-}

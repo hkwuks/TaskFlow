@@ -23,6 +23,7 @@ claude_manifest=".claude-plugin/plugin.json"
 codex_manifest=".codex-plugin/plugin.json"
 codebuddy_manifest=".codebuddy-plugin/plugin.json"
 dsh_manifest="package.json"
+copilot_manifest="plugin.json"
 gemini_manifest=".gemini-plugin/gemini-extension.json"
 marketplace=".claude-plugin/marketplace.json"
 codebuddy_marketplace=".codebuddy-plugin/marketplace.json"
@@ -33,7 +34,7 @@ codebuddy_marketplace=".codebuddy-plugin/marketplace.json"
 # file blocks the check instead — an absent manifest is a repository defect, not
 # a version mismatch to report.
 blocked=0
-for file in "$claude_manifest" "$codex_manifest" "$codebuddy_manifest" "$dsh_manifest" "$gemini_manifest" "$marketplace" "$codebuddy_marketplace" CHANGELOG.md README.md README.zh-CN.md; do
+for file in "$claude_manifest" "$codex_manifest" "$codebuddy_manifest" "$dsh_manifest" "$copilot_manifest" "$gemini_manifest" "$marketplace" "$codebuddy_marketplace" CHANGELOG.md README.md README.zh-CN.md; do
   if [ ! -f "$file" ]; then
     echo "- $file: missing"
     blocked=1
@@ -75,6 +76,7 @@ codebuddy_release="${codebuddy_v%%+*}"
 # The dsh bundle carries no cachebuster: dsh installs it through pnpm, which has
 # its own integrity record, rather than through a host-side plugin cache.
 dsh_v="$(jversion "$dsh_manifest")"
+copilot_v="$(jversion "$copilot_manifest")"
 gemini_v="$(jversion "$gemini_manifest")"
 # The newest *version* section, not simply the newest section: an `## [Unreleased]`
 # heading is the normal state between releases and is not a version literal.
@@ -93,6 +95,7 @@ printf -- '- %s: %s\n' "$claude_manifest" "$claude_v"
 printf -- '- %s: %s\n' "$codex_manifest" "$codex_v"
 printf -- '- %s: %s\n' "$codebuddy_manifest" "$codebuddy_v"
 printf -- '- %s: %s\n' "$dsh_manifest" "$dsh_v"
+printf -- '- %s: %s\n' "$copilot_manifest" "$copilot_v"
 printf -- '- %s: %s\n' "$gemini_manifest" "$gemini_v"
 printf -- '- CHANGELOG.md (first section): %s\n' "$changelog_v"
 
@@ -118,10 +121,10 @@ printf -- '- CHANGELOG.md (first section): %s\n' "$changelog_v"
 # It is a pin, not a policy, so the failure it produces is "the set changed" --
 # which is the interesting event either way. Adding a `$schema` to a manifest
 # that has none must edit this list, and deleting one must too.
-schema_expected=".claude-plugin/marketplace.json .claude-plugin/plugin.json"
+schema_expected=".claude-plugin/marketplace.json .claude-plugin/plugin.json plugin.json"
 schema_seen=""
 for file in "$marketplace" "$claude_manifest" "$codex_manifest" \
-            "$codebuddy_manifest" "$codebuddy_marketplace" "$dsh_manifest"; do
+            "$codebuddy_manifest" "$codebuddy_marketplace" "$dsh_manifest" "$copilot_manifest"; do
   [ -f "$file" ] || continue
   # Presence is the key, not the extracted value: an empty `""` is a declaration
   # with an empty value and must reach the loop below, where it is its own
@@ -214,7 +217,7 @@ done
 # and is checked separately. An unparseable literal would otherwise slip past the
 # equality loop as long as it matched something else, so the shape is validated
 # for all three rather than only the one that happens to have no suffix.
-for pair in "$claude_manifest:$claude_v" "$codex_manifest:$codex_release" "$codebuddy_manifest:$codebuddy_release" "$dsh_manifest:$dsh_v" "$gemini_manifest:$gemini_v"; do
+for pair in "$claude_manifest:$claude_v" "$codex_manifest:$codex_release" "$codebuddy_manifest:$codebuddy_release" "$dsh_manifest:$dsh_v" "$copilot_manifest:$copilot_v" "$gemini_manifest:$gemini_v"; do
   label="${pair%%:*}"; value="${pair#*:}"
   if ! printf '%s\n' "$value" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
     echo "- $label version is not X.Y.Z: ${value:-nothing}"
@@ -222,7 +225,7 @@ for pair in "$claude_manifest:$claude_v" "$codex_manifest:$codex_release" "$code
   fi
 done
 for pair in "CHANGELOG.md:$changelog_v" "$codex_manifest:$codex_release" \
-            "$codebuddy_manifest:$codebuddy_release" "$dsh_manifest:$dsh_v" "$gemini_manifest:$gemini_v"; do
+            "$codebuddy_manifest:$codebuddy_release" "$dsh_manifest:$dsh_v" "$copilot_manifest:$copilot_v" "$gemini_manifest:$gemini_v"; do
   label="${pair%%:*}"; value="${pair#*:}"
   if [ "$value" != "$claude_v" ]; then
     echo "- $label says ${value:-nothing}, $claude_manifest says $claude_v"

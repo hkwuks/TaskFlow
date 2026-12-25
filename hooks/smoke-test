@@ -3185,8 +3185,9 @@ grep -q 'Apply TaskFlow automatically only when the request asks to modify a rep
 grep -q 'Do not create or update Todo/task documents for read-only explanation' "$skill/SKILL.md" || { echo "FAIL read-only exclusion"; exit 1; }
 grep -q 'explicit user request to use `\$taskflow` opts any planning or research work' "$skill/SKILL.md" || { echo "FAIL explicit invocation override"; exit 1; }
 grep -q 'never assume `origin` is the fork or `upstream` exists' "$skill/SKILL.md" || { echo "FAIL fork remote boundary"; exit 1; }
-grep -q 'For missing `CONTRIBUTING.md` or `CODE_STYLE.md`' "$skill/SKILL.md" || { echo "FAIL baseline governance drafting"; exit 1; }
-grep -q 'Create `ROADMAP.md` only after the user confirms product direction' "$skill/SKILL.md" || { echo "FAIL roadmap direction gate"; exit 1; }
+grep -q 'references/task-selection-and-governance.md' "$skill/SKILL.md" || { echo "FAIL governance reference not routed"; exit 1; }
+grep -q 'For missing `CONTRIBUTING.md` or `CODE_STYLE.md`' "$skill/references/task-selection-and-governance.md" || { echo "FAIL baseline governance drafting"; exit 1; }
+grep -q 'Create `ROADMAP.md` only after the user confirms product direction' "$skill/references/task-selection-and-governance.md" || { echo "FAIL roadmap direction gate"; exit 1; }
 grep -q 'never committed' "$skill/SKILL.md" && grep -q 'never committed' "$skill/references/artifacts.md" || { echo "FAIL personal supplement git boundary"; exit 1; }
 echo ok
 
@@ -6453,6 +6454,7 @@ echo "== release-check catches version drift and a bad marketplace pin =="
 # case below is a drift that shipped silently before.
 rel="$tmp/release-check"
 mkdir -p "$rel/.claude-plugin" "$rel/.codex-plugin" "$rel/.codebuddy-plugin" "$rel/.gemini-plugin"
+printf '{\n  "name": "taskflow",\n  "version": "9.9.9"\n}\n' > "$rel/plugin.json"
 printf '{\n  "version": "9.9.9"\n}\n' > "$rel/.gemini-plugin/gemini-extension.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.9"\n}\n' > "$rel/.claude-plugin/plugin.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.9+codex.20260915"\n}\n' > "$rel/.codex-plugin/plugin.json"
@@ -6697,6 +6699,7 @@ echo ok
 # file itself carries.
 sch="$tmp/schema-check"
 mkdir -p "$sch/.claude-plugin" "$sch/.codex-plugin" "$sch/.codebuddy-plugin" "$sch/.gemini-plugin"
+printf '{\n  "name": "taskflow",\n  "version": "9.9.9"\n}\n' > "$sch/plugin.json"
 printf '{\n  "version": "9.9.9"\n}\n' > "$sch/.gemini-plugin/gemini-extension.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.9"\n}\n' > "$sch/.claude-plugin/plugin.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.9+codex.20260915"\n}\n' > "$sch/.codex-plugin/plugin.json"
@@ -6729,7 +6732,7 @@ bash "$HERE/release-check" "$sch" >"$sch/out" 2>&1 \
 grep -q 'STATUS: pass' "$sch/out" || { echo "FAIL no-\$schema repository did not pass"; cat "$sch/out"; exit 1; }
 
 # The pinned set with a well-formed declaration on each: still pass.
-for pair in .claude-plugin/marketplace.json .claude-plugin/plugin.json; do
+for pair in .claude-plugin/marketplace.json .claude-plugin/plugin.json plugin.json; do
   sed "s/^{/{\n  \"\$schema\": \"https:\/\/example.invalid\/x.schema.json\",/" \
     "$sch/$pair" > "$sch/tmp.json" && mv "$sch/tmp.json" "$sch/$pair"
 done
@@ -6786,6 +6789,7 @@ echo "== release-version writes every literal, and refuses before it writes any 
 # the tree byte-identical.
 rv="$tmp/release-version"
 mkdir -p "$rv/.claude-plugin" "$rv/.codex-plugin" "$rv/.codebuddy-plugin" "$rv/.gemini-plugin"
+printf '{\n  "name": "taskflow",\n  "version": "9.9.9"\n}\n' > "$rv/plugin.json"
 printf '{\n  "version": "9.9.9"\n}\n' > "$rv/.gemini-plugin/gemini-extension.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.9",\n  "engines": {\n    "node": "9.9.9"\n  }\n}\n' > "$rv/.claude-plugin/plugin.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.9+codex.20260915"\n}\n' > "$rv/.codex-plugin/plugin.json"
@@ -6855,9 +6859,10 @@ grep -q '"version": "9.9.9"' "$rv_done/.claude-plugin/plugin.json" \
 # agrees immediately. That agreement is the point — no second edit, no drift.
 printf '# Changelog\n\n## [9.9.10] — 2026-09-15\n\nNew.\n' > "$rv/CHANGELOG.md"
 bash "$HERE/release-version" 9.9.10 "$rv" >"$tmp/rv-out" 2>&1 || { echo "FAIL release-version refused a valid release:"; cat "$tmp/rv-out"; exit 1; }
-grep -q 'release-version OK: 9.9.9 -> 9.9.10 (11 literals in 9 files)' "$tmp/rv-out" \
-  || { echo "FAIL release-version did not report all eleven literals"; cat "$tmp/rv-out"; exit 1; }
+grep -q 'release-version OK: 9.9.9 -> 9.9.10 (12 literals in 10 files)' "$tmp/rv-out" \
+  || { echo "FAIL release-version did not report all twelve literals"; cat "$tmp/rv-out"; exit 1; }
 grep -q '"version": "9.9.10"' "$rv/.claude-plugin/plugin.json" || { echo "FAIL claude manifest not written"; exit 1; }
+grep -q '"version": "9.9.10"' "$rv/plugin.json" || { echo "FAIL Copilot manifest not written"; exit 1; }
 grep -q '"version": "9.9.10"' "$rv/package.json" || { echo "FAIL dsh manifest not written"; exit 1; }
 grep -q '"version": "9.9.10"' "$rv/.gemini-plugin/gemini-extension.json" || { echo "FAIL Gemini manifest not written"; exit 1; }
 # The cachebuster survives with today's date, not the fixture's old one.
@@ -6955,8 +6960,9 @@ grep -q 'carries changes outside the pin: hooks-stray.sh' "$tmp/rv-out" \
 # above deliberately ends holding a stray file and a TaskFlowDocs path.
 pv="$tmp/release-postpin"
 mkdir -p "$pv/.claude-plugin" "$pv/.codex-plugin" "$pv/.codebuddy-plugin" "$pv/.gemini-plugin"
+printf '{\n  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",\n  "name": "taskflow",\n  "version": "9.9.10"\n}\n' > "$pv/plugin.json"
 printf '{\n  "version": "9.9.10"\n}\n' > "$pv/.gemini-plugin/gemini-extension.json"
-printf '{\n  "name": "taskflow",\n  "version": "9.9.10"\n}\n' > "$pv/.claude-plugin/plugin.json"
+printf '{\n  "$schema": "https://example.invalid/original.json",\n  "name": "taskflow",\n  "version": "9.9.10"\n}\n' > "$pv/.claude-plugin/plugin.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.10+codex.20261101"\n}\n' > "$pv/.codex-plugin/plugin.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.10+codebuddy.20261101"\n}\n' > "$pv/.codebuddy-plugin/plugin.json"
 printf '{\n  "name": "dsh-taskflow",\n  "version": "9.9.10",\n  "files": [\n    "dsh/",\n    "hooks/",\n    "skills/",\n    "README.md",\n    "LICENSE"\n  ]\n}\n' > "$pv/package.json"
@@ -6974,10 +6980,12 @@ pin="$(git -C "$pv" rev-parse HEAD)"
 printf '{\n  "plugins": [\n    {\n      "source": {\n        "ref": "v9.9.10",\n        "sha": "%s"\n      }\n    }\n  ]\n}\n' "$pin" \
   > "$pv/.claude-plugin/marketplace.json"
 cp "$pv/.claude-plugin/marketplace.json" "$pv/.codebuddy-plugin/marketplace.json"
+sed 's/^{/{\n  "\$schema": "https:\/\/example.invalid\/original.json",/' "$pv/.claude-plugin/marketplace.json" > "$pv/tmp.json"
+mv "$pv/tmp.json" "$pv/.claude-plugin/marketplace.json"
 git -C "$pv" add -A
 git -C "$pv" commit -qm 'pin the marketplace'
 bash "$HERE/release-check" "$pv" >"$tmp/rv-out" 2>&1 || { echo "FAIL the post-pin fixture did not start from a pass:"; cat "$tmp/rv-out"; exit 1; }
-# Now an ordinary commit that only adds a field beside the pin, in both declared
+# Now an ordinary commit that only changes a schema beside the pin, in both declared
 # files -- the pin set is a set, so moving one without the other trips a
 # different rule and would mask what this case is about.
 printf '{\n  "$schema": "https://example.invalid/x.json",\n  "plugins": [\n    {\n      "source": {\n        "ref": "v9.9.10",\n        "sha": "%s"\n      }\n    }\n  ]\n}\n' "$pin" \

@@ -35,6 +35,21 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## Fix Copilot catalog quality gates and complete official submission
+
+- ID: TF-20261225-3c21cc
+- Status: promoted
+- Priority: normal
+- Owner: Unknown
+- Source: direct user request
+- Kind: defect
+- Added: 2026-12-25
+- Updated: 2026-12-25
+- Goal: Fix Copilot catalog quality gates and complete official submission
+- Task: `TaskFlowDocs/2026-12-25-copilot-catalog-compliance/`
+- Initial files: plan.md=eaaa624c7daf64bff1a653a777e54ce129708bbb8a1829b3ce15a0ab92a47649 prd.md=f70b4febe60356bb4d1eb79f9459e98540263827a8f649cb49874ce956e7e2e3 spec.md=9ec066edad324a6f4aa9046f2b4fc8f7dd040a2db97ff95234494578cde2b686
+- Next action: Complete PRD / Spec / Plan and request approval.
+
 ## Unify Gemini source configuration and label release assets
 
 - ID: TF-20261225-84aa2e
