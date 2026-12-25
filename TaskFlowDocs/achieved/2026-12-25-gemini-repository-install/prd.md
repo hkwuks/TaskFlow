@@ -1,6 +1,6 @@
 # 统一 Gemini 配置与 Release 附件标签
 > Task version: v1
-> Status: planning
+> Status: completed
 
 ## Goal
 

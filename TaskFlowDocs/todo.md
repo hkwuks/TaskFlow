@@ -38,17 +38,10 @@ has an issue number or URL.
 ## Unify Gemini source configuration and label release assets
 
 - ID: TF-20261225-84aa2e
-- Status: promoted
-- Priority: normal
-- Owner: Unknown
-- Source: direct user request
-- Kind: capability
-- Added: 2026-12-25
-- Updated: 2026-12-25
+- Status: done
 - Goal: Unify Gemini source configuration and label release assets without changing extension identity
-- Task: `TaskFlowDocs/2026-12-25-gemini-repository-install/`
-- Initial files: plan.md=65ace9c7a3538795d873454f1762bc6479b9a9b320efa359c013f94ea8ecffb8 prd.md=3babb5e4b8d8bb76213abd4bb8676678597bb1eaaea5cdbc1ee2e9a65dbba63b spec.md=cc57f4a6dca5f612200f95dc08b4aaef987983f2f95d63dd3c97217c3d5bd071
-- Next action: Complete PRD / Spec / Plan and request approval.
+- Task: `TaskFlowDocs/achieved/2026-12-25-gemini-repository-install/`
+- Next action: None — completed and archived.
 
 ## Build two-layer fixture replay and diagnostic logging coverage for all supported
 

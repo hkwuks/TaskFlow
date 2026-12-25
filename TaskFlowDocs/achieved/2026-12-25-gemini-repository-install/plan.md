@@ -1,6 +1,6 @@
 # Plan — 统一 Gemini 配置与 Release 附件标签
 > Task version: v1
-> Status: planning
+> Status: completed
 
 ## Spec Pointers
 
@@ -70,11 +70,21 @@
 - Acceptance: 仓库不再有顶层 gemini/；包内 Gemini 布局与版本不变；附件原有文件名和扩展名不变，GitHub 展示标签包含 Gemini 及平台；其余 Agent Hook 不变。
 - Verification: 三平台打包、版本一致性、配置回放和 CI 影响分类；发布标签只验证生成命令，不改既有 Release。
 - Rollback: 整体回退路径迁移及相关引用。
-- Status: checking
+- Status: done
 
 ## Checkpoints
 
 ## Verification / Review
+
+- host-coverage/claude-code: verified | reference/host-results.md
+- host-coverage/codex: verified | reference/host-results.md
+- host-coverage/codebuddy: verified | reference/host-results.md
+- host-coverage/dsh: verified | reference/host-results.md
+- host-coverage/trae: verified | reference/host-results.md
+- host-coverage/gemini: verified | reference/host-results.md
+- host-coverage/copilot: verified | reference/host-results.md
+
+- 2026-12-25 Step 1: PR #184 Hooks passed on Ubuntu, macOS and Windows; live Gemini interaction and online asset label appearance remain unverified
 
 - Windows Git Bash `hooks/test-gemini-package`：三平台打包、扩展布局、Hook 与版本不一致拒绝通过。
 - Windows Python `tools/test-agent-replay-config.py -v`：七宿主配置、守卫及日志回放 4 项通过；仅模拟命令，不代表真实宿主交互。
