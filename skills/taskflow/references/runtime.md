@@ -22,7 +22,7 @@ TaskFlow ships reference hook configs for:
 | dsh | the plugin package's `dsh/index.js` mounts `hooks-dsh.json` through dsh's Claude Code hook bridge; the bundle patch is what pulls the package in | `hooks/hooks-dsh.json` |
 | Trae | Trae IDE uses `hooks/hooks-trae.json`, copied to `<project>/.trae/hooks.json` (or `~/.trae/hooks.json` / `~/.trae-cn/hooks.json` globally). Trae CLI marketplace installation has not been verified | `hooks/hooks-trae.json` |
 | Gemini CLI | build a separate extension from a tagged checkout with `tools/build-gemini` | `hooks/hooks-gemini.json` and `hooks/hooks-gemini-windows.json` |
-| Copilot CLI | root `plugin.json` points to the host's hook configuration | `hooks/hooks-copilot.json` |
+| Copilot CLI | Agent Plugins `plugin.json`; host wiring is discovered in its namespace | `com.github.copilot/hooks/hooks.json` |
 
 Gemini's `BeforeTool` carries `write_file` and `replace` with `file_path`; `capability-gate` returns Gemini's top-level `decision` and `reason`. `BeforeAgent` adapts the task reminder, and `AfterTool` records external evidence. When diagnostic logging is enabled, `SessionStart`, `BeforeAgent`, and `AfterTool` also feed the existing redacted asynchronous diagnostic worker. Capability calls that cannot be attributed by the host require `hooks/task declared`. Gemini's `SessionStart` has no compact source; the Skill remains the fallback after compaction. The generated package is platform-specific: build it on the target OS. Git Bash is required on Windows.
 
@@ -409,6 +409,8 @@ repo-root/
     ├── .claude-plugin/plugin.json       # Claude Code manifest (skills: ./skills/)
     ├── .codex-plugin/plugin.json        # Codex CLI manifest (skills: ./skills/)
     ├── .codebuddy-plugin/plugin.json    # CodeBuddy manifest (skills: ./skills/taskflow)
+    ├── plugin.json                      # Agent Plugins manifest for Copilot
+    ├── com.github.copilot/hooks/hooks.json # Copilot-specific hook wiring
     # Trae has no manifest directory: its hooks.json is copied, not installed
     ├── package.json                     # dsh plugin package (dsh.bundle.patch)
     ├── .gemini-plugin/                # Gemini extension manifest
@@ -419,12 +421,11 @@ repo-root/
     ├── skills/taskflow/
     │   ├── SKILL.md
     │   ├── agents/openai.yaml
-    │   └── references/                  # runtime.md, artifacts.md, versioning-and-recovery.md
+    │   └── references/                  # runtime, artifacts, selection and versioning guidance
     └── hooks/
         ├── README.md                    # install + run instructions for every host
         ├── hooks.json                   # Claude Code wiring (SessionStart + UserPromptSubmit + PreToolUse gate + PostToolUse/PostToolBatch evidence; auto-loaded)
         ├── hooks-codex.json             # Codex CLI wiring (SessionStart + UserPromptSubmit + PreToolUse apply_patch gate + PostToolUse external-evidence)
-        ├── hooks-copilot.json           # Copilot CLI wiring
         ├── gemini-prompt                # translate Gemini prompt events
         ├── copilot-session-start        # adapt Copilot session context
         ├── test-gemini-package          # extension package and launcher fixture

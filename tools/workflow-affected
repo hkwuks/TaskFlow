@@ -69,7 +69,7 @@ for path in "$@"; do
       smoke=1; matched=1 ;;
   esac
   case "$path" in
-    hooks/*|.gemini-plugin/*|tools/build-gemini|tools/build-gemini-release|skills/*|TaskFlowDocs/todo.md|CODE_STYLE.md|CONTRIBUTING.md|RELEASE.md)
+    hooks/*|com.github.copilot/*|.gemini-plugin/*|plugin.json|tools/build-gemini|tools/build-gemini-release|skills/*|TaskFlowDocs/todo.md|CODE_STYLE.md|CONTRIBUTING.md|RELEASE.md)
       smoke=1; matched=1 ;;
   esac
   # The packaged Skill lives at `skills/taskflow/`, and smoke asserts no duplicate
@@ -93,7 +93,7 @@ for path in "$@"; do
   esac
   case "$path" in
     hooks/release-check|hooks/release-readme-examples.awk|\
-    .claude-plugin/*|.codex-plugin/*|.codebuddy-plugin/*|.gemini-plugin/gemini-extension.json|package.json|CHANGELOG.md|README.md|README.zh-CN.md)
+    .claude-plugin/*|.codex-plugin/*|.codebuddy-plugin/*|.gemini-plugin/gemini-extension.json|package.json|plugin.json|CHANGELOG.md|README.md|README.zh-CN.md)
       release=1; matched=1 ;;
   esac
   case "$path" in

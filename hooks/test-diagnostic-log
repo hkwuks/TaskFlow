@@ -20,7 +20,7 @@ grep -E '\|tool\|observed\|shell\|unknown$' "$root/.git/taskflow/diagnostics/eve
 ! grep -F "$secret" "$root/.git/taskflow/diagnostics/events"
 # Copilot's plugin hook configuration must actually deliver session and tool events.
 for hook in SessionStart PostToolUse; do
-  grep -E '"'"$hook"'".*diagnostic-event' "$HERE/hooks-copilot.json" >/dev/null || {
+  grep -E '"'"$hook"'".*diagnostic-event' "$HERE/../com.github.copilot/hooks/hooks.json" >/dev/null || {
     echo "FAIL Copilot $hook diagnostic wiring missing" >&2; exit 1;
   }
 done

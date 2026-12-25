@@ -2,6 +2,7 @@ CHANGELOG.md
 README.md
 README.zh-CN.md
 package.json
+plugin.json
 .claude-plugin/plugin.json
 .claude-plugin/marketplace.json
 .codex-plugin/plugin.json

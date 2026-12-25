@@ -14,7 +14,6 @@ taskflow/hooks/
 ├── hooks-gemini-windows.json # Gemini Windows wiring
 ├── hooks-dsh.json      # dsh wiring
 ├── hooks-trae.json     # Trae IDE wiring (copied to .trae/hooks.json)
-├── hooks-copilot.json  # Copilot CLI wiring
 ├── gemini-prompt       # translate Gemini prompt events
 ├── copilot-session-start # adapt Copilot session context
 ├── test-gemini-package # extension package and launcher fixture

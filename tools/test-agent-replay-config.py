@@ -18,22 +18,34 @@ HOSTS = {
     'dsh': ('hooks/hooks-dsh.json', 'PreToolUse', 'write', 'PostToolUse'),
     'trae': ('hooks/hooks-trae.json', 'PreToolUse', 'Write', 'PostToolUse'),
     'gemini': ('hooks/hooks-gemini.json', 'BeforeTool', 'write_file', 'AfterTool'),
-    'copilot': ('hooks/hooks-copilot.json', 'PreToolUse', 'Write', 'PostToolUse'),
+    'copilot': ('com.github.copilot/hooks/hooks.json', 'PreToolUse', 'Write', 'PostToolUse'),
 }
 
 
-def commands(doc, event, tool=None):
+def commands(doc, event, tool=None, field='bash'):
     result = []
     for group in doc['hooks'].get(event, []):
         matcher = group.get('matcher')
         if tool is not None and matcher and not re.fullmatch(matcher, tool):
             continue
         for hook in group.get('hooks', [group]):
-            result.append(hook.get('command', hook.get('bash', '')))
+            result.append(hook.get('command', hook.get(field, '')))
     return result
 
 
 class HostConfigurationTests(unittest.TestCase):
+    def test_copilot_standard_manifest_and_skill(self):
+        manifest = json.loads((ROOT / 'plugin.json').read_text(encoding='utf-8'))
+        package = json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))
+        self.assertEqual(manifest['$schema'], 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json')
+        self.assertEqual(manifest['version'], package['version'])
+        self.assertFalse({'skills', 'hooks'} & manifest.keys())
+        self.assertTrue((ROOT / 'com.github.copilot/hooks/hooks.json').is_file())
+        skill = (ROOT / 'skills/taskflow/SKILL.md').read_text(encoding='utf-8')
+        self.assertLess(len(skill.splitlines()), 500)
+        self.assertIn('references/task-selection-and-governance.md', skill)
+        self.assertTrue((ROOT / 'skills/taskflow/references/task-selection-and-governance.md').is_file())
+
     def test_gate_and_diagnostics_are_wired(self):
         for host, (path, event, tool, post) in HOSTS.items():
             with self.subTest(host=host):
@@ -60,8 +72,11 @@ class HostConfigurationTests(unittest.TestCase):
         self.assertIsNotNone(bash, 'Bash is required for configured hook tests')
         env.update(PLUGIN_ROOT=ROOT.as_posix(), CLAUDE_PLUGIN_ROOT=ROOT.as_posix(),
                    CODEBUDDY_PLUGIN_ROOT=ROOT.as_posix(), TASKFLOW_GEMINI_ROOT=ROOT.as_posix())
+        hosts = dict(HOSTS)
+        if os.name == 'nt':
+            hosts['copilot-windows'] = HOSTS['copilot']
         with tempfile.TemporaryDirectory(prefix='.replay-', dir=ROOT) as temp:
-            for host, (path, event, tool, _) in HOSTS.items():
+            for host, (path, event, tool, _) in hosts.items():
                 with self.subTest(host=host):
                     repo = pathlib.Path(temp) / host
                     task = repo / 'TaskFlowDocs/2026-12-24-replay'
@@ -75,15 +90,18 @@ class HostConfigurationTests(unittest.TestCase):
                     payload = json.dumps({'hook_event_name': event, 'cwd': repo.as_posix(),
                                           'session_id': 'replay', 'tool_name': tool, 'tool_input': tool_input})
                     doc = json.loads((ROOT / path).read_text(encoding='utf-8'))
-                    command = next(c for c in commands(doc, event, tool) if 'capability-gate' in c)
+                    command = next(c for c in commands(doc, event, tool, 'powershell' if host == 'copilot-windows' else 'bash') if 'capability-gate' in c)
                     command = command.replace('<TASKFLOW_ROOT>', ROOT.as_posix())
+                    if host == 'copilot-windows':
+                        command = command.replace('${PLUGIN_ROOT}', ROOT.as_posix())
                     if host == 'dsh':
                         command = command.replace('${CLAUDE_PLUGIN_ROOT}', ROOT.as_posix())
                     def invoke():
-                        return subprocess.run([bash, '-c', command], input=payload, text=True, encoding='utf-8', cwd=repo,
+                        shell = ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command'] if host == 'copilot-windows' else [bash, '-c']
+                        return subprocess.run([*shell, command], input=payload, text=True, encoding='utf-8', cwd=repo,
                                               env=env, capture_output=True, timeout=30, check=True).stdout
                     result = json.loads(invoke())
-                    decision = result.get('permissionDecision') if host == 'copilot' else (
+                    decision = result.get('permissionDecision') if host.startswith('copilot') else (
                         result.get('decision') if host == 'gemini' else result['hookSpecificOutput']['permissionDecision'])
                     self.assertEqual(decision, 'deny')
                     declared_env = dict(env, TASKFLOW_TASK_ID='2026-12-24-replay')
@@ -101,6 +119,7 @@ class HostConfigurationTests(unittest.TestCase):
         hosts = dict(HOSTS)
         if os.name == 'nt':
             hosts['gemini-windows'] = ('hooks/hooks-gemini-windows.json', 'BeforeTool', 'write_file', 'AfterTool')
+            hosts['copilot-windows'] = HOSTS['copilot']
         with tempfile.TemporaryDirectory(prefix='.replay-', dir=ROOT) as temp:
             for host, (path, _, _, post) in hosts.items():
                 with self.subTest(host=host):
@@ -111,12 +130,14 @@ class HostConfigurationTests(unittest.TestCase):
                     doc = json.loads((ROOT / path).read_text(encoding='utf-8'))
                     log = repo / '.git/taskflow/diagnostics/events'
                     events = ['SessionStart']
-                    if host != 'copilot':
+                    if not host.startswith('copilot'):
                         events.append('BeforeAgent' if host.startswith('gemini') else 'UserPromptSubmit')
                     events.append(post)
                     for expected, event in enumerate(events, 1):
-                        command = next(c for c in commands(doc, event) if 'diagnostic-event' in c)
+                        command = next(c for c in commands(doc, event, field='powershell' if host == 'copilot-windows' else 'bash') if 'diagnostic-event' in c)
                         command = command.replace('<TASKFLOW_ROOT>', ROOT.as_posix())
+                        if host == 'copilot-windows':
+                            command = command.replace('${PLUGIN_ROOT}', ROOT.as_posix())
                         if host == 'dsh':
                             command = command.replace('${CLAUDE_PLUGIN_ROOT}', ROOT.as_posix())
                         payload = {'hook_event_name': event, 'cwd': str(repo), 'tool_name': 'Bash',
@@ -124,7 +145,7 @@ class HostConfigurationTests(unittest.TestCase):
                                    'transcript_path': 'synthetic-private-value-4817',
                                    'tool_input': {'command': 'synthetic-private-value-4817'},
                                    'tool_response': {'llmContent': 'synthetic-private-value-4817'}}
-                        shell = ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command'] if host == 'gemini-windows' else [bash, '-c']
+                        shell = ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command'] if host in ('gemini-windows', 'copilot-windows') else [bash, '-c']
                         result = subprocess.run([*shell, command], input=json.dumps(payload), text=True,
                                                 cwd=repo, env=env, capture_output=True, timeout=30)
                         self.assertEqual(result.returncode, 0, result.stderr)

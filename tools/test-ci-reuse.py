@@ -138,7 +138,7 @@ class ReuseTests(unittest.TestCase):
 
     def test_replay_paths_trigger_smoke(self):
         classifier = pathlib.Path(__file__).with_name("workflow-affected")
-        for path in ("hooks/hooks-copilot.json", "hooks/test-diagnostic-log", "hooks/test-host-parity",
+        for path in ("com.github.copilot/hooks/hooks.json", "hooks/test-diagnostic-log", "hooks/test-host-parity",
                      "hooks/test-agent-replay", "hooks/diagnostic-event", "hooks/hooks-gemini.json",
                      "hooks/hooks-gemini-windows.json", "tools/test-agent-replay-config.py"):
             with self.subTest(path=path):
@@ -176,7 +176,7 @@ class ReuseTests(unittest.TestCase):
         def api(path):
             return {"workflow_runs": [candidate]} if "/workflows/" in path else {"jobs": jobs, "total_count": len(jobs)}
         def command(*args):
-            return (HEAD + " " + OLD + "\n").encode() if "rev-list" in args else b"CHANGELOG.md\0package.json\0"
+            return (HEAD + " " + OLD + "\n").encode() if "rev-list" in args else b"CHANGELOG.md\0package.json\0plugin.json\0.gemini-plugin/gemini-extension.json\0"
         with patch.object(reuse, "api", side_effect=api), patch.object(reuse, "run", side_effect=command):
             result, _ = reuse.reusable_release_push("owner/repo", OLD, HEAD)
             self.assertEqual(result, {"smoke": True, "release": False, "evals": True})
