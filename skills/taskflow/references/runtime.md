@@ -591,7 +591,7 @@ A write timeout can mean success or failure. Inspect the recorded operation befo
 
 ### Reporting the selected worktree
 
-The workspace result identifies `Worktree origin: reused`, `created`, or `existing` when that fact is known. After a successful direct selection or handoff, the Agent tells the user in chat whether a worktree was reused and gives the verified path and branch. A continued task is described as an existing workspace. For Codex relocation, attach and verify the relocated checkout in the original chat before reporting it. If origin is unknown, share the verified path and branch without inferring reuse. A failed operation has no successful reuse announcement. This instruction applies to Claude Code, Codex, CodeBuddy, dsh, and Trae through the shared TaskFlow workflow.
+The workspace result identifies `Worktree origin: reused`, `created`, or `existing` when that fact is known. After a successful handoff marked `reused`, the Agent tells the user in chat the previous and current worktree names and full paths from `Worktree previous` and `Worktree current`, and the current branch; if a previous path is unavailable, say so without guessing. A continued task is described as an existing workspace. For Codex relocation, attach and verify the relocated checkout in the original chat before reporting it. If origin is unknown, share the verified path and branch without inferring reuse. A failed operation has no successful reuse announcement. This instruction applies to Claude Code, Codex, CodeBuddy, dsh, Trae, Gemini, and Copilot through the shared TaskFlow workflow.
 
 ### Archived worktree handoff
 
