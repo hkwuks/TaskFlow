@@ -14,7 +14,6 @@ DOC = re.compile(r"^TaskFlowDocs/(?:achieved/)?\d{4}-\d{2}-\d{2}-[^/]+/(?:[^/]+/
 DEADLINE = time.monotonic() + 25
 JOBS = {
     "smoke": ("smoke (ubuntu-latest)", "smoke (macos-latest)", "smoke-windows-core", "smoke-windows-fixtures-a", "smoke-windows-fixtures-b", "smoke-windows-remote"),
-    "release": ("release",),
     "evals": ("evals",),
 }
 
@@ -25,7 +24,6 @@ MERGE_TEST_STEPS = {
     "smoke-windows-fixtures-a": "Run Windows fixture tests A",
     "smoke-windows-fixtures-b": "Run Windows fixture tests B",
     "smoke-windows-remote": "Run Windows remote Todo tests",
-    "release": "Check release version consistency",
     "evals": "Run evals",
 }
 
@@ -97,7 +95,6 @@ def reusable_release_push(repo, before, head):
                 continue
             passed = successful_jobs(jobs, before)
             result = {"smoke": all(n in passed for n in JOBS["smoke"]),
-                      "release": False,
                       "evals": all(n in passed for n in JOBS["evals"])}
             if any(result.values()):
                 return result, candidate.get("html_url", "")

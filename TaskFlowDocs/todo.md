@@ -35,6 +35,21 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## Always run selected release consistency checks against current Git refs
+
+- ID: TF-20261227-ee9651
+- Status: in_progress
+- Priority: normal
+- Owner: Unknown
+- Source: user
+- Kind: defect
+- Added: 2026-12-27
+- Updated: 2026-12-27
+- Goal: Always run selected release consistency checks against current Git refs
+- Task: `TaskFlowDocs/2026-12-27-ci-release-check-inputs/`
+- Initial files: plan.md=10060f2c32c151d51a48e5f0790b5170333a79764814a655e65faabc35d1f5be prd.md=bfdcb848c5ae7bf06f7a3685b13780e80953150b5c16a0ca2472d151da3ff782
+- Next action: Complete PRD / Spec / Plan and request approval.
+
 ## Reuse verified PR CI for an identical main merge Git tree
 
 - ID: TF-20261227-95f7d7

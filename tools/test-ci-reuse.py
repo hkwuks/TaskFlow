@@ -148,7 +148,7 @@ class ReuseTests(unittest.TestCase):
     def test_merge_push_requires_exact_merge_and_identical_tree(self):
         pr = {"number": 12, "merged_at": "2026-01-01", "merge_commit_sha": HEAD,
               "base": {"sha": BASE}, "head": {"sha": OLD, "repo": {"full_name": "owner/repo"}}}
-        expected = {"smoke": True, "release": True, "evals": True}
+        expected = {"smoke": True, "evals": True}
         def command(*args):
             if "rev-list" in args:
                 return (HEAD + " " + BASE + " " + OLD + "\n").encode()
@@ -223,7 +223,7 @@ class ReuseTests(unittest.TestCase):
                         patch.object(reuse, "metadata_from_artifact", return_value=meta):
                     reused, _ = reuse.reusable_merge_push("owner/repo", BASE, HEAD)
                 valid_tree = case not in ("different", "missing", "changed-workflow")
-                self.assertEqual(reused, {"smoke": case == "identical", "release": valid_tree, "evals": valid_tree})
+                self.assertEqual(reused, {"smoke": case == "identical", "evals": valid_tree})
 
     def test_release_push_reuses_only_proven_jobs_and_fails_closed(self):
         candidate = {"id": 19, "event": "push", "head_branch": "main", "head_sha": OLD,
@@ -236,7 +236,7 @@ class ReuseTests(unittest.TestCase):
             return (HEAD + " " + OLD + "\n").encode() if "rev-list" in args else b"CHANGELOG.md\0package.json\0.copilot-plugin/plugin.json\0.gemini-plugin/gemini-extension.json\0"
         with patch.object(reuse, "api", side_effect=api), patch.object(reuse, "run", side_effect=command):
             result, _ = reuse.reusable_release_push("owner/repo", OLD, HEAD)
-            self.assertEqual(result, {"smoke": True, "release": False, "evals": True})
+            self.assertEqual(result, {"smoke": True, "evals": True})
         for paths in (b"hooks/task\0", b"CHANGELOG.md\0hooks/task\0", b"", b"\xff\0"):
             with self.subTest(paths=paths), patch.object(reuse, "api", side_effect=api), patch.object(
                 reuse, "run", side_effect=lambda *args: (HEAD + " " + OLD + "\n").encode() if "rev-list" in args else paths
@@ -286,9 +286,14 @@ class ReuseTests(unittest.TestCase):
                 {"name": "other", "head_sha": HEAD, "status": "completed", "conclusion": "success"}]
         self.assertEqual(reuse.successful_jobs(jobs, OLD), set())
 
+    def test_release_check_is_selected_by_paths_not_reuse(self):
+        workflow = (pathlib.Path(__file__).parent.parent / ".github/workflows/hooks.yml").read_text(encoding="utf-8")
+        self.assertNotIn("reuse_release", workflow)
+        self.assertIn("  release:\n    needs: changes\n    if: needs.changes.outputs.release == 'true'\n", workflow)
+
     def test_valid_run_reuses_only_executed_jobs(self):
         jobs = [{"name": name, "head_sha": OLD, "status": "completed", "conclusion": "success"} for name in reuse.JOBS["smoke"] + reuse.JOBS["evals"]]
-        jobs.append({"name": "release", "head_sha": OLD, "status": "completed", "conclusion": "skipped"})
+        jobs.append({"name": "release", "head_sha": OLD, "status": "completed", "conclusion": "success"})
         def api(path):
             if "/workflows/" in path:
                 return {"workflow_runs": [CANDIDATE]}
@@ -304,7 +309,7 @@ class ReuseTests(unittest.TestCase):
             return b""
         with patch.object(reuse, "api", side_effect=api), patch.object(reuse, "run", side_effect=command), patch.object(reuse, "metadata_from_artifact", return_value=META):
             result, source = reuse.find_reusable(CURRENT)
-        self.assertEqual(result, {"smoke": True, "release": False, "evals": True})
+        self.assertEqual(result, {"smoke": True, "evals": True})
         self.assertEqual(source, CANDIDATE["html_url"])
 
     def test_reuses_only_archived_todo_entries_with_matching_task_files(self):
@@ -446,7 +451,7 @@ class ReuseTests(unittest.TestCase):
         with patch.object(reuse, "context", return_value=CURRENT), patch.object(reuse, "find_reusable", side_effect=subprocess.CalledProcessError(1, "gh")), patch("builtins.open", output), patch.dict(reuse.os.environ, {"GITHUB_OUTPUT": "output"}), patch.object(reuse.sys, "argv", ["ci-reuse.py"]):
             reuse.main()
         writes = "".join(call.args[0] for call in output().write.call_args_list)
-        self.assertEqual(writes, "reuse_smoke=false\nreuse_release=false\nreuse_evals=false\n")
+        self.assertEqual(writes, "reuse_smoke=false\nreuse_evals=false\n")
 
     def test_lookup_budget_stops_slow_checks(self):
         with patch.object(reuse.time, "monotonic", return_value=reuse.DEADLINE + 1):

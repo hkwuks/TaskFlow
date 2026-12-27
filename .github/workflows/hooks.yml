@@ -39,7 +39,6 @@ jobs:
       evals: ${{ steps.classify.outputs.evals }}
       reuse_smoke: ${{ steps.reuse.outputs.reuse_smoke == 'true' || steps.push_reuse.outputs.reuse_smoke == 'true' }}
       reuse_windows_core: ${{ steps.windows_core_reuse.outputs.reuse_windows_core == 'true' }}
-      reuse_release: ${{ steps.reuse.outputs.reuse_release == 'true' || steps.push_reuse.outputs.reuse_release == 'true' }}
       reuse_evals: ${{ steps.reuse.outputs.reuse_evals == 'true' || steps.push_reuse.outputs.reuse_evals == 'true' }}
     steps:
       - uses: actions/checkout@v4
@@ -253,12 +252,10 @@ jobs:
         shell: powershell
         run: .\hooks\smoke-test-windows.ps1 -Shard remote
 
-  # The release literals are compared on every change, not only when someone
-  # remembers to run the checklist: a README sample or CHANGELOG section left on
-  # the previous version is otherwise invisible until a user sees it.
+  # Always run when selected: Git tags and history are not part of the tested tree.
   release:
     needs: changes
-    if: needs.changes.outputs.release == 'true' && needs.changes.outputs.reuse_release != 'true'
+    if: needs.changes.outputs.release == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
