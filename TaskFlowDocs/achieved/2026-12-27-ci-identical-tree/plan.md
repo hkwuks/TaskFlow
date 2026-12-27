@@ -1,6 +1,6 @@
 # Plan — 主分支复用同一 Git 树的 PR CI
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Spec Pointers
 
