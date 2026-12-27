@@ -96,7 +96,10 @@ the full matrix locally when CI will run it.
 After a same-repository merge, main can reuse PR checks if the unchanged
 workflow recorded the exact Git tree that landed and the corresponding test
 steps actually ran and passed. If the tree, workflow, or evidence does not
-match, CI runs those checks again. The Todo merge audit still runs.
+match, CI runs those checks again. Release consistency additionally requires
+matching release Git refs captured by the successful PR release job; legacy SHA
+pins that consult commit history are checked afresh. The Todo merge audit still
+runs.
 
 To see the same conservative path classification locally, run
 `python tools/ci-reuse.py impact origin/main` from the repository root. It includes

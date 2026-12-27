@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # release-check — read-only version-consistency check for a release.
-# Usage: release-check [--prepare] [repository-root]
+# Usage: release-check [--prepare|--ci-inputs] [repository-root]
 # Every version literal a release has to move must agree, and the marketplace pin
 # must resolve to the commit it names. Not attached to automatic hooks.
 set -euo pipefail
@@ -9,8 +9,12 @@ LC_ALL=C
 export LC_ALL
 
 prepare=no
-if [ "${1:-}" = --prepare ]; then prepare=yes; shift; fi
-[ "$#" -le 1 ] || { echo 'usage: release-check [--prepare] [repository-root]' >&2; exit 2; }
+ci_inputs=no
+case "${1:-}" in
+  --prepare) prepare=yes; shift ;;
+  --ci-inputs) ci_inputs=yes; shift ;;
+esac
+[ "$#" -le 1 ] || { echo 'usage: release-check [--prepare|--ci-inputs] [repository-root]' >&2; exit 2; }
 root="${1:-$(git rev-parse --show-toplevel 2>/dev/null || true)}"
 if [ -z "$root" ] || [ ! -d "$root" ]; then
   echo "STATUS: blocked"
@@ -46,9 +50,6 @@ if [ "$blocked" -eq 1 ]; then
   exit 3
 fi
 
-needs=0
-echo "Repository: $root"
-
 jversion() { sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$@" | head -1; }
 
 # Reads one scalar field *inside the plugin's `source` object* rather than
@@ -65,7 +66,32 @@ jpin() {
     | head -1
 }
 
+ref_only_pin() {
+  [ -n "$1" ] && ! source_fields "$2" | grep '^[[:space:]]*"sha"[[:space:]]*:' >/dev/null
+}
+
 claude_v="$(jversion "$claude_manifest")"
+if [ "$ci_inputs" = yes ]; then
+  # Legacy SHA pins also read HEAD history; do not attest them with ref-only inputs.
+  [[ "$claude_v" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] || exit 1
+  tag="v$claude_v"
+  for catalog in "$marketplace" "$codebuddy_marketplace"; do
+    pin_ref="$(jpin ref "$catalog")"
+    [ "$pin_ref" = "$tag" ] && ref_only_pin "$pin_ref" "$catalog" || exit 1
+  done
+  [ "$(git rev-parse --is-shallow-repository)" = false ] || exit 1
+  replacements="$(git for-each-ref --count=1 refs/replace)"
+  [ -z "$replacements" ] || exit 1
+  git diff --quiet HEAD --
+  tree="$(git rev-parse --verify 'HEAD^{tree}')"
+  tag_object="$(git rev-parse --verify "refs/tags/$tag^{tag}")"
+  branch="$(git for-each-ref --format='%(refname) %(objectname)' "refs/heads/$tag")"
+  printf '%s\n%s %s\n%s\n' "$tree" "refs/tags/$tag" "$tag_object" "$branch"
+  exit 0
+fi
+
+needs=0
+echo "Repository: $root"
 # The Codex and CodeBuddy cachebusters suffix the version
 # (`1.0.5+codex.20260915`, `1.0.5+codebuddy.20260917`); only the release number
 # has to agree with the tag. The dsh bundle manifest carries no suffix.
@@ -306,7 +332,7 @@ fi
 for catalog in "$marketplace" "$codebuddy_marketplace"; do
   pin_ref="$(jpin ref "$catalog")"
   pin_sha="$(jpin sha "$catalog")"
-  if [ "$prepare" = yes ] || { [ -n "$pin_ref" ] && ! source_fields "$catalog" | grep -q '^[[:space:]]*"sha"[[:space:]]*:'; }; then
+  if [ "$prepare" = yes ] || ref_only_pin "$pin_ref" "$catalog"; then
     tag_only=$((tag_only + 1))
     if [ "$pin_ref" != "$release_tag" ] || [ -z "$(jpin url "$catalog")" ] ||
        source_fields "$catalog" | grep -q '^[[:space:]]*"sha"[[:space:]]*:'; then

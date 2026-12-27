@@ -6,6 +6,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import tempfile
 import unittest
 from unittest.mock import mock_open, patch
 import zipfile
@@ -148,7 +149,7 @@ class ReuseTests(unittest.TestCase):
     def test_merge_push_requires_exact_merge_and_identical_tree(self):
         pr = {"number": 12, "merged_at": "2026-01-01", "merge_commit_sha": HEAD,
               "base": {"sha": BASE}, "head": {"sha": OLD, "repo": {"full_name": "owner/repo"}}}
-        expected = {"smoke": True, "release": True, "evals": True}
+        expected = {"smoke": True, "release": False, "evals": True}
         def command(*args):
             if "rev-list" in args:
                 return (HEAD + " " + BASE + " " + OLD + "\n").encode()
@@ -223,7 +224,7 @@ class ReuseTests(unittest.TestCase):
                         patch.object(reuse, "metadata_from_artifact", return_value=meta):
                     reused, _ = reuse.reusable_merge_push("owner/repo", BASE, HEAD)
                 valid_tree = case not in ("different", "missing", "changed-workflow")
-                self.assertEqual(reused, {"smoke": case == "identical", "release": valid_tree, "evals": valid_tree})
+                self.assertEqual(reused, {"smoke": case == "identical", "release": False, "evals": valid_tree})
 
     def test_release_push_reuses_only_proven_jobs_and_fails_closed(self):
         candidate = {"id": 19, "event": "push", "head_branch": "main", "head_sha": OLD,
@@ -286,9 +287,94 @@ class ReuseTests(unittest.TestCase):
                 {"name": "other", "head_sha": HEAD, "status": "completed", "conclusion": "success"}]
         self.assertEqual(reuse.successful_jobs(jobs, OLD), set())
 
+    def test_release_checkout_fingerprint_tracks_tag_and_branch(self):
+        bash = shutil.which("bash")
+        self.assertIsNotNone(bash)
+        root = pathlib.Path(__file__).resolve().parent.parent
+        inputs = (
+            ".claude-plugin/plugin.json", ".codex-plugin/plugin.json", ".codebuddy-plugin/plugin.json",
+            ".copilot-plugin/plugin.json", ".gemini-plugin/gemini-extension.json", "package.json",
+            ".claude-plugin/marketplace.json", ".codebuddy-plugin/marketplace.json",
+            "CHANGELOG.md", "README.md", "README.zh-CN.md",
+        )
+        with tempfile.TemporaryDirectory(prefix="taskflow-release-refs-") as temp:
+            repo = pathlib.Path(temp)
+            for name in inputs:
+                target = repo / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(root / name, target)
+
+            def git(*args):
+                return subprocess.check_output(
+                    ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", *args],
+                    cwd=repo, text=True, stderr=subprocess.PIPE,
+                ).strip()
+
+            command = [bash, (root / "hooks/release-check").as_posix(), "--ci-inputs", repo.as_posix()]
+            git("init", "-q")
+            git("add", ".")
+            git("commit", "-qm", "fixture")
+            tag = "v" + json.loads((repo / inputs[0]).read_text(encoding="utf-8"))["version"]
+            self.assertNotEqual(subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE).returncode, 0)
+            git("tag", "-a", tag, "-m", "first annotation")
+            original = subprocess.check_output(command)
+            git("branch", tag)
+            self.assertNotEqual(subprocess.check_output(command), original)
+            git("branch", "-d", tag)
+            self.assertEqual(subprocess.check_output(command), original)
+            git("tag", "-f", "-a", tag, "-m", "different annotation")
+            self.assertNotEqual(subprocess.check_output(command), original)
+            catalog = repo / ".claude-plugin/marketplace.json"
+            data = json.loads(catalog.read_text(encoding="utf-8"))
+            data["plugins"][0]["source"]["sha"] = git("rev-parse", "HEAD")
+            catalog.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            git("add", ".")
+            git("commit", "-qm", "legacy pin")
+            self.assertNotEqual(subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE).returncode, 0)
+
+    def test_release_check_reuses_only_verified_equal_git_inputs(self):
+        tree = "d" * 40
+        candidate = {**CANDIDATE, "run_attempt": 2}
+        snapshot = f"{tree}\nrefs/tags/v1.3.15 {'e' * 40}\n"
+        evidence = {"name": "taskflow-release-ci-19-2", "id": 2}
+        job = {"name": "release", "head_sha": OLD, "status": "completed", "conclusion": "success"}
+        for case in ("same", "different-ref", "missing", "old-attempt", "changed-checker", "not-run", "unconfirmed"):
+            with self.subTest(case=case):
+                job["steps"] = [
+                    {"name": "Check release version consistency", "status": "completed",
+                     "conclusion": "skipped" if case == "not-run" else "success"},
+                    {"name": "Confirm release input artifact", "status": "completed",
+                     "conclusion": "skipped" if case == "unconfirmed" else "success"},
+                ]
+                release_artifact = {**evidence, "name": "taskflow-release-ci-19-1"} if case == "old-attempt" else evidence
+                artifacts = [ARTIFACT] if case == "missing" else [ARTIFACT, release_artifact]
+
+                def api(path):
+                    if "/workflows/" in path:
+                        return {"workflow_runs": [candidate]}
+                    if "/artifacts?" in path:
+                        return {"artifacts": artifacts}
+                    return {"jobs": [job], "total_count": 1}
+
+                def command(*args):
+                    if "hooks/release-check" in args:
+                        if case == "changed-checker" and args[0] == "git":
+                            raise subprocess.CalledProcessError(1, args)
+                        if args[0] == "bash":
+                            return (snapshot + "refs/heads/v1.3.15 changed\n" if case == "different-ref" else snapshot).encode()
+                    return b""
+
+                def artifact(_, item):
+                    return {"inputs": snapshot} if item["id"] == 2 else {**META, "tree": tree}
+
+                with patch.object(reuse, "api", side_effect=api), patch.object(reuse, "run", side_effect=command), \
+                        patch.object(reuse, "metadata_from_artifact", side_effect=artifact):
+                    result, _ = reuse.find_reusable({**CURRENT, "head": OLD}, tested_tree=tree)
+                self.assertEqual(result.get("release", False), case == "same")
+
     def test_valid_run_reuses_only_executed_jobs(self):
         jobs = [{"name": name, "head_sha": OLD, "status": "completed", "conclusion": "success"} for name in reuse.JOBS["smoke"] + reuse.JOBS["evals"]]
-        jobs.append({"name": "release", "head_sha": OLD, "status": "completed", "conclusion": "skipped"})
+        jobs.append({"name": "release", "head_sha": OLD, "status": "completed", "conclusion": "success"})
         def api(path):
             if "/workflows/" in path:
                 return {"workflow_runs": [CANDIDATE]}
@@ -419,7 +505,7 @@ class ReuseTests(unittest.TestCase):
                 self.assertIn("tools/ci-reuse.py", args)
             return DOCS if "--name-only" in args else b""
         with patch.object(reuse, "api", side_effect=api), patch.object(reuse, "run", side_effect=command), patch.object(reuse, "metadata_from_artifact", return_value=META):
-            self.assertTrue(all(reuse.find_reusable(CURRENT)[0].values()))
+            self.assertEqual(reuse.find_reusable(CURRENT)[0], {"smoke": True, "release": False, "evals": True})
             jobs[0]["conclusion"] = "skipped"
             self.assertFalse(reuse.find_reusable(CURRENT)[0]["smoke"])
 

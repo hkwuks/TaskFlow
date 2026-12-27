@@ -35,6 +35,14 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## Always run selected release consistency checks against current Git refs
+
+- ID: TF-20261227-ee9651
+- Status: done
+- Goal: Always run selected release consistency checks against current Git refs
+- Task: `TaskFlowDocs/achieved/2026-12-27-ci-release-check-inputs/`
+- Next action: None — completed and archived.
+
 ## Reuse verified PR CI for an identical main merge Git tree
 
 - ID: TF-20261227-95f7d7

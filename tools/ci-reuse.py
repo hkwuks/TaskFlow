@@ -254,6 +254,28 @@ def metadata_from_artifact(repo, artifact):
         return json.loads(data.read(entries[0]))
 
 
+def release_inputs_match(repo, candidate, current, artifacts, jobs):
+    attempt = candidate.get("run_attempt")
+    if type(attempt) is not int or attempt < 1:
+        return False
+    name = f"taskflow-release-ci-{candidate['id']}-{attempt}"
+    matches = [artifact for artifact in artifacts if artifact.get("name") == name]
+    confirmed = any(
+        job.get("name") == "release" and any(
+            step.get("name") == "Confirm release input artifact" and step.get("status") == "completed"
+            and step.get("conclusion") == "success" for step in job.get("steps", [])
+        ) for job in jobs
+    )
+    if len(matches) != 1 or not confirmed:
+        return False
+    try:
+        run("git", "diff", "--quiet", current["base"], candidate["head_sha"], "--", "hooks/release-check")
+        inputs = run("bash", "hooks/release-check", "--ci-inputs", ".").decode()
+        return bool(inputs) and metadata_from_artifact(repo, matches[0]).get("inputs") == inputs
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, zipfile.BadZipFile):
+        return False
+
+
 def find_reusable(current, tested_tree=None):
     repo = current["repo"]
     runs = api(f"repos/{repo}/actions/workflows/hooks.yml/runs?event=pull_request&status=success&per_page=20").get("workflow_runs", [])
@@ -303,6 +325,8 @@ def find_reusable(current, tested_tree=None):
                             or steps[0].get("conclusion") != "success"):
                         passed.discard(name)
             result = {key: all(name in passed for name in names) for key, names in JOBS.items()}
+            result["release"] = (result["release"] and tested_tree is not None
+                                 and release_inputs_match(repo, candidate, current, artifacts, jobs))
             if any(result.values()):
                 return result, candidate["html_url"]
         except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, zipfile.BadZipFile, json.JSONDecodeError):

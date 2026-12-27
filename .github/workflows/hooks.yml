@@ -39,7 +39,7 @@ jobs:
       evals: ${{ steps.classify.outputs.evals }}
       reuse_smoke: ${{ steps.reuse.outputs.reuse_smoke == 'true' || steps.push_reuse.outputs.reuse_smoke == 'true' }}
       reuse_windows_core: ${{ steps.windows_core_reuse.outputs.reuse_windows_core == 'true' }}
-      reuse_release: ${{ steps.reuse.outputs.reuse_release == 'true' || steps.push_reuse.outputs.reuse_release == 'true' }}
+      reuse_release: ${{ steps.push_reuse.outputs.reuse_release == 'true' }}
       reuse_evals: ${{ steps.reuse.outputs.reuse_evals == 'true' || steps.push_reuse.outputs.reuse_evals == 'true' }}
     steps:
       - uses: actions/checkout@v4
@@ -253,9 +253,7 @@ jobs:
         shell: powershell
         run: .\hooks\smoke-test-windows.ps1 -Shard remote
 
-  # The release literals are compared on every change, not only when someone
-  # remembers to run the checklist: a README sample or CHANGELOG section left on
-  # the previous version is otherwise invisible until a user sees it.
+  # Release reuse needs its own checkout evidence: Git refs are not part of the tree.
   release:
     needs: changes
     if: needs.changes.outputs.release == 'true' && needs.changes.outputs.reuse_release != 'true'
@@ -265,8 +263,36 @@ jobs:
         with:
           # The marketplace pin names a tag, so the check needs the tags.
           fetch-depth: 0
+      - name: Record release inputs
+        id: release_inputs
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/taskflow-release-ci"
+          python3 - "$RUNNER_TEMP/taskflow-release-ci/metadata.json" <<'PY'
+          import json
+          import subprocess
+          import sys
+
+          inputs = subprocess.check_output(["bash", "hooks/release-check", "--ci-inputs", "."], text=True)
+          with open(sys.argv[1], "w", encoding="utf-8") as output:
+              json.dump({"inputs": inputs}, output)
+          PY
       - name: Check release version consistency
         run: bash hooks/release-check .
+      - name: Save release inputs
+        id: saved_release_inputs
+        if: steps.release_inputs.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: taskflow-release-ci-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/taskflow-release-ci/metadata.json
+          retention-days: 14
+          if-no-files-found: error
+      - name: Confirm release input artifact
+        if: steps.saved_release_inputs.outcome == 'success' && steps.saved_release_inputs.outputs.artifact-id != ''
+        run: 'true'
 
   # A hosted-platform merge runs server-side, where the Todo merge driver cannot
   # go, and this repository lost a whole Todo entry that way on 2026-09-15. The
