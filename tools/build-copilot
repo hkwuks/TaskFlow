@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+[ "$#" -eq 1 ] || { echo 'usage: build-copilot <new-directory>' >&2; exit 2; }
+target="$1"
+mkdir -- "$target"
+# Package committed runtime files only; do not ship untracked workspace files.
+git -C "$root" archive HEAD hooks skills | tar -xf - -C "$target"
+cp -R "$root/.copilot-plugin/plugin.json" "$root/.copilot-plugin/com.github.copilot" "$target/"
+echo "Copilot plugin prepared: $target"

@@ -23,7 +23,7 @@ claude_manifest=".claude-plugin/plugin.json"
 codex_manifest=".codex-plugin/plugin.json"
 codebuddy_manifest=".codebuddy-plugin/plugin.json"
 dsh_manifest="package.json"
-copilot_manifest="plugin.json"
+copilot_manifest=".copilot-plugin/plugin.json"
 gemini_manifest=".gemini-plugin/gemini-extension.json"
 marketplace=".claude-plugin/marketplace.json"
 codebuddy_marketplace=".codebuddy-plugin/marketplace.json"
@@ -121,7 +121,7 @@ printf -- '- CHANGELOG.md (first section): %s\n' "$changelog_v"
 # It is a pin, not a policy, so the failure it produces is "the set changed" --
 # which is the interesting event either way. Adding a `$schema` to a manifest
 # that has none must edit this list, and deleting one must too.
-schema_expected=".claude-plugin/marketplace.json .claude-plugin/plugin.json plugin.json"
+schema_expected=".claude-plugin/marketplace.json .claude-plugin/plugin.json $copilot_manifest"
 schema_seen=""
 for file in "$marketplace" "$claude_manifest" "$codex_manifest" \
             "$codebuddy_manifest" "$codebuddy_marketplace" "$dsh_manifest" "$copilot_manifest"; do

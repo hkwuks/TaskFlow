@@ -18,7 +18,7 @@ HOSTS = {
     'dsh': ('hooks/hooks-dsh.json', 'PreToolUse', 'write', 'PostToolUse'),
     'trae': ('hooks/hooks-trae.json', 'PreToolUse', 'Write', 'PostToolUse'),
     'gemini': ('hooks/hooks-gemini.json', 'BeforeTool', 'write_file', 'AfterTool'),
-    'copilot': ('com.github.copilot/hooks/hooks.json', 'PreToolUse', 'Write', 'PostToolUse'),
+    'copilot': ('.copilot-plugin/com.github.copilot/hooks/hooks.json', 'PreToolUse', 'Write', 'PostToolUse'),
 }
 
 
@@ -34,13 +34,34 @@ def commands(doc, event, tool=None, field='bash'):
 
 
 class HostConfigurationTests(unittest.TestCase):
+    def test_copilot_marketplace_installs_a_separate_package(self):
+        self.assertFalse((ROOT / 'plugin.json').exists(), 'Codex must not select Agent Plugins format')
+        market = json.loads((ROOT / '.github/plugin/marketplace.json').read_text(encoding='utf-8'))
+        self.assertEqual(market['name'], 'taskflow')
+        self.assertEqual(market['plugins'][0]['name'], 'taskflow')
+        self.assertEqual((ROOT / market['plugins'][0]['source']).resolve(), ROOT / '.copilot-plugin')
+        with tempfile.TemporaryDirectory(prefix='.copilot-package-', dir=ROOT) as temp:
+            bundle = pathlib.Path(temp) / 'taskflow'
+            bash = shutil.which('bash')
+            self.assertIsNotNone(bash, 'Bash is required for Copilot packaging')
+            subprocess.run([bash, 'tools/build-copilot', bundle.as_posix()], cwd=ROOT, check=True)
+            self.assertTrue((bundle / 'plugin.json').is_file())
+            self.assertTrue((bundle / 'skills/taskflow/SKILL.md').is_file())
+            doc = json.loads((bundle / 'com.github.copilot/hooks/hooks.json').read_text(encoding='utf-8'))
+            for hooks in doc['hooks'].values():
+                for hook in hooks:
+                    for field in ('bash', 'powershell'):
+                        script = re.search(r'\$\{PLUGIN_ROOT\}/([^"]+)', hook[field])
+                        self.assertIsNotNone(script)
+                        self.assertTrue((bundle / script.group(1)).is_file(), hook[field])
+
     def test_copilot_standard_manifest_and_skill(self):
-        manifest = json.loads((ROOT / 'plugin.json').read_text(encoding='utf-8'))
+        manifest = json.loads((ROOT / '.copilot-plugin/plugin.json').read_text(encoding='utf-8'))
         package = json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))
         self.assertEqual(manifest['$schema'], 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json')
         self.assertEqual(manifest['version'], package['version'])
         self.assertFalse({'skills', 'hooks'} & manifest.keys())
-        self.assertTrue((ROOT / 'com.github.copilot/hooks/hooks.json').is_file())
+        self.assertTrue((ROOT / '.copilot-plugin/com.github.copilot/hooks/hooks.json').is_file())
         skill = (ROOT / 'skills/taskflow/SKILL.md').read_text(encoding='utf-8')
         self.assertLess(len(skill.splitlines()), 500)
         self.assertIn('references/task-selection-and-governance.md', skill)

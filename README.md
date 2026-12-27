@@ -261,6 +261,8 @@ copilot plugin marketplace add 'hkwuks/TaskFlow#<release-tag>'
 copilot plugin install taskflow@taskflow
 ```
 
+Use the new release tag when updating a pinned marketplace. Its Copilot entry installs the self-contained plugin from [`.copilot-plugin/`](.copilot-plugin/); the install ID stays `taskflow@taskflow`.
+
 This is TaskFlow's own marketplace, not the built-in `awesome-copilot` directory. Listing in an official or community catalog is subject to its discovery or review process; the commands above do not imply such a listing.
 
 CodeBuddy and WorkBuddy Enterprise document a shared `codebuddy-plugins-official` marketplace and compatible plugin manifests. TaskFlow's presence in that official marketplace and its behavior in a real WorkBuddy session have not yet been verified.

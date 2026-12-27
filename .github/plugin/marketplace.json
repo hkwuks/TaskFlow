@@ -1,0 +1,13 @@
+{
+  "name": "taskflow",
+  "owner": {
+    "name": "TaskFlow"
+  },
+  "plugins": [
+    {
+      "name": "taskflow",
+      "description": "PRD/Spec/Plan task workflow skill with lifecycle hooks",
+      "source": "./.copilot-plugin"
+    }
+  ]
+}

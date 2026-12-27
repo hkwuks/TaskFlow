@@ -229,6 +229,8 @@ copilot plugin marketplace add 'hkwuks/TaskFlow#<release-tag>'
 copilot plugin install taskflow@taskflow
 ```
 
+更新固定版本的市场时，请使用新发布的标签。Copilot 从 [`.copilot-plugin/`](.copilot-plugin/) 安装独立的插件包，安装 ID 仍是 `taskflow@taskflow`。
+
 这是 TaskFlow 自有市场，不是内置的 `awesome-copilot` 目录。官方或社区目录的收录取决于各自的发现或审核流程；上面的命令不代表已经收录。
 
 CodeBuddy 与 WorkBuddy Enterprise 的官方文档使用相同的 `codebuddy-plugins-official` 市场和兼容的插件清单。TaskFlow 是否已被该官方市场收录，以及其在真实 WorkBuddy 会话中的行为，尚未验证。

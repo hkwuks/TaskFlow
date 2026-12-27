@@ -35,6 +35,14 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 隔离 Copilot 插件发布目录并恢复 Codex hooks 注册
+
+- ID: TF-20261227-eced2c
+- Status: done
+- Goal: 隔离 Copilot 插件发布目录并恢复 Codex hooks 注册
+- Task: `TaskFlowDocs/achieved/2026-12-27-copilot-plugin-root/`
+- Next action: None — completed and archived.
+
 ## Fix Copilot catalog quality gates and complete official submission
 
 - ID: TF-20261225-3c21cc

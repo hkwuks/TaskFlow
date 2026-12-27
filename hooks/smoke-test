@@ -6453,8 +6453,8 @@ echo "== release-check catches version drift and a bad marketplace pin =="
 # README samples, and the marketplace `ref`/`sha` pair to the release author. Each
 # case below is a drift that shipped silently before.
 rel="$tmp/release-check"
-mkdir -p "$rel/.claude-plugin" "$rel/.codex-plugin" "$rel/.codebuddy-plugin" "$rel/.gemini-plugin"
-printf '{\n  "name": "taskflow",\n  "version": "9.9.9"\n}\n' > "$rel/plugin.json"
+mkdir -p "$rel/.claude-plugin" "$rel/.codex-plugin" "$rel/.codebuddy-plugin" "$rel/.gemini-plugin" "$rel/.copilot-plugin"
+printf '{\n  "name": "taskflow",\n  "version": "9.9.9"\n}\n' > "$rel/.copilot-plugin/plugin.json"
 printf '{\n  "version": "9.9.9"\n}\n' > "$rel/.gemini-plugin/gemini-extension.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.9"\n}\n' > "$rel/.claude-plugin/plugin.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.9+codex.20260915"\n}\n' > "$rel/.codex-plugin/plugin.json"
@@ -6698,8 +6698,8 @@ echo ok
 # offline assertion can tell. Every case below therefore turns on a fact the
 # file itself carries.
 sch="$tmp/schema-check"
-mkdir -p "$sch/.claude-plugin" "$sch/.codex-plugin" "$sch/.codebuddy-plugin" "$sch/.gemini-plugin"
-printf '{\n  "name": "taskflow",\n  "version": "9.9.9"\n}\n' > "$sch/plugin.json"
+mkdir -p "$sch/.claude-plugin" "$sch/.codex-plugin" "$sch/.codebuddy-plugin" "$sch/.gemini-plugin" "$sch/.copilot-plugin"
+printf '{\n  "name": "taskflow",\n  "version": "9.9.9"\n}\n' > "$sch/.copilot-plugin/plugin.json"
 printf '{\n  "version": "9.9.9"\n}\n' > "$sch/.gemini-plugin/gemini-extension.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.9"\n}\n' > "$sch/.claude-plugin/plugin.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.9+codex.20260915"\n}\n' > "$sch/.codex-plugin/plugin.json"
@@ -6732,7 +6732,7 @@ bash "$HERE/release-check" "$sch" >"$sch/out" 2>&1 \
 grep -q 'STATUS: pass' "$sch/out" || { echo "FAIL no-\$schema repository did not pass"; cat "$sch/out"; exit 1; }
 
 # The pinned set with a well-formed declaration on each: still pass.
-for pair in .claude-plugin/marketplace.json .claude-plugin/plugin.json plugin.json; do
+for pair in .claude-plugin/marketplace.json .claude-plugin/plugin.json .copilot-plugin/plugin.json; do
   sed "s/^{/{\n  \"\$schema\": \"https:\/\/example.invalid\/x.schema.json\",/" \
     "$sch/$pair" > "$sch/tmp.json" && mv "$sch/tmp.json" "$sch/$pair"
 done
@@ -6788,8 +6788,8 @@ echo "== release-version writes every literal, and refuses before it writes any 
 # assertion below either checks a written literal or checks that a refusal left
 # the tree byte-identical.
 rv="$tmp/release-version"
-mkdir -p "$rv/.claude-plugin" "$rv/.codex-plugin" "$rv/.codebuddy-plugin" "$rv/.gemini-plugin"
-printf '{\n  "name": "taskflow",\n  "version": "9.9.9"\n}\n' > "$rv/plugin.json"
+mkdir -p "$rv/.claude-plugin" "$rv/.codex-plugin" "$rv/.codebuddy-plugin" "$rv/.gemini-plugin" "$rv/.copilot-plugin"
+printf '{\n  "name": "taskflow",\n  "version": "9.9.9"\n}\n' > "$rv/.copilot-plugin/plugin.json"
 printf '{\n  "version": "9.9.9"\n}\n' > "$rv/.gemini-plugin/gemini-extension.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.9",\n  "engines": {\n    "node": "9.9.9"\n  }\n}\n' > "$rv/.claude-plugin/plugin.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.9+codex.20260915"\n}\n' > "$rv/.codex-plugin/plugin.json"
@@ -6862,7 +6862,7 @@ bash "$HERE/release-version" 9.9.10 "$rv" >"$tmp/rv-out" 2>&1 || { echo "FAIL re
 grep -q 'release-version OK: 9.9.9 -> 9.9.10 (12 literals in 10 files)' "$tmp/rv-out" \
   || { echo "FAIL release-version did not report all twelve literals"; cat "$tmp/rv-out"; exit 1; }
 grep -q '"version": "9.9.10"' "$rv/.claude-plugin/plugin.json" || { echo "FAIL claude manifest not written"; exit 1; }
-grep -q '"version": "9.9.10"' "$rv/plugin.json" || { echo "FAIL Copilot manifest not written"; exit 1; }
+grep -q '"version": "9.9.10"' "$rv/.copilot-plugin/plugin.json" || { echo "FAIL Copilot manifest not written"; exit 1; }
 grep -q '"version": "9.9.10"' "$rv/package.json" || { echo "FAIL dsh manifest not written"; exit 1; }
 grep -q '"version": "9.9.10"' "$rv/.gemini-plugin/gemini-extension.json" || { echo "FAIL Gemini manifest not written"; exit 1; }
 # The cachebuster survives with today's date, not the fixture's old one.
@@ -6959,8 +6959,8 @@ grep -q 'carries changes outside the pin: hooks-stray.sh' "$tmp/rv-out" \
 # follows the pin. A fresh fixture rather than a continuation, because the chain
 # above deliberately ends holding a stray file and a TaskFlowDocs path.
 pv="$tmp/release-postpin"
-mkdir -p "$pv/.claude-plugin" "$pv/.codex-plugin" "$pv/.codebuddy-plugin" "$pv/.gemini-plugin"
-printf '{\n  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",\n  "name": "taskflow",\n  "version": "9.9.10"\n}\n' > "$pv/plugin.json"
+mkdir -p "$pv/.claude-plugin" "$pv/.codex-plugin" "$pv/.codebuddy-plugin" "$pv/.gemini-plugin" "$pv/.copilot-plugin"
+printf '{\n  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",\n  "name": "taskflow",\n  "version": "9.9.10"\n}\n' > "$pv/.copilot-plugin/plugin.json"
 printf '{\n  "version": "9.9.10"\n}\n' > "$pv/.gemini-plugin/gemini-extension.json"
 printf '{\n  "$schema": "https://example.invalid/original.json",\n  "name": "taskflow",\n  "version": "9.9.10"\n}\n' > "$pv/.claude-plugin/plugin.json"
 printf '{\n  "name": "taskflow",\n  "version": "9.9.10+codex.20261101"\n}\n' > "$pv/.codex-plugin/plugin.json"
@@ -7694,9 +7694,10 @@ rem_silent "truncated JSON" '{"hook_event_name":"UserPrompt'
 rem_nocwd() {  # rem_nocwd <dir> -- run the hook from <dir> with a cwd-less event
   ( cd "$1" && printf '{"hook_event_name":"UserPromptSubmit"}\n' | bash "$HERE/prompt-reminder" )
 }
-rem_nocwd "$rem_norepo" | grep -qF 'target project' \
+# Drain stdout so a match cannot close the hook's pipe under pipefail.
+rem_nocwd "$rem_norepo" | grep -F 'target project' >/dev/null \
   || { echo "FAIL cwd-less outside-Git event lost target-project guidance"; exit 1; }
-rem_nocwd "$rem_repo" | grep -q -F 'additionalContext' \
+rem_nocwd "$rem_repo" | grep -F 'additionalContext' >/dev/null \
   || { echo "FAIL a cwd-less event did not fall back to the working directory"; exit 1; }
 echo ok
 
