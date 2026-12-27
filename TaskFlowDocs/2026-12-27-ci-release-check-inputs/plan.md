@@ -80,6 +80,8 @@
 
 ## Verification / Review
 
+- PR 模板映射：Summary 对应 PRD Goal；TaskFlow traceability 对应 Related Tasks 与 Step 1，目标为 hkwuks/TaskFlow 的 main；Verification 对应本节；Review boundaries 对应 PRD 的范围和回归条件。
+
 - v2：先用同输入仍不复用的回归用例跑红。修改后 26 项 CI 复用测试与 7 项本地证据测试通过。
 - 真实 Git 夹具验证缺标签、标签注释对象变化、同名分支及旧 SHA 固定，只有受支持且相同的输入能形成可复用证据。
 - 实际 workflow YAML 与普通发版检查均通过。本轮未推送，未执行远端三平台矩阵。
