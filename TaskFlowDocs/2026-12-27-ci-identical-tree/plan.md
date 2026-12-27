@@ -79,6 +79,17 @@
 
 ## Verification / Review
 
+- host-coverage/claude-code: verified | reference/host-verification.md
+- host-coverage/codex: verified | reference/host-verification.md
+- host-coverage/codebuddy: verified | reference/host-verification.md
+- host-coverage/dsh: verified | reference/host-verification.md
+- host-coverage/trae: verified | reference/host-verification.md
+- host-coverage/gemini: verified | reference/host-verification.md
+- host-coverage/copilot: verified | reference/host-verification.md
+
+- [PR Hooks CI](https://github.com/hkwuks/TaskFlow/actions/runs/52118617044) 覆盖 code commit `cc971f9` 的 Ubuntu、macOS 和 Windows 作业，全部通过。GitHub 生成的发布前 Git 树凭据与实际 PR 文件树相同。
+- PR 模板映射：Summary 见 Goal；TaskFlow traceability 见 Related Tasks/Step 1，remote 为 hkwuks/TaskFlow，base 为 main；Verification 见本节；Review boundaries 见 Spec 的不变量与 Follow-ups。
+
 - 修改前基线：现有复用测试 23 项通过；新增用例先复现同树仍不复用。
 - 修改后：复用测试 24 项、Windows 本地证据测试 7 项通过。解析实际 workflow 并执行其中的 Git 树记录代码，记录与当前 checkout 一致。
 - 已执行的远端作业步骤才能用于同树合并复用；仅依赖 owner-attested 本地结果而跳过实际执行的步骤不会被当成远端实跑。
