@@ -1,6 +1,6 @@
 # 发版检查只复用同输入结果
 > Task version: v2
-> Status: checking
+> Status: completed
 
 ## Goal
 
