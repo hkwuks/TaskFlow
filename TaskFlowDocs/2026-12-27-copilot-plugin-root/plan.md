@@ -73,6 +73,14 @@
 
 ## Verification / Review
 
+- host-coverage/claude-code: verified | Seven-host configuration replay and release manifest check; existing hook entry unchanged.
+- host-coverage/codex: verified | Windows VS Code SDK 0.170.0 hooks/list: 0 before isolation, 13 after.
+- host-coverage/codebuddy: verified | Configuration replay and release manifest check; existing hook entry unchanged.
+- host-coverage/dsh: verified | Configuration replay and Ubuntu/macOS smoke checks of its wiring; existing hook entry unchanged.
+- host-coverage/trae: verified | Configuration replay and Ubuntu/macOS smoke checks of its wiring; existing hook entry unchanged.
+- host-coverage/gemini: verified | Configuration replay, Windows/Linux/macOS archive build, and archive entry inspection; existing release route unchanged.
+- host-coverage/copilot: verified | CLI 1.0.129 installed one Skill from the dedicated local package; its packaged Windows SessionStart command ran.
+
 - Codex VS Code SDK 0.170.0：用独立配置安装同一插件，唯一变量是根目录 Copilot 清单；`hooks/list` 从 0 条 TaskFlow 配置恢复到 13 条。
 - Copilot CLI 1.0.129：通过本地 marketplace 安装，实际入口为独立目录，发现 1 个 Skill；单独执行包内 Windows SessionStart 命令成功。未启动在线模型会话。
 - 配置回放 6 项、CI 复用 23 项通过；release-check、release-version 相关断言通过；Git 子树首次组装和替换均与共享源码树一致。
