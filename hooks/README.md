@@ -203,9 +203,7 @@ package="$(npm pack --ignore-scripts <taskflow-checkout>)"
 dsh plugin --profile web add "./$package"
 ```
 
-The plugin manifests (`.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`,
-`.codebuddy-plugin/plugin.json`, and the two marketplace catalogs) wire the
-SessionStart hook automatically:
+Each host uses its own plugin or hook configuration for SessionStart:
 - Claude Code auto-loads `hooks/hooks.json` (standard hooks file at the plugin
   root) and runs `run-hook.cmd session-start`.
 - Codex loads the manifest's `hooks` → `hooks/hooks-codex.json`, which points
@@ -217,6 +215,9 @@ SessionStart hook automatically:
   runs `bash "${CODEBUDDY_PLUGIN_ROOT}/hooks/session-start"`. CodeBuddy's own
   bundled plugins use the `CODEBUDDY_` spelling, and it substitutes the
   `CLAUDE_` spelling too, so either resolves.
+- Copilot reads [its hook configuration](../.copilot-plugin/com.github.copilot/hooks/hooks.json)
+  inside the [plugin package](../.copilot-plugin/). Commands use its packaged
+  copies of the shared scripts via `${PLUGIN_ROOT}`.
 - dsh declares `dsh.bundle` in `package.json`. The package's `dsh/index.js`
   mounts `hooks/hooks-dsh.json` on dsh's Claude Code hook bridge at load time,
   and the command sets `CLAUDE_PLUGIN_ROOT` itself: the bridge substitutes that
