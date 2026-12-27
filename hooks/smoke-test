@@ -7694,9 +7694,10 @@ rem_silent "truncated JSON" '{"hook_event_name":"UserPrompt'
 rem_nocwd() {  # rem_nocwd <dir> -- run the hook from <dir> with a cwd-less event
   ( cd "$1" && printf '{"hook_event_name":"UserPromptSubmit"}\n' | bash "$HERE/prompt-reminder" )
 }
-rem_nocwd "$rem_norepo" | grep -qF 'target project' \
+# Drain stdout so a match cannot close the hook's pipe under pipefail.
+rem_nocwd "$rem_norepo" | grep -F 'target project' >/dev/null \
   || { echo "FAIL cwd-less outside-Git event lost target-project guidance"; exit 1; }
-rem_nocwd "$rem_repo" | grep -q -F 'additionalContext' \
+rem_nocwd "$rem_repo" | grep -F 'additionalContext' >/dev/null \
   || { echo "FAIL a cwd-less event did not fall back to the working directory"; exit 1; }
 echo ok
 
