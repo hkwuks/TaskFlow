@@ -93,6 +93,11 @@ requests and retains the smoke suite on `ubuntu-latest`, `macos-latest`, and
 normally runs all checks; proven unchanged results may be reused. Do not repeat
 the full matrix locally when CI will run it.
 
+After a same-repository merge, main can reuse PR checks if the unchanged
+workflow recorded the exact Git tree that landed and the corresponding test
+steps actually ran and passed. If the tree, workflow, or evidence does not
+match, CI runs those checks again. The Todo merge audit still runs.
+
 To see the same conservative path classification locally, run
 `python tools/ci-reuse.py impact origin/main` from the repository root. It includes
 tracked and untracked changes; refresh the baseline first. `false` means a check

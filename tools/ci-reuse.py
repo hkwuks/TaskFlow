@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Conservatively reuse successful PR jobs for task-document-only followups."""
+"""Conservatively reuse successful CI jobs for verified inputs."""
 import io
 import json
 import os
@@ -16,6 +16,17 @@ JOBS = {
     "smoke": ("smoke (ubuntu-latest)", "smoke (macos-latest)", "smoke-windows-core", "smoke-windows-fixtures-a", "smoke-windows-fixtures-b", "smoke-windows-remote"),
     "release": ("release",),
     "evals": ("evals",),
+}
+
+MERGE_TEST_STEPS = {
+    "smoke (ubuntu-latest)": "Run bash smoke tests",
+    "smoke (macos-latest)": "Run bash smoke tests",
+    "smoke-windows-core": "Run Windows core tests",
+    "smoke-windows-fixtures-a": "Run Windows fixture tests A",
+    "smoke-windows-fixtures-b": "Run Windows fixture tests B",
+    "smoke-windows-remote": "Run Windows remote Todo tests",
+    "release": "Check release version consistency",
+    "evals": "Run evals",
 }
 
 
@@ -243,7 +254,7 @@ def metadata_from_artifact(repo, artifact):
         return json.loads(data.read(entries[0]))
 
 
-def find_reusable(current):
+def find_reusable(current, tested_tree=None):
     repo = current["repo"]
     runs = api(f"repos/{repo}/actions/workflows/hooks.yml/runs?event=pull_request&status=success&per_page=20").get("workflow_runs", [])
     checked = 0
@@ -254,24 +265,43 @@ def find_reusable(current):
             continue
         try:
             old = candidate["head_sha"]
-            run("git", "merge-base", "--is-ancestor", old, current["head"])
-            if not reusable_followup(old, current["head"]):
+            if tested_tree is None:
+                run("git", "merge-base", "--is-ancestor", old, current["head"])
+                if not reusable_followup(old, current["head"]):
+                    continue
+                run("git", "diff", "--quiet", current["base"], old, "--",
+                    ".github/workflows/hooks.yml", "tools/ci-reuse.py")
+            elif old != current["head"]:
                 continue
-            # The prior PR must not control the workflow or metadata writer;
-            # every reused job is independently required to have succeeded.
-            run("git", "diff", "--quiet", current["base"], old, "--", ".github/workflows/hooks.yml", "tools/ci-reuse.py")
+            else:
+                # The unchanged workflow records the checkout before PR-controlled scripts run.
+                run("git", "diff", "--quiet", current["base"], old, "--", ".github/workflows/hooks.yml")
             checked += 1
             if checked > 3:
                 break
             artifacts = api(f"repos/{repo}/actions/runs/{candidate['id']}/artifacts?per_page=100").get("artifacts", [])
-            match = next((a for a in artifacts if a.get("name") == "taskflow-ci-" + str(candidate["id"])), None)
-            if not match or not metadata_matches(metadata_from_artifact(repo, match), candidate, current):
+            matches = [a for a in artifacts if a.get("name") == "taskflow-ci-" + str(candidate["id"])]
+            if len(matches) != 1:
+                continue
+            meta = metadata_from_artifact(repo, matches[0])
+            if not metadata_matches(meta, candidate, current):
+                continue
+            if tested_tree is not None and meta.get("tree") != tested_tree:
                 continue
             job_data = api(f"repos/{repo}/actions/runs/{candidate['id']}/jobs?per_page=100&filter=latest")
             jobs = job_data.get("jobs", [])
             if job_data.get("total_count") != len(jobs):
                 continue
             passed = successful_jobs(jobs, old)
+            if tested_tree is not None:
+                for job in jobs:
+                    name = job["name"]
+                    if name not in passed or name not in MERGE_TEST_STEPS:
+                        continue
+                    steps = [step for step in job.get("steps", []) if step.get("name") == MERGE_TEST_STEPS[name]]
+                    if (len(steps) != 1 or steps[0].get("status") != "completed"
+                            or steps[0].get("conclusion") != "success"):
+                        passed.discard(name)
             result = {key: all(name in passed for name in names) for key, names in JOBS.items()}
             if any(result.values()):
                 return result, candidate["html_url"]
@@ -300,19 +330,17 @@ def reusable_merge_push(repo, before, head):
                 or ((pr.get("head") or {}).get("repo") or {}).get("full_name") != repo
                 or not str(pr.get("number", "")).isdigit()):
             return empty, ""
-        # Compare complete trees; conflict resolution or other merge changes fail closed.
-        run("git", "diff", "--quiet", head, parents[2], "--")
+        run("git", "diff", "--quiet", before, head, "--", ".github/workflows/hooks.yml")
+        tree = run("git", "rev-parse", f"{head}^{{tree}}").decode().strip()
+        if not SHA.fullmatch(tree):
+            return empty, ""
         return find_reusable({"repo": repo, "pr": str(pr["number"]), "base": before,
-                              "head": parents[2], "run": "0"})
+                              "head": parents[2], "run": "0"}, tested_tree=tree)
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, json.JSONDecodeError):
         return empty, ""
 
 
 def main():
-    if len(sys.argv) == 3 and sys.argv[1] == "write":
-        with open(sys.argv[2], "w", encoding="utf-8") as out:
-            json.dump(context(), out)
-        return
     if len(sys.argv) == 3 and sys.argv[1] == "impact":
         try:
             tracked = run("git", "diff", "--no-renames", "--name-only", "-z", sys.argv[2], "--")

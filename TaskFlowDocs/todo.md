@@ -35,6 +35,21 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## Reuse verified PR CI for an identical main merge Git tree
+
+- ID: TF-20261227-95f7d7
+- Status: in_progress
+- Priority: normal
+- Owner: Unknown
+- Source: user
+- Kind: defect
+- Added: 2026-12-27
+- Updated: 2026-12-27
+- Goal: Reuse verified PR CI for an identical main merge Git tree
+- Task: `TaskFlowDocs/2026-12-27-ci-identical-tree/`
+- Initial files: plan.md=82a66a8637343e15f5e58888e3dc0e5993afa6615e0f36858eda272e64d4d57c prd.md=b11144020c6240ee2a1586474702c6f65e19b6a9bc05950605423190f2fe8de5 spec.md=0b1b4c8b631af71920f868e06200044c400f88c08b93287f8ee2b682f7d354a4
+- Next action: Complete PRD / Spec / Plan and request approval.
+
 ## 隔离 Copilot 插件发布目录并恢复 Codex hooks 注册
 
 - ID: TF-20261227-eced2c
