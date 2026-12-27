@@ -77,7 +77,9 @@
 - Copilot CLI 1.0.129：通过本地 marketplace 安装，实际入口为独立目录，发现 1 个 Skill；单独执行包内 Windows SessionStart 命令成功。未启动在线模型会话。
 - 配置回放 6 项、CI 复用 23 项通过；release-check、release-version 相关断言通过；Git 子树首次组装和替换均与共享源码树一致。
 - VS Code 无异步提问控件独立于 TaskFlow：本机 Agent Host 把异步事件映射为 Markdown；同步 RPC 有单独处理器。参见 https://github.com/microsoft/vscode/issues/336509 。
-- 不推送、不打标签、不覆盖本机已安装插件、不更改官方投稿；本轮未跑完整三平台 CI。
+- 发布请求已授权提交修复 PR；不覆盖本机安装、不改旧标签，不更改官方投稿。
+- 代码提交 `9923c0f` 的 [Hooks CI](https://github.com/hkwuks/TaskFlow/actions/runs/52078009637) 通过 Ubuntu、macOS 以及 Windows 全部分片。首轮 macOS 的 cwd-less 断言因 `grep -q` 提前关闭管道误报；修正仅涉及测试，真实 Hook 用例通过。
+- PR 模板映射：Summary 对应 Goal；TaskFlow traceability 对应本任务与 Scope（base: `main`, repo: `hkwuks/TaskFlow`）；Verification 对应本节；Review boundaries 对应限制与 Follow-ups。
 
 ## Change Log
 
