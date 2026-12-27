@@ -80,11 +80,21 @@
 
 ## Verification / Review
 
+- host-coverage/claude-code: verified | reference/host-verification.md
+- host-coverage/codex: verified | reference/host-verification.md
+- host-coverage/codebuddy: verified | reference/host-verification.md
+- host-coverage/dsh: verified | reference/host-verification.md
+- host-coverage/trae: verified | reference/host-verification.md
+- host-coverage/gemini: verified | reference/host-verification.md
+- host-coverage/copilot: verified | reference/host-verification.md
+
+- [PR #189 的 Hooks CI](https://github.com/hkwuks/TaskFlow/actions/runs/52127272480) 已通过 Ubuntu、macOS 和 Windows 作业。发版检查真实执行，实际 Git 文件树及带注释标签与 PR 对应，并成功上传输入凭据。
+
 - PR 模板映射：Summary 对应 PRD Goal；TaskFlow traceability 对应 Related Tasks 与 Step 1，目标为 hkwuks/TaskFlow 的 main；Verification 对应本节；Review boundaries 对应 PRD 的范围和回归条件。
 
 - v2：先用同输入仍不复用的回归用例跑红。修改后 26 项 CI 复用测试与 7 项本地证据测试通过。
 - 真实 Git 夹具验证缺标签、标签注释对象变化、同名分支及旧 SHA 固定，只有受支持且相同的输入能形成可复用证据。
-- 实际 workflow YAML 与普通发版检查均通过。本轮未推送，未执行远端三平台矩阵。
+- 实际 workflow YAML 与本地普通发版检查均通过。
 
 - 红灯：旧 workflow 存在 `reuse_release` 门控，可把选中的发版检查跳过。
 - 绿灯：25 项复用测试、7 项本地 CI 凭据测试通过；解析 workflow 验证无复用门控且仍完整 fetch Git 历史，main 与发版路径分类仍选中检查；Todo 审计不受影响。
