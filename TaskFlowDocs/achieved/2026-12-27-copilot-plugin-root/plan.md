@@ -1,6 +1,6 @@
 # Plan — 隔离 Copilot 插件发布目录并恢复 Codex hooks 注册
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Spec Pointers
 

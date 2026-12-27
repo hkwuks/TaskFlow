@@ -38,17 +38,10 @@ has an issue number or URL.
 ## 隔离 Copilot 插件发布目录并恢复 Codex hooks 注册
 
 - ID: TF-20261227-eced2c
-- Status: in_progress
-- Priority: normal
-- Owner: Unknown
-- Source: direct user request
-- Kind: defect
-- Added: 2026-12-27
-- Updated: 2026-12-27
+- Status: done
 - Goal: 隔离 Copilot 插件发布目录并恢复 Codex hooks 注册
-- Task: `TaskFlowDocs/2026-12-27-copilot-plugin-root/`
-- Initial files: plan.md=ec74072f96d4bb1d73a375a975f18ee7c2819e3dd7e4170cf939d9f98a55cb4a prd.md=592c6acd6c3ef3b91285397e617f40135a39bd33d42d578a602db7991a134a7c spec.md=7e67e2377fb24226a9eeb6ee2891249e763358e84cb31a3d52b9ad4894a5c03d
-- Next action: Complete PRD / Spec / Plan and request approval.
+- Task: `TaskFlowDocs/achieved/2026-12-27-copilot-plugin-root/`
+- Next action: None — completed and archived.
 
 ## Fix Copilot catalog quality gates and complete official submission
 
