@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+fixture="$(mktemp -d)"
+trap 'rm -rf "$fixture"' EXIT
+git -C "$fixture" init -q
+mkdir -p "$fixture/TaskFlowDocs" "$fixture/.taskflow"
+touch "$fixture/TaskFlowDocs/todo.md" "$fixture/CHANGELOG.md" "$fixture/other.md"
+touch "$fixture/package.json"
+printf '%s\r\n' CHANGELOG.md package.json > "$fixture/.taskflow/release-files"
+export TASKFLOW_SESSION_ID=release-test
+event() {
+  printf '{"hook_event_name":"PreToolUse","session_id":"release-test","tool_name":"apply_patch","cwd":"%s","tool_input":{"command":"%s"}}' "$fixture" "$2" | bash "$HERE/capability-gate" "$1"
+}
+patch='*** Begin Patch\n*** Update File: CHANGELOG.md\n*** End Patch'
+out="$(event codex "$patch")"
+[[ "$out" = *'"permissionDecision":"deny"'* ]] || { echo 'FAIL release without user-request registration allowed'; exit 1; }
+(cd "$fixture" && bash "$HERE/base-document-permit" release-begin >/dev/null)
+request_id="$(printf %s "$TASKFLOW_SESSION_ID" | git hash-object --stdin)"
+mkdir -p "$fixture/child/TaskFlowDocs" "$fixture/child/.taskflow"
+touch "$fixture/child/TaskFlowDocs/todo.md" "$fixture/child/CHANGELOG.md"
+printf 'child\n' > "$fixture/.taskflow/projects"
+printf 'CHANGELOG.md\n' > "$fixture/child/.taskflow/release-files"
+out="$(printf '{"hook_event_name":"PreToolUse","session_id":"release-test","tool_name":"apply_patch","cwd":"%s/child","tool_input":{"command":"%s"}}' "$fixture" "$patch" | bash "$HERE/capability-gate" codex)"
+[[ "$out" = *'"permissionDecision":"deny"'* ]] || { echo 'FAIL another project inherited release authorization'; exit 1; }
+if (cd "$fixture/child" && bash "$HERE/base-document-permit" release-end >/dev/null 2>&1); then echo 'FAIL another project revoked release authorization'; exit 1; fi
+for host in claude codebuddy dsh copilot codex trae gemini; do
+  out="$(event "$host" "$patch")"
+  [ -z "$out" ] || { echo "FAIL $host authorized release edit denied: $out"; exit 1; }
+done
+out="$(event claude '*** Begin Patch\n*** Update File: package.json\n*** End Patch')"
+[[ -z "$out" ]] || { echo 'FAIL declared release metadata denied'; exit 1; }
+out="$(event codex "$patch")"
+[[ -z "$out" ]] || { echo "FAIL Codex authorized release denied: $out"; exit 1; }
+out="$(event trae "$patch")"
+[[ -z "$out" ]] || { echo "FAIL Trae authorized release denied: $out"; exit 1; }
+out="$(printf '{"hook_event_name":"BeforeTool","session_id":"release-test","tool_name":"write_file","cwd":"%s","tool_input":{"file_path":"%s/CHANGELOG.md"}}' "$fixture" "$fixture" | bash "$HERE/capability-gate")"
+[[ -z "$out" ]] || { echo "FAIL Gemini authorized release denied: $out"; exit 1; }
+printf '1\n%s\n' "$(cd "$fixture" && pwd -P)" > "$fixture/.git/taskflow/release-requests/$request_id"
+out="$(event claude "$patch")"
+[[ "$out" = *'"permissionDecision":"deny"'* ]] || { echo 'FAIL expired intent still asks'; exit 1; }
+(cd "$fixture" && bash "$HERE/base-document-permit" release-begin >/dev/null)
+printf '%s\n' ../outside.md > "$fixture/.taskflow/release-files"
+out="$(event claude "$patch")"
+[[ "$out" = *'"permissionDecision":"deny"'* ]] || { echo 'FAIL invalid release scope accepted'; exit 1; }
+printf '%s\n' CHANGELOG.md > "$fixture/.taskflow/release-files"
+out="$(event claude '*** Begin Patch\n*** Update File: CHANGELOG.md\n*** Update File: other.md\n*** End Patch')"
+[[ "$out" = *'"permissionDecision":"deny"'* ]] || { echo 'FAIL mixed release edit was not denied'; exit 1; }
+out="$(event claude '*** Begin Patch\n*** Delete File: CHANGELOG.md\n*** End Patch')"
+[[ "$out" = *'"permissionDecision":"deny"'* ]] || { echo 'FAIL release deletion was not denied'; exit 1; }
+out="$(printf '{"hook_event_name":"PreToolUse","session_id":"other-session","tool_name":"apply_patch","cwd":"%s","tool_input":{"command":"%s"}}' "$fixture" "$patch" | bash "$HERE/capability-gate" claude)"
+[[ "$out" = *'"permissionDecision":"deny"'* ]] || { echo 'FAIL another session inherited release intent'; exit 1; }
+(cd "$fixture" && TASKFLOW_SESSION_ID=other-session bash "$HERE/base-document-permit" release-begin >/dev/null)
+(cd "$fixture" && bash "$HERE/base-document-permit" release-end)
+out="$(event claude "$patch")"
+[[ "$out" = *'"permissionDecision":"deny"'* ]] || { echo 'FAIL ended release still asks'; exit 1; }
+out="$(printf '{"hook_event_name":"PreToolUse","session_id":"other-session","tool_name":"apply_patch","cwd":"%s","tool_input":{"command":"%s"}}' "$fixture" "$patch" | bash "$HERE/capability-gate" claude)"
+[[ -z "$out" ]] || { echo 'FAIL ending one session affected another'; exit 1; }
+echo 'PASS release write gate'

@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Verify withdrawal preserves original work and repository diagnostics catch lost tasks.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+fixture="$1"
+repo="$fixture/base"
+worktree="$fixture/task"
+task=2026-12-01-integrity
+mkdir -p "$repo/TaskFlowDocs/repository-docs"
+git -C "$repo" init -q -b main
+for f in CONTRIBUTING.md CODE_STYLE.md TaskFlowDocs/repository-docs/index.md; do echo fixture > "$repo/$f"; done
+git -C "$repo" add .
+git -C "$repo" -c user.name=fixture -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm base
+git -C "$repo" remote add origin .
+git -C "$repo" update-ref refs/remotes/origin/main HEAD
+git -C "$repo" branch --set-upstream-to=origin/main main >/dev/null
+git -C "$repo" worktree add -qb fix/integrity "$worktree"
+todo="$worktree/TaskFlowDocs/todo.md"
+base="$worktree/TaskFlowDocs/$task"
+id="$(bash "$here/task" intake "preserve original planning documents" --root "$worktree" | awk '/intake OK:/ {print $3}')"
+promote() { bash "$here/task" promote "$id" "$task" "$1" --kind defect --root "$worktree" >/dev/null; }
+withdraw() { bash "$here/task" unpromote "$id" fixture --root "$worktree" > "$fixture/result" 2>&1; }
+preserved() {
+  cp "$todo" "$fixture/before"
+  if withdraw; then echo "unexpected withdrawal: $1"; exit 1; fi
+  cmp "$todo" "$fixture/before"
+  [ -d "$base" ]
+}
+promote large
+cp "$base/plan.md" "$fixture/original-plan"
+cp "$base/spec.md" "$fixture/original-spec"
+echo "user draft" >> "$base/spec.md"
+preserved "changed Spec"
+grep -qx 'user draft' "$base/spec.md"
+mv "$fixture/original-spec" "$base/spec.md"
+mv "$base/spec.md" "$fixture/missing-spec"
+preserved "missing Spec"
+mv "$fixture/missing-spec" "$base/spec.md"
+mkdir "$base/.notes"
+echo research > "$base/.notes/keep"
+preserved "extra hidden directory"
+grep -qx research "$base/.notes/keep"
+mv "$base/.notes" "$fixture/notes"
+cp "$todo" "$fixture/with-fingerprints"
+sed '/^- Initial files:/d' "$fixture/with-fingerprints" > "$todo"
+preserved "original fingerprints unavailable"
+grep -q 'Original file list missing' "$fixture/result"
+mv "$fixture/with-fingerprints" "$todo"
+# An incomplete Todo must not cause a half-withdrawal.
+cp "$todo" "$fixture/valid-todo"
+sed '/^- Next action:/d' "$fixture/valid-todo" > "$todo"
+preserved "invalid Todo"
+cmp "$fixture/original-plan" "$base/plan.md"
+mv "$fixture/valid-todo" "$todo"
+withdraw
+[ ! -e "$base" ]
+promote small
+withdraw
+[ ! -e "$base" ]
+grep -qx -- '- Status: inbox' "$todo"
+
+check_repo() {
+  local result=0
+  bash "$here/repository-check" "$repo" > "$fixture/check" || result=$?
+  if [ "$result" != "$1" ]; then cat "$fixture/check"; exit 1; fi
+}
+printf '# Project plan\n```md\n> Task version: v1\n> Status: planning\n```\n' > "$repo/plan.md"
+printf '# Example\n```md\n## Example\n- ID: TF-example\n- Task: ./\n```\n' > "$repo/todo.md"
+check_repo 0
+grep -q 'Working tree: has changes' "$fixture/check"
+printf '# PRD\n> Task version: v1\n> Status: planning\n' > "$repo/prd.md"
+check_repo 2
+grep -qx 'Misplaced TaskFlow document: prd.md' "$fixture/check"
+mv "$repo/prd.md" "$fixture/prd"
+printf '# Todo\n## Fixture\n- ID: TF-20261201-example\n- Task: ./\n' > "$repo/todo.md"
+check_repo 2
+grep -qx 'Misplaced TaskFlow document: todo.md' "$fixture/check"
+mv "$repo/todo.md" "$fixture/root-todo"
+printf '# Todo\n## Fixture\n- ID: TF-20261201-example\n- Status: promoted\n- Task: `TaskFlowDocs/%s/`\n' "$task" > "$repo/TaskFlowDocs/todo.md"
+check_repo 2
+grep -qx "Todo references missing task directory: TaskFlowDocs/$task" "$fixture/check"
+mkdir "$repo/TaskFlowDocs/$task"
+cp "$fixture/prd" "$repo/TaskFlowDocs/$task/prd.md"
+check_repo 0
+echo "task integrity checks passed"

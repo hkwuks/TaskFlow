@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+# completion-gate — decide whether a task's Plan may be treated as finished.
+#
+# Usage: completion-gate [--approval-only] <task-dir>
+#   exit 0 — the Plan passes
+#   exit 1 — it does not; one line on stderr names the condition that failed
+#
+# Why this exists as its own file, called the way `hooks/archive` already calls
+# `task-id`, rather than as a copy inside each caller: four commands need this
+# answer — `archive` and `task complete` must agree about what "finished" means,
+# and `task state in_progress` and `task progress` need the approval half of it
+# before they touch approved work. Before this file `complete` checked three
+# conditions and `archive` checked none, so the guard held only for whoever
+# chose the stricter entry point: measured 2026-10-22, an emptied `## Approval`,
+# two pending Steps and an unchecked item archived with exit 0 after two
+# hand-edited `> Status: completed` lines.
+#
+# `--approval-only` is the narrower question the two mid-task commands ask: is
+# the current Task version approved? They must not require the Plan to be
+# finished — that is what they are working towards.
+#
+# Every check reads the Plan *as a file*, in one `awk`, with no pipeline. That
+# is not style. These scripts run under `set -o pipefail`, where
+# `printf '%s\n' "$text" | grep -q pattern` fails whenever `$text` is larger
+# than the pipe buffer and the pattern matches early: `grep -q` exits on the
+# first hit, `printf` takes SIGPIPE and dies with 141, and `pipefail` turns a
+# successful match into a failed pipeline. Measured on the pre-existing code: a
+# 111 KB Plan with an unchecked item first in the file was archived 15 times
+# out of 15, and the same shape falsely refused a genuinely approved 39 KB
+# `## Approval` block 16 times out of 200. Reading the file once makes every
+# check exact at any size, and there is no silent-skip path left in the gate.
+#
+# Extensionless, like every other TaskFlow hook, so Claude Code Windows
+# auto-detection never interferes.
+
+set -euo pipefail
+LC_ALL=C
+export LC_ALL
+
+usage="usage: completion-gate [--approval-only] <task-dir>"
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+
+approval_only=0
+if [ "${1:-}" = "--approval-only" ]; then
+  approval_only=1
+  shift
+fi
+[ "$#" -eq 1 ] || { echo "$usage" >&2; exit 1; }
+
+plan="$1/plan.md"
+[ -f "$plan" ] || { echo "plan.md missing; completion not started" >&2; exit 1; }
+
+# The approval half is one line of policy shared with `capability-gate`, which
+# asks the same question from a `PreToolUse` process and cannot source this
+# file. It lives in `approval-check` so there is exactly one implementation;
+# this gate reports its refusal verbatim, so every caller that already matched
+# on "current Task version is not approved" still matches.
+#
+# The approval answer is also the first thing the full check would report, so
+# asking it here rather than inside the `awk` keeps the order callers see — a
+# Plan that is both unapproved and unfinished still fails on the approval.
+bash "$HERE/approval-check" "$plan" || exit 1
+
+# `--approval-only` is the narrower question the two mid-task commands ask (`task
+# state in_progress`, `task progress`): is the current Task version approved?
+# They must not require the Plan to be finished — that is what they are working
+# towards — so the answer is already given above.
+if [ "$approval_only" -eq 1 ]; then exit 0; fi
+
+# A shared task may only close its primary Todo after its own acceptance.
+awk '
+  {
+    raw = $0; sub(/\r$/, "", raw); text = raw
+    for (indent = 0; indent < 3 && substr(text, 1, 1) == " "; indent++) text = substr(text, 2)
+    marker = substr(text, 1, 1); run = 0
+    if (marker == "`" || marker == "~") while (substr(text, run + 1, 1) == marker) run++
+    if (fence != "") { if (marker == fence && run >= fence_len && substr(text, run + 1) ~ /^[[:space:]]*$/) fence = ""; next }
+    if (run >= 3 && (marker != "`" || index(substr(text, run + 1), "`") == 0)) { fence = marker; fence_len = run; next }
+    if (raw ~ /^## /) { inside = 0; if (raw == "## Related Todos") { inside = 1; sections++ }; next }
+    if (inside && raw ~ /^- Primary Todo accepted:/) { fields++; if (raw == "- Primary Todo accepted: yes") accepted++ }
+  }
+  END { if (sections && !(sections == 1 && fields == 1 && accepted == 1)) exit 1 }
+' "$plan" || { echo 'primary Todo acceptance missing in Related Todos; completion not started' >&2; exit 1; }
+
+# Supporting documents cannot carry an unterminated example into completion.
+for doc in prd.md spec.md; do
+  [ -f "$1/$doc" ] || continue
+  bash "$HERE/markdown-field" Check "$1/$doc" >/dev/null || { echo "invalid Markdown fence in $doc" >&2; exit 1; }
+done
+
+# One pass, one process, one read. The conditions are checked in the order the
+# Agent would hit them and the first failure wins, so a Plan with two problems
+# reports the earlier one rather than whichever the reader happened to notice.
+# Approval has already been answered above, so what remains is whether the Plan
+# is finished.
+result="$(awk -v approval_only="$approval_only" '
+  # A Step block is closed only when it says `- Status: done` in column 0. This
+  # is a whitelist, and that is the point: the previous shape listed the three
+  # words that meant unfinished, so every value it did not know about -- a typo,
+  # `completed`, `done (v1)`, an empty value -- counted as finished. Measured
+  # 2026-10-27: all of those archived. `hooks/task progress` has always accepted
+  # exactly `pending|in_progress|done|blocked`, so `done` is the only word that
+  # can mean closed, and reading anything else as closed is the disagreement
+  # this replaces rather than one it repeats.
+  #
+  # Block location mirrors the writer at `hooks/task` -- any `### Step ` with a
+  # number and no trailing word character opens one, and any `### Step ` or
+  # column-0 `## ` closes it. Deliberately NOT filtered to the `## Steps`
+  # section: two archived Plans carry Step blocks under other headings, and a
+  # reader that skipped them would see a different set of Steps than
+  # `task progress` writes to. That is the split this check exists to remove.
+  #
+  # What this still lets through, and knowingly: a Plan with no `### Step` at
+  # all has nothing to be unfinished, so this check passes it. Closing that
+  # needs a rule about whether a Plan must have Steps, which is a different
+  # question with its own arguments; it is not smuggled in here.
+  function flush() {
+    if (instep && !closed) unfinished = 1
+    instep = 0; closed = 0; nstat = 0
+  }
+  BEGIN { bad = 0 }
+  # Fenced Markdown is illustrative text, never task structure.
+  {
+    fence_line = $0
+    sub(/\r$/, "", fence_line)
+    for (indent = 0; indent < 3 && substr(fence_line, 1, 1) == " "; indent++) fence_line = substr(fence_line, 2)
+    marker = substr(fence_line, 1, 1)
+    run = 0
+    if (marker == "`" || marker == "~") {
+      while (substr(fence_line, run + 1, 1) == marker) run++
+    }
+    if (fence != "") {
+      if (marker == fence && run >= fence_len && substr(fence_line, run + 1) ~ /^[[:space:]]*$/) fence = ""
+      next
+    }
+    if (run >= 3 && (marker != "`" || index(substr(fence_line, run + 1), "`") == 0)) {
+      fence = marker; fence_len = run
+      next
+    }
+  }
+  /^## (Skills \/ Tools Used|Plan Review|Verification \/ Review|Change Log|Steps)$/ { if (++sections[$0] > 1) duplicate_section = 1 }
+  /^## / { flush() }
+  /^### Step / {
+    flush()
+    rest = substr($0, 10)
+    if (match(rest, /^[0-9]+/)) {
+      if (substr(rest, RLENGTH + 1, 1) !~ /[A-Za-z0-9_]/) {
+        instep = 1
+        # Named so a refusal can say which block carries two statuses. Without a
+        # number there is nothing to name and nothing to report: the block is not
+        # one `task progress` could have written to.
+        stepnum = substr(rest, 1, RLENGTH)
+        if (++seen_step[stepnum] > 1) duplicate_step = 1
+      }
+    }
+    next
+  }
+  /^[[:space:]]*- \[ \]/ { unchecked = 1 }
+  # Two `- Status:` lines in one block is a Plan that contradicts itself, and the
+  # previous behaviour — last one wins — was a guess dressed as a reading. The
+  # comment that stood here argued reading the last is "the reading a person
+  # makes" because `task progress` replaces rather than appends, so a second line
+  # must be a hand edit. That reasoning is sound about *how* the second line got
+  # there and silent about what it means: the two lines state different statuses
+  # and either could be the intended one, which is a question this gate has no
+  # basis to answer. Measured 2026-10-30: a Plan with `- Status: done` followed by
+  # `- Status: pending` archived, because the reader took the last.
+  #
+  # Refusing costs an author one deletion. Guessing costs a Plan that archived
+  # while it said it was not finished.
+  instep && /^- Status:/ {
+    nstat++
+    if (nstat > 1) dup_step = (dup_step == "") ? stepnum : dup_step ", " stepnum
+    closed = ($0 ~ /^- Status:[[:space:]]*done[[:space:]]*$/)
+  }
+  END {
+    if (fence != "") { print "unclosed Markdown fence"; exit 1 }
+    flush()
+    if (approval_only) { exit 0 }
+    # Checked before `unchecked` and `unfinished`, because it is the one failure
+    # whose remedy is different in kind: the others say "finish the work", this
+    # says "the document states two things, delete one".
+    if (duplicate_section) { print "Plan has duplicate reserved sections"; bad = 1 }
+    else if (duplicate_step) { print "Plan has duplicate Step numbers"; bad = 1 }
+    else if (dup_step != "") { print "Plan has more than one - Status: line in Step " dup_step; bad = 1 }
+    else if (unchecked)  { print "Plan has unchecked items"; bad = 1 }
+    else if (unfinished) { print "Plan has unfinished Steps"; bad = 1 }
+    exit bad
+  }
+' "$plan")" || { printf '%s\n' "$result" >&2; exit 1; }
+
+# Evidence referenced by an approved research task must still be available
+# when either completion entry point archives it. Mid-task callers exit above.
+prd="$1/prd.md"
+if [ -f "$prd" ] && grep -Eq '^## Research Evidence[[:space:]]*$' "$prd"; then
+  bash "$HERE/research-evidence" "$1" || exit 1
+fi
+if [ -f "$prd" ]; then bash "$HERE/research-delivery" complete "$1" || exit 1; fi
+# Validate actual evidence after ordinary completion conditions and before either
+# entry point writes status or moves the task.
+bash "$HERE/repository-rule-checks" complete "$(dirname "$(dirname "$1")")" "$1" || exit 1
+
+exit 0

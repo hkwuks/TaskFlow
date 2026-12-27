@@ -1,0 +1,174 @@
+# Shared by task-run and the parent view. Caller supplies root and HERE.
+source "$HERE/project-scope"
+blocked() { printf '%s\n' "$*" >&2; exit 3; }
+invalid() { printf '%s\n' "$*" >&2; exit 2; }
+
+run_project() {
+  taskflow_project_resolve "$1" "${2:-auto}" || blocked "${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}"
+  [ -n "$TASKFLOW_PROJECT_GIT_ROOT" ] || invalid 'Select a Git task checkout.'
+  root="$TASKFLOW_PROJECT_ROOT"
+  run_worktree="$TASKFLOW_PROJECT_GIT_ROOT"
+  run_scope="$TASKFLOW_PROJECT_RELATIVE"
+}
+
+# Refuse indirect components before reading records or publishing new ones.
+direct_path() {
+  local current="$1" part
+  shift
+  for part in "$@"; do
+    current="$current/$part"
+    [ ! -L "$current" ] || return 1
+  done
+}
+resolve_todo() {
+  local id="$1" entry rel
+  [[ "$id" =~ ^(TF|T)-[0-9]{8}-[A-Za-z0-9]+$ ]] || invalid 'Supply the exact local Todo ID (or the promoted Issue reference ID).'
+  direct_path "$root" TaskFlowDocs todo.md || blocked 'Indirect Todo path.'
+  entry="$(bash "$HERE/task" get "$id" --root "$root")" || blocked "Unknown Todo: $id"
+  todo_state="$(sed -n 's/^- Status: //p' <<< "$entry")"
+  rel="$(sed -n 's|^- Task: `TaskFlowDocs/\([^`]*\)/`$|\1|p' <<< "$entry")"
+  task="${rel#achieved/}"
+  bash "$HERE/task-id" "$task" >/dev/null || blocked 'Todo has no unique task directory.'
+  if [ "$rel" = "$task" ]; then
+    direct_path "$root" TaskFlowDocs "$task" plan.md || blocked 'Indirect task path.'
+  else
+    [ "$rel" = "achieved/$task" ] && direct_path "$root" TaskFlowDocs achieved "$task" plan.md || blocked 'Invalid archived task path.'
+  fi
+  base="$root/TaskFlowDocs/$rel"
+  [ -f "$base/plan.md" ] || blocked 'Linked Plan is unavailable in this checkout.'
+}
+linked_roots() {
+  local field snapshot
+  roots=()
+  # Finish the Git listing before reading it. Process substitution can leave an
+  # incomplete list indistinguishable from a missing checkout.
+  snapshot="$(mktemp)" || return 1
+  if ! git -C "$1" worktree list --porcelain -z > "$snapshot"; then
+    rm -f -- "$snapshot"
+    return 1
+  fi
+  while IFS= read -r -d '' field; do
+    case "$field" in 'worktree '*) roots+=("${field#worktree }");; esac
+  done < "$snapshot"
+  rm -f -- "$snapshot"
+  [ "${#roots[@]}" -gt 0 ]
+}
+related_links() {
+  awk -v role="$1" '
+    { sub(/\r$/, ""); text=$0; sub(/^ ? ? ?/, "", text)
+      mark=substr(text,1,1); n=0
+      if (mark==sprintf("%c",96) || mark=="~") while(substr(text,n+1,1)==mark) n++
+      if (fence!="") {
+        if (mark==fence && n>=width && substr(text,n+1) ~ /^[[:space:]]*$/) fence=""
+        next
+      }
+      if (n>=3 && (mark=="~" || index(substr(text,n+1),mark)==0)) {fence=mark; width=n; next}
+    }
+    /^## / {inside=($0=="## Related Tasks"); if(inside) blocks++; next}
+    inside && index($0,"- " role ": ")==1 {
+      line=substr($0,length(role)+5); gsub(sprintf("%c",96),"",line)
+      sub(/^[[:space:]]+/,"",line); sub(/[[:space:]]+$/,"",line)
+      if (line=="" || line=="None") next
+      if (role!="Children") {print line; next}
+      count=split(line,paths,/[[:space:],]+/)
+      for(i=1;i<=count;i++) if(paths[i]!="") print paths[i]
+    }
+    END { if (fence!="" || blocks>1) exit 3 }
+  ' "$2"
+}
+# Parse the named parent and the version the child reviewed.
+parent_reference() {
+  [[ "$1" =~ ^TaskFlowDocs/(achieved/)?([a-z0-9-]+)/?[[:space:]]+\(Task[[:space:]]version:[[:space:]](v[1-9][0-9]*)\)$ ]] || return 1
+  parent_name="${BASH_REMATCH[2]}"; parent_basis="${BASH_REMATCH[3]}"
+  bash "$HERE/task-id" "$parent_name" >/dev/null
+}
+same_parent_docs() {
+  local left="$1" right="$2" doc
+  for doc in plan.md prd.md spec.md; do
+    direct_path "$left" "$doc" && direct_path "$right" "$doc" || return 1
+    if [ -e "$left/$doc" ] || [ -e "$right/$doc" ]; then
+      [ -f "$left/$doc" ] && [ -f "$right/$doc" ] &&
+        cmp -s -- "$left/$doc" "$right/$doc" || return 1
+    fi
+  done
+}
+parent_current() {
+  local dir="$1" root="$2" reference binding prefix plan current root_candidate peer named='' named_count=0 checkout_root
+  local roots=() live=() archived=() peers=() live_count=0 archive_count=0
+  reference="$(related_links Parent "$dir/plan.md")" || blocked 'Invalid parent relationship.'
+  parent_basis=-; parent_gitdir=''
+  [ -n "$reference" ] || return 0
+  parent_reference "$reference" || blocked 'Record a unique versioned parent relationship.'
+  binding="$(related_links 'Parent checkout' "$dir/plan.md")" || blocked 'Invalid parent checkout binding.'
+  if [ -n "$binding" ]; then
+    case "$binding" in *$'\n'*) blocked 'Record only one Parent checkout.' ;; /*|[A-Za-z]:/*) ;; *) blocked 'Parent checkout must be absolute.' ;; esac
+    taskflow_project_resolve "$binding" exact && [ -n "$TASKFLOW_PROJECT_GIT_ROOT" ] &&
+      [ "$TASKFLOW_PROJECT_RELATIVE" = "$run_scope" ] ||
+      blocked 'Parent checkout must be the selected project in an available linked worktree.'
+    binding="$TASKFLOW_PROJECT_ROOT"
+  fi
+  linked_roots "$root" || blocked 'Cannot enumerate linked worktrees.'
+  for checkout_root in "${roots[@]}"; do
+    root_candidate="$checkout_root${run_scope:+/$run_scope}"
+    [ -d "$root_candidate" ] || continue
+    taskflow_project_resolve "$root_candidate" exact 2>/dev/null && [ "$TASKFLOW_PROJECT_GIT_ROOT" = "$checkout_root" ] || continue
+    for prefix in TaskFlowDocs TaskFlowDocs/achieved; do
+      plan="$root_candidate/$prefix/$parent_name/plan.md"
+      [ -f "$plan" ] || continue
+      direct_path "$root_candidate" TaskFlowDocs achieved &&
+        direct_path "$root_candidate/$prefix" "$parent_name" plan.md || blocked 'Indirect parent path.'
+      if [ "$prefix" = TaskFlowDocs ]; then
+        live+=("$root_candidate"); live_count=$((live_count+1))
+      else
+        archived+=("$root_candidate"); archive_count=$((archive_count+1))
+      fi
+    done
+  done
+  if [ "$live_count" -gt 0 ]; then
+    prefix=TaskFlowDocs; peers=("${live[@]}")
+  elif [ "$archive_count" -gt 0 ]; then
+    prefix=TaskFlowDocs/achieved; peers=("${archived[@]}")
+  else
+    blocked 'The parent Plan is unavailable in the linked worktrees.'
+  fi
+
+  # Git lists the primary checkout first. Identical archives can share that
+  # snapshot. Live documents use a named owner or the explicit checkout.
+  local checkout="${peers[0]}" resolved matched=no ref
+  for peer in "${peers[@]}"; do
+    if [ "$peer" = "$binding" ]; then checkout="$peer"; matched=yes; fi
+    if [ "$live_count" -gt 1 ] && [ -z "$binding" ]; then
+      ref="$(git -C "$peer" symbolic-ref --quiet HEAD)" || continue
+      if [ "${ref##*/}" = "$parent_name" ]; then named="$peer"; named_count=$((named_count+1)); fi
+    fi
+  done
+  [ -z "$binding" ] || [ "$matched" = yes ] ||
+    blocked 'The bound Parent checkout does not contain the current parent. Review its active location.'
+  if [ "$live_count" -gt 1 ] && [ "$named_count" -eq 1 ]; then checkout="$named"; fi
+  resolved="$checkout/$prefix/$parent_name/plan.md"
+  for peer in "${peers[@]}"; do
+    [ "$peer" != "$checkout" ] || continue
+    same_parent_docs "${resolved%/*}" "$peer/$prefix/$parent_name" ||
+      blocked "Conflicting parent documents in $checkout and $peer. Review the parent before execution."
+  done
+  if [ "$live_count" -gt 1 ] && [ -z "$binding" ] && [ "$named_count" -ne 1 ]; then
+    blocked 'Multiple live parent checkouts have no unique owner. Record the verified Parent checkout in Related Tasks.'
+  fi
+  current="$(bash "$HERE/markdown-field" 'Task version' "$resolved")" || blocked 'Cannot verify parent version.'
+  [ "$current" = "$parent_basis" ] || blocked "Review child against current parent $current."
+  direct_path "${resolved%/*}" prd.md &&
+    bash "$HERE/completion-gate" --approval-only "${resolved%/*}" >/dev/null ||
+    blocked 'The current parent version has no valid approval.'
+  parent_gitdir="$(git -C "$checkout" rev-parse --absolute-git-dir)" ||
+    blocked 'Parent worktree metadata is unavailable.'
+}
+# One latest revision per window, ordered by window. Outstanding work comes first.
+list_records() {
+  local base="$1" version="$2" file
+  direct_path "$base" runs "$version" || return 3
+  for file in "$base/runs/$version"/*.tsv; do
+    [ ! -L "$file" ] || return 3
+    [ -f "$file" ] || continue
+    tail -n 1 "$file" || return 3
+  done | awk -F '\t' '{sub(/\r$/, "")} NF!=7 {exit 3} $3=="partial" {print; next} {done[++n]=$0} END {for(i=1;i<=n;i++) print done[i]}'
+}

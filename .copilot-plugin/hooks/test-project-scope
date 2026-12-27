@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+[ "$#" -eq 1 ] || exit 2
+fixture="$1"
+repo="$fixture/shared repo"
+fresh="$fixture/fresh repo"
+mkdir -p "$repo/plain/deep" "$repo/Bench Mark/deep" "$repo/Analysis/deep" \
+  "$repo/legacy/deep" "$repo/nested/deep" "$fresh/deep" "$repo/.taskflow"
+printf 'reserved for another configuration\n' > "$repo/.taskflow/other"
+git init -q "$repo"
+git init -q "$repo/nested"
+git init -q "$fresh"
+for project in "$repo" "$repo/Bench Mark" "$repo/Analysis" "$repo/legacy" "$repo/nested"; do
+  mkdir -p "$project/TaskFlowDocs"
+  printf '# Todo\n' > "$project/TaskFlowDocs/todo.md"
+done
+
+fail() { printf 'FAIL project scope: %s\n' "$*" >&2; exit 1; }
+source "$HERE/project-scope"
+host_event() {
+  local event="$1" tool="$2" location="$3"
+  location="${location//\\/\\\\}"
+  location="${location//\"/\\\"}"
+  printf '{"hook_event_name":"%s","cwd":"%s","session_id":"scope-fixture"}\n' "$event" "$location" |
+    AI_AGENT=codex bash "$HERE/$tool"
+}
+index_at() { [ -f "$1/TaskFlowDocs/repository-docs/index.md" ]; }
+
+# A cache removed during an upgrade leaves an unusable but recognizable driver.
+legacy_driver="bash '$fixture/removed cache/merge-todo' %O %A %B"
+git -C "$repo" config --local merge.taskflow-todo.driver "$legacy_driver"
+common="$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)"
+: > "$common/config.lock"
+host_event SessionStart session-start "$repo/plain/deep" > "$fixture/locked.out"
+grep -F 'Todo merge driver is unavailable' "$fixture/locked.out" >/dev/null ||
+  fail 'starting with a broken driver under a config lock did not give a repair hint'
+grep -F 'additionalContext' "$fixture/locked.out" >/dev/null ||
+  fail 'a broken driver interrupted the startup context'
+[ "$(git -C "$repo" config --local --get merge.taskflow-todo.driver)" = "$legacy_driver" ] ||
+  fail 'a locked Git config was changed'
+rm -- "$common/config.lock"
+
+host_event SessionStart session-start "$repo/plain/deep" > "$fixture/root.out"
+driver_copy="$common/taskflow/merge-todo"
+cmp -s "$HERE/merge-todo" "$driver_copy" || fail 'the common Git directory did not receive the driver'
+installed="$(git -C "$repo" config --local --get merge.taskflow-todo.driver)"
+[[ "$installed" == *'--git-common-dir'* && "$installed" != *"$fixture/removed cache"* ]] ||
+  fail 'Git did not switch to a cache independent command'
+if grep -Fq 'Todo merge driver is unavailable' "$fixture/root.out"; then
+  fail 'a successful repair still reported the stale driver'
+fi
+printf '# prior driver version\n' > "$driver_copy"
+host_event SessionStart session-start "$repo/plain/deep" > "$fixture/refreshed.out"
+cmp -s "$HERE/merge-todo" "$driver_copy" || fail 'a new plugin run did not refresh the common copy'
+index_at "$repo" || fail 'starting in a plain child missed the existing root project'
+[ ! -e "$repo/plain/deep/TaskFlowDocs" ] || fail 'created an index in a plain child'
+
+printf 'Bench Mark\nAnalysis\n' > "$repo/.taskflow/projects"
+for name in 'Bench Mark' Analysis; do
+  host_event SessionStart session-start "$repo/$name/deep" > "$fixture/$name.out"
+  index_at "$repo/$name" || fail "missed the declared project $name"
+  [ ! -e "$repo/$name/deep/TaskFlowDocs" ] || fail "created a second index below $name"
+done
+host_event UserPromptSubmit prompt-reminder "$repo/Bench Mark/deep" > "$fixture/prompt.out"
+grep -F 'Bench Mark' "$fixture/prompt.out" >/dev/null || fail 'prompt did not identify its selected project'
+git -C "$repo" check-attr merge -- 'Bench Mark/TaskFlowDocs/todo.md' |
+  grep -F 'merge: taskflow-todo' >/dev/null || fail 'the scoped Todo lost its merge driver'
+git -C "$repo" check-ignore -- 'Bench Mark/TaskFlowDocs/2026-12-10-test/sessions.md' >/dev/null ||
+  fail 'the scoped session file is not excluded from Git'
+printf '# Repository rules\n\n## TaskFlow required checks\n\n- hosts: codex\n' > "$repo/CONTRIBUTING.md"
+printf '# Project rules\n\n## TaskFlow required checks\n\n- data: reviewed\n' > "$repo/Bench Mark/CONTRIBUTING.md"
+plan="$repo/Bench Mark/TaskFlowDocs/2026-12-10-test"
+mkdir -p "$plan"
+cat > "$plan/plan.md" <<'PLAN'
+# Plan
+
+## Repository Rule Checks
+
+- hosts: applies
+- hosts/codex: Step 1 | Check the repository hook.
+- data: applies
+- data/reviewed: Step 1 | Review the scoped data.
+
+## Steps
+
+### Step 1 — Verify both policies
+PLAN
+bash "$HERE/repository-rule-checks" approve "$repo/Bench Mark" "$plan" >/dev/null ||
+  fail 'the project did not inherit repository checks'
+sed '/^- hosts\/codex:/d' "$plan/plan.md" > "$fixture/incomplete-plan"
+cp "$fixture/incomplete-plan" "$plan/plan.md"
+if bash "$HERE/repository-rule-checks" approve "$repo/Bench Mark" "$plan" > "$fixture/rules.out" 2>&1; then
+  fail 'approved a project task that skipped the Git repository check'
+fi
+grep -F 'Missing verification method and Step for hosts/codex' "$fixture/rules.out" >/dev/null ||
+  fail 'missing shared check did not identify its source requirement'
+json_repo="$(git -C "$repo" rev-parse --show-toplevel)"
+printf '{"hook_event_name":"PreToolUse","tool_name":"Write","cwd":"%s","tool_input":{"file_path":"Bench Mark/example.txt"}}\n' "$json_repo" |
+  bash "$HERE/base-write-gate" > "$fixture/guard.out"
+grep -F '"permissionDecision":"deny"' "$fixture/guard.out" >/dev/null || fail 'base checkout guard missed the child project'
+printf '{"hook_event_name":"PreToolUse","tool_name":"Write","cwd":"%s","tool_input":{"file_path":"Bench Mark/TaskFlowDocs/todo.md"}}\n' "$json_repo" |
+  bash "$HERE/base-write-gate" > "$fixture/guard.out"
+[ ! -s "$fixture/guard.out" ] || fail 'the child project lost its direct Todo exception'
+
+host_event SessionStart session-start "$repo/nested/deep" > "$fixture/nested.out"
+index_at "$repo/nested" || fail 'did not resolve the independent Git repository'
+
+before="$(git -C "$repo" hash-object "$repo/legacy/TaskFlowDocs/todo.md")"
+printf 'legacy\n' > "$repo/.taskflow-projects"
+host_event SessionStart session-start "$repo/legacy/deep" > "$fixture/legacy.out"
+grep -F 'legacy/TaskFlowDocs' "$fixture/legacy.out" >/dev/null || fail 'legacy conflict was not reported'
+taskflow_project_resolve "$repo/Analysis/deep" && [ "$TASKFLOW_PROJECT_RELATIVE" = Analysis ] ||
+  fail 'the old declaration overrode the current project file'
+[[ "$TASKFLOW_PROJECT_WARNINGS" = *'.taskflow-projects'* ]] ||
+  fail 'a superseded declaration was not reported'
+[ "$(git -C "$repo" hash-object "$repo/legacy/TaskFlowDocs/todo.md")" = "$before" ] || fail 'changed a legacy Todo'
+[ ! -e "$repo/legacy/TaskFlowDocs/repository-docs" ] || fail 'adopted a legacy project'
+
+host_event SessionStart session-start "$fresh/deep" > "$fixture/fresh.out"
+grep -F 'not started in this repository' "$fixture/fresh.out" >/dev/null || fail 'first-use guidance was lost'
+[ ! -e "$fresh/TaskFlowDocs" ] && [ ! -e "$fresh/deep/TaskFlowDocs" ] || fail 'startup initialized an unregistered repository'
+printf 'deep\n' > "$fresh/.taskflow-projects"
+if taskflow_project_resolve "$fresh/deep"; then fail 'used a legacy-only declaration for current work'; fi
+[[ "$TASKFLOW_PROJECT_ERROR" = *'.taskflow-projects'*'.taskflow/projects'* ]] ||
+  fail 'the legacy-only diagnostic did not give the migration path'
+host_event SessionStart session-start "$fresh/deep" > "$fixture/migration.out" || true
+grep -F '.taskflow/projects' "$fixture/migration.out" >/dev/null ||
+  fail 'the startup entry did not report migration'
+[ ! -e "$fresh/TaskFlowDocs" ] && [ ! -e "$fresh/deep/TaskFlowDocs" ] ||
+  fail 'startup wrote documents before migration'
+
+printf 'not a directory\n' > "$fresh/.taskflow"
+if taskflow_project_resolve "$fresh"; then fail 'accepted a non-directory .taskflow path'; fi
+[[ "$TASKFLOW_PROJECT_ERROR" = *'directory'*'.taskflow'* ]] || fail 'did not identify the invalid configuration directory'
+rm -- "$fresh/.taskflow"
+mkdir -p "$fresh/.taskflow/projects"
+if taskflow_project_resolve "$fresh"; then fail 'accepted a directory as the project declaration'; fi
+[[ "$TASKFLOW_PROJECT_ERROR" = *'regular'*'.taskflow/projects'* ]] || fail 'did not identify the invalid project declaration'
+
+TASKFLOW_REPO_ROOT="$repo" TASKFLOW_PHASE=design bash "$HERE/repository-docs-context" > "$fixture/roadmap.out"
+! grep -E 'Missing catalog entries:.*ROADMAP\.md' "$fixture/roadmap.out" || fail 'missing optional roadmap was reported'
+printf '# Roadmap\n' > "$repo/ROADMAP.md"
+TASKFLOW_REPO_ROOT="$repo" TASKFLOW_PHASE=design bash "$HERE/repository-docs-context" > "$fixture/roadmap.out"
+grep -E 'Read authoritative sources:.*ROADMAP\.md' "$fixture/roadmap.out" >/dev/null || fail 'existing roadmap was not routed'
+
+printf 'nested\n' >> "$repo/.taskflow/projects"
+host_event SessionStart session-start "$repo/plain" > "$fixture/invalid.out" || true
+grep -F 'different Git repository' "$fixture/invalid.out" >/dev/null || fail 'cross-repository declaration was accepted'
+
+printf 'PASS project scope and roadmap routing\n'

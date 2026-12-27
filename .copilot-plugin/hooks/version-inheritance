@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+# List the old version's identifiable obligations and verify their disposition.
+set -euo pipefail
+export LC_ALL=C
+
+fail() { printf 'Version inheritance: %s\n' "$*" >&2; exit 1; }
+[ "$#" -eq 2 ] || fail 'Usage: version-inheritance snapshot|approve|protect TASK-DIR'
+mode="$1"; dir="$2"; plan="$dir/plan.md"
+here="$(cd "$(dirname "$0")" && pwd)"
+files=()
+for name in prd.md spec.md plan.md; do
+  [ ! -L "$dir/$name" ] || fail "Use a direct path for $name."
+  if [ -f "$dir/$name" ]; then files+=("$dir/$name"); fi
+done
+[ -f "$plan" ] || fail 'Plan is missing.'
+
+markdown_scan='
+  {
+    sub(/\r$/, "")
+    sub(/[ \t]+$/, "")
+    description = $0
+    sub(/^ ? ? ?/, "", description)
+    marker = substr(description, 1, 1); n = 0
+    if (marker == sprintf("%c", 96) || marker == "~")
+      while (substr(description, n + 1, 1) == marker) n++
+    if (fence != "") {
+      if (marker == fence && n >= width && substr(description, n + 1) ~ /^[[:space:]]*$/) fence = ""
+      next
+    }
+    if (n >= 3 && (marker == "~" || index(substr(description, n + 1), marker) == 0)) {
+      fence = marker; width = n; next
+    }
+  }
+'
+
+if [ "$mode" = snapshot ]; then
+  awk '
+    function flush_step() {
+      if (step_line) printf "- plan.md:%d | %s%s\n", step_line, step, (status == "" ? "" : " [" status "]")
+      if (step_items != "") printf "%s", step_items
+      step_line = 0; status = ""; step_items = ""
+    }
+    FNR == 1 {
+      flush_step()
+      fence = ""; heading = ""; name = FILENAME
+      sub(/^.*\//, "", name)
+    }
+  '"$markdown_scan"'
+    name == "plan.md" {
+      if (/^## / || /^### /) flush_step()
+      if (/^### Step [1-9][0-9]*([[:space:]:]|$)/) { step_line = FNR; step = $0 }
+      if (step_line && /^- Status: /) status = substr($0, 11)
+      if (step_line && (/^- Acceptance: .+/ || /^[ \t]+- \[[ xX]\] .+/))
+        step_items = step_items sprintf("- plan.md:%d | %s\n", FNR, $0)
+      next
+    }
+    /^## / {
+      heading = ""
+      if ($0 !~ /^## (Task Kind|Background \/ Confirmed Facts|External Facts|Open Questions|Change Log|Version History|Related Tasks)$/) {
+        heading = $0
+        heading_line = FNR
+        emitted = 0
+      }
+      next
+    }
+    heading != "" && $0 !~ /^[[:space:]]*$/ && $0 !~ /^<!--/ {
+      if (!emitted) {
+        printf "- %s:%d | %s\n", name, heading_line, heading
+        emitted = 1
+      }
+      if ($0 ~ /^(- |\* |[0-9]+[.)] )[^[:space:]]/)
+        printf "- %s:%d | %s\n", name, FNR, $0
+    }
+    END { flush_step() }
+  ' "${files[@]}"
+  exit
+fi
+
+[[ "$mode" = approve || "$mode" = protect ]] || fail 'Unknown check mode.'
+current="$(bash "$here/markdown-field" 'Task version' "$plan")" || exit 1
+archive=''
+for meta in "$dir"/old/v*/version.md; do
+  [ -f "$meta" ] || continue
+  awk -v version="$current" '{sub(/\r$/, "")} $0 == ("> Superseded by: " version) { found = 1 } END { exit !found }' "$meta" || continue
+  [ -z "$archive" ] || fail "Several old versions claim to precede $current."
+  archive="$meta"
+done
+if [ -z "$archive" ] || ! grep -Eq '^## Inheritance Baseline[[:space:]]*$' "$archive"; then
+  if [ "$mode" = approve ] && awk "$markdown_scan"'
+    /^## Version Inheritance$/ { found = 1 }
+    END { exit !found }
+  ' "$plan"; then
+    fail 'The Plan refers to inheritance but has no previous version baseline.'
+  fi
+  exit 0
+fi
+[ "$mode" != protect ] || fail "Finish reviewing $current before opening another version. Revise the pending Plan in place."
+old_dir="${archive%/*}"
+[ ! -L "$dir" ] && [ ! -L "$dir/old" ] && [ ! -L "$old_dir" ] &&
+  [ ! -L "$archive" ] || fail 'Use direct paths for the version archive.'
+for name in prd.md spec.md plan.md; do
+  [ ! -L "$old_dir/$name" ] || fail "Use a direct old version path for $name."
+done
+
+problem="$(awk -v previous="$old_dir" '
+  function fail(message) { print message; failed = 1; exit 1 }
+  function useful(value) {
+    return value ~ /[^[:space:]]/ && value !~ /^[[:punct:][:space:]]+$|^<[^>]+>$/ &&
+      tolower(value) !~ /^(todo|tbd|pending|unknown|待定|待补)[.]?$/
+  }
+  function old_source(key, parts, source, i, row, exists) {
+    split(key, parts, ":")
+    source = previous "/" parts[1]
+    i = 0
+    while ((getline row < source) > 0 && ++i <= parts[2]) {
+      if (i == parts[2] && row ~ /[^[:space:]]/) { exists = 1; break }
+    }
+    close(source)
+    return exists
+  }
+  FNR == 1 {
+    if (fence != "") fail("Unclosed Markdown fence in " name ".")
+    section = ""; heading = ""; name = FILENAME
+    sub(/^.*\//, "", name)
+  }
+'"$markdown_scan"'
+  /^## / {
+    section = $0
+    if (FILENAME == ARGV[1] && section == "## Inheritance Baseline") baselines++
+    if (name == "plan.md" && section == "## Version Inheritance") maps++
+  }
+  FILENAME == ARGV[1] {
+    if (section == "## Inheritance Baseline" && $0 ~ /^- (prd|spec|plan)\.md:[1-9][0-9]* [|] /) {
+      key = $2
+      if (key in obligations) fail("Repeated baseline item " key ".")
+      obligations[key] = 1
+      total++
+    }
+    next
+  }
+  /^##+ / {
+    heading = $0
+    sub(/^##+ /, "", heading)
+    if (name == "plan.md" && section ~ /^## (Approval|Version Inheritance|Skills \/ Tools Used|Version History)$/) {
+      heading = ""
+      next
+    }
+    headings[name, heading]++
+    next
+  }
+  heading != "" && $0 ~ /[^[:space:]]/ && $0 !~ /^<!--/ {
+    content[name, heading] = 1
+  }
+  name == "plan.md" && section == "## Version Inheritance" && /^- Replaced scope: / {
+    if (++scopes != 1 || !useful(substr($0, 19)))
+      fail("Give a single reason and scope for replacing the old direction.")
+    next
+  }
+  name == "plan.md" && section == "## Version Inheritance" && $0 !~ /^[[:space:]]*$/ {
+    fields = split(substr($0, 3), mapping, " [|] ")
+    key = mapping[1]
+    if ($0 !~ /^- / || key !~ /^(prd|spec|plan)\.md:[1-9][0-9]*$/ || key in decisions)
+      fail("Malformed or repeated disposition at line " FNR ".")
+    if (!(key in obligations) && !old_source(key))
+      fail("Supplemental item does not point to the archived source: " key ".")
+    kind = mapping[2]
+    if (kind == "deferred" || kind == "retired") {
+      if (fields != 3 || !useful(mapping[3])) fail("Give a condition or reason for " key ".")
+    } else if (kind == "retained" || kind == "revised") {
+      if ((kind == "retained" && fields != 3) ||
+          (kind == "revised" && (fields != 4 || !useful(mapping[4]))) ||
+          mapping[3] !~ /^(prd|spec|plan)\.md#[^[:space:]]/)
+        fail("Point " key " to a current heading and explain revisions.")
+      delimiter = index(mapping[3], "#")
+      document[key] = substr(mapping[3], 1, delimiter - 1)
+      target[key] = substr(mapping[3], delimiter + 1)
+    } else {
+      fail("Use retained, revised, deferred, or retired for " key ".")
+    }
+    decisions[key] = kind
+  }
+  END {
+    if (failed) exit 1
+    if (fence != "") fail("Unclosed Markdown fence in " name ".")
+    if (baselines != 1 || !total) fail("The previous version has an incomplete inheritance baseline.")
+    if (maps != 1) fail("Add one ## Version Inheritance section for the previous approved version.")
+    for (key in obligations)
+      if (!(key in decisions) && !scopes) fail("Explain what happened to " key ".")
+    for (key in target)
+      if (headings[document[key], target[key]] != 1 || !content[document[key], target[key]])
+        fail("Point " key " to a unique heading with content in the current " document[key] ".")
+  }
+' "$archive" "${files[@]}")" || fail "$problem"

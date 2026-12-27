@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# Sourced by reuse-worktree while it holds the same per-worktree ledger lock.
+source "$(dirname "${BASH_SOURCE[0]}")/worktree-archive"
+owner_fail() { printf 'TaskFlow ownership: %s\n' "$*" >&2; return 1; }
+owner_identity() {
+  owner_id="${TASKFLOW_SESSION_ID:-${CODEX_THREAD_ID:-${CLAUDE_CODE_SESSION_ID:-}}}"
+  [[ "$owner_id" =~ ^[a-zA-Z0-9._:-]+$ ]] || owner_fail 'Supply a stable identity for this session: export TASKFLOW_SESSION_ID=<unique-session-id>; bash <plugin>/hooks/worktree-owner claim --root <worktree>, then retry.'
+}
+owner_load() {
+  case "$root$gitdir" in *$'\n'*|*$'\r'*) return 1 ;; esac
+  receipt="$gitdir/taskflow/ownership"
+  branch="$(git -C "$root" symbolic-ref --quiet HEAD)" || branch=@detached
+  head="$(git -C "$root" rev-parse --verify 'HEAD^{commit}')" || return 1
+  members=(); trusted=no; state=unknown; observed=absent; owner_reason=missing-record
+  [ ! -L "$gitdir/taskflow" ] && [ ! -L "$receipt" ] || return 1
+  [ -e "$receipt" ] || return 0
+  [ -f "$receipt" ] || return 1
+  observed="$(git -C "$root" hash-object --no-filters "$receipt")" || return 1
+  local schema saved_dir saved_root saved_branch saved_head generation line ended=no
+  {
+    IFS= read -r schema && IFS= read -r saved_dir && IFS= read -r saved_root &&
+      IFS= read -r saved_branch && IFS= read -r saved_head && IFS= read -r trusted &&
+      IFS= read -r generation || return 1
+    [ "$schema" = taskflow-ownership-v1 ] && [[ "$trusted" =~ ^(yes|no)$ ]] &&
+      [[ "$saved_head" =~ ^[0-9a-f]{40,64}$ ]] && [ -n "$generation" ] || return 1
+    while IFS= read -r line || [ -n "$line" ]; do
+      [ "$ended" = no ] || return 1
+      if [ "$line" = '=end' ]; then ended=yes; continue; fi
+      [[ "$line" =~ ^[a-zA-Z0-9._:-]+$ ]] || return 1
+      members+=("$line")
+    done
+    [ "$ended" = yes ] || return 1
+  } < "$receipt"
+  [ "$observed" = "$(git -C "$root" hash-object --no-filters "$receipt")" ] || return 1
+  owner_reason=''
+  if [ "$saved_dir" = "$gitdir" ] && [ "$saved_root" = "$root" ] &&
+    [ "$branch" = @detached ] && [ "$saved_head" = "$head" ] &&
+    [ "$trusted" = yes ] && [ -z "${members[*]-}" ] &&
+    worktree_archive_park_matches "$gitdir" "$saved_branch" "$head"; then
+    state=released
+  elif [ "$saved_dir" != "$gitdir" ] || [ "$saved_branch" != "$branch" ]; then
+    state=stale; trusted=no; owner_reason=worktree-identity-changed
+  elif [ "$saved_root" != "$root" ]; then
+    # A Git move can preserve an existing release, but cannot establish one.
+    if [ "$trusted" = yes ] && [ -z "${members[*]-}" ] && [ "$saved_head" = "$head" ] &&
+      [[ "$saved_root" = /* || "$saved_root" = [A-Za-z]:/* ]] &&
+      [ ! -e "$saved_root" ] && [ ! -L "$saved_root" ] &&
+      git -C "$root" worktree list --porcelain | grep -Fx -- "worktree $root" >/dev/null; then
+      state=released
+    else
+      state=stale; trusted=no; owner_reason=worktree-location-changed
+    fi
+  elif [ -n "${members[*]-}" ]; then state=occupied
+  elif [ "$saved_head" != "$head" ]; then state=stale; trusted=no; owner_reason=head-changed
+  elif [ "$trusted" = yes ]; then state=released
+  else owner_reason=untrusted-release
+  fi
+}
+owner_save() {
+  local tmp
+  tmp="$(mktemp "$gitdir/taskflow/owner.XXXXXXXX")" || return 1
+  {
+    printf '%s\n' taskflow-ownership-v1 "$gitdir" "$root" "$branch" "$head" "$trusted" "${tmp##*/}" &&
+      { [ "$#" -eq 0 ] || printf '%s\n' "$@"; } && printf '=end\n'
+  } > "$tmp" && mv -f "$tmp" "$receipt" || { rm -f "$tmp"; return 1; }
+}
+owner_join() {
+  local confirmed="$1" member
+  if [ "$state" = stale ] && [ -n "${members[*]-}" ]; then
+    owner_fail 'Stale identity with recorded sessions; inspect before use.'; return 1
+  fi
+  if [ "$confirmed" = yes ]; then trusted=yes; fi
+  # Refresh the observation on each write, including a returning holder.
+  for member in "${members[@]+"${members[@]}"}"; do
+    if [ "$member" = "$owner_id" ]; then owner_save "${members[@]}"; return; fi
+  done
+  owner_save "${members[@]+"${members[@]}"}" "$owner_id"
+}
+owner_report() {
+  printf '%s observed=%s' "$state" "$observed"
+  if [ -n "$owner_reason" ]; then printf ' reason=%s' "$owner_reason"; fi
+  local member
+  for member in "${members[@]+"${members[@]}"}"; do printf ' session=%s' "$member"; done
+  printf '\n'
+}
+owner_cli() {
+  set -euo pipefail
+  local action="${1:-}" confirmed=no expected='' missing='' member held=no
+  [ "$#" -gt 0 ] || exit 2; shift
+  root=.
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --root) root="$2"; shift 2 ;;
+      --confirmed-idle) confirmed=yes; shift ;;
+      --observed) expected="$2"; shift 2 ;;
+      --session) missing="$2"; shift 2 ;;
+      *) exit 2 ;;
+    esac
+  done
+  case "$action" in
+    status|release) [ -z "$missing$expected" ] && [ "$confirmed" = no ] || exit 2 ;;
+    claim) [ -z "$missing$expected" ] || exit 2 ;;
+    forget) [ -n "$missing" ] && [ -n "$expected" ] && [ "$confirmed" = yes ] || exit 2 ;;
+    *) owner_fail 'Use status, claim, release or forget.'; exit 2 ;;
+  esac
+  root="$(git -C "$root" rev-parse --show-toplevel)" || exit 1
+  gitdir="$(git -C "$root" rev-parse --absolute-git-dir)" || exit 1
+  [ -f "$gitdir/commondir" ] || { owner_fail 'Choose a linked worktree.'; exit 1; }
+  if [ "$action" = status ]; then
+    local ledger="$gitdir/taskflow" file
+    for file in "$ledger" "$ledger/.ledger-lock.creating" "$ledger/.ledger-lock" "$ledger/handoff.pending"; do
+      if [ -L "$file" ]; then echo 'invalid reason=indirect-ledger-path'; return 1; fi
+    done
+    if [ -e "$ledger" ] && [ ! -d "$ledger" ]; then echo 'invalid reason=storage-unavailable'; return 1; fi
+    if [ -e "$ledger/handoff.pending" ]; then echo 'busy reason=handoff-pending'; return; fi
+    if [ -e "$ledger/relocation.pending" ] || [ -L "$ledger/relocation.pending" ]; then echo 'busy reason=relocation-pending'; return; fi
+    if [ -f "$ledger/.ledger-lock.creating" ]; then echo 'busy reason=lock-creating'; return; fi
+    if [ -d "$ledger/.ledger-lock" ]; then echo 'busy reason=lock-held'; return; fi
+    if [ -e "$ledger/.ledger-lock" ] || [ -e "$ledger/.ledger-lock.creating" ]; then
+      echo 'invalid reason=invalid-lock-path'; return 1
+    fi
+    owner_load || { echo invalid; return 1; }
+    owner_report; return
+  fi
+  source "$(dirname "${BASH_SOURCE[0]}")/ledger-lock"
+  taskflow_ledger_acquire "$gitdir" || { owner_fail "$(taskflow_ledger_message)"; exit 1; }
+  trap taskflow_ledger_release EXIT
+  [ "$(git -C "$root" rev-parse --absolute-git-dir)" = "$gitdir" ] || exit 1
+  owner_load || { owner_fail 'Invalid worktree ownership record; inspect it.'; exit 1; }
+  if [ "$action" = forget ]; then
+    [ "$confirmed" = yes ] && [ -n "$missing" ] && [ "$expected" = "$observed" ] || {
+      owner_fail 'Verify the named session has stopped, then pass --session ID --observed TOKEN --confirmed-idle.'; exit 1; }
+    owner_id="$missing"
+  else
+    owner_identity || exit 1
+  fi
+  if [ "$action" = claim ]; then owner_join "$confirmed"; return; fi
+  local others=()
+  for member in "${members[@]+"${members[@]}"}"; do
+    if [ "$member" = "$owner_id" ]; then held=yes; else others+=("$member"); fi
+  done
+  if [ "$held" = no ]; then
+    [ "$action" = release ] || { owner_fail 'Named session is absent.'; exit 1; }
+    return 0
+  fi
+  owner_save "${others[@]+"${others[@]}"}" ||
+    owner_fail 'Cannot write the updated worktree ownership record. Check Git metadata write permissions and retry release.'
+}
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then owner_cli "$@"; fi

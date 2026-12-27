@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# Read related child plans, checkpoints and due windows without claiming a worktree.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/task-run-context"
+source "$HERE/run-schedule"
+usage() {
+  invalid 'Usage: task-children PARENT-TODO [--at LOCAL-TIME ZONE [--target TARGET]] [--child-root CHILD CHECKOUT]...'
+}
+[ "$#" -ge 1 ] || usage
+run_project "$PWD"
+resolve_todo "$1"; shift
+parent="$task"; parent_version="$(bash "$HERE/markdown-field" 'Task version' "$base/plan.md")"
+linked_roots "$root" || blocked 'Cannot enumerate linked worktrees.'
+project_roots=()
+for candidate in "${roots[@]}"; do
+  project_candidate="$candidate${run_scope:+/$run_scope}"
+  if [ -d "$project_candidate" ] && taskflow_project_resolve "$project_candidate" exact 2>/dev/null &&
+     [ "$TASKFLOW_PROJECT_GIT_ROOT" = "$candidate" ]; then
+    project_roots+=("$project_candidate")
+  fi
+done
+selected_ids=(); selected_roots=(); at=''; zone=''; target=''
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --at)
+      [ "$#" -ge 3 ] && [ -z "$at" ] && [ -n "$2" ] && [ -n "$3" ] || usage
+      at="$2"; zone="$3"; shift 3
+      ;;
+    --target)
+      [ "$#" -ge 2 ] && [ -z "$target" ] && [ -n "$2" ] || usage
+      target="$2"; shift 2
+      ;;
+    --child-root)
+      [ "$#" -ge 3 ] && bash "$HERE/task-id" "$2" || usage
+      taskflow_project_resolve "$3" exact && [ "$TASKFLOW_PROJECT_RELATIVE" = "$run_scope" ] ||
+        invalid 'Child project checkout unavailable.'
+      requested="$TASKFLOW_PROJECT_ROOT"
+      known=no
+      for candidate in "${project_roots[@]+"${project_roots[@]}"}"; do [ "$candidate" != "$requested" ] || known=yes; done
+      [ "$known" = yes ] || invalid 'Select a linked checkout in the same repository.'
+      selected_ids+=("$2"); selected_roots+=("$requested"); shift 3
+      ;;
+    *) usage ;;
+  esac
+done
+[ -z "$target" ] || [ -n "$at" ] || usage
+child_todo() {
+  local child="$1" checkout="$2"
+  direct_path "$checkout" TaskFlowDocs todo.md || blocked 'Indirect child Todo path.'
+  [ -f "$checkout/TaskFlowDocs/todo.md" ] || blocked 'Child Todo ledger unavailable.'
+  awk -v task="$child" '
+    function item() {
+      if (link==("- Task: " tick "TaskFlowDocs/" task "/" tick) &&
+          (status=="in_progress" || status=="checking") && id!="") { count++; result=id }
+      id=""; status=""; link=""
+    }
+    BEGIN { tick=sprintf("%c",96) }
+    { sub(/\r$/, "") }
+    /^## / { item(); next }
+    /^- ID: / { id=substr($0,7); next }
+    /^- Status: / { status=substr($0,11); next }
+    /^- Task: / { link=$0 }
+    END { item(); if (count!=1) exit 3; print result }
+  ' "$checkout/TaskFlowDocs/todo.md" || blocked 'No unique actively executing Todo in the child checkout.'
+}
+child_summary() (
+  local child="$1" chosen=0 i candidate prefix dir plan checkout='' version phase reference rows child_git child_id
+  local scope=("${project_roots[@]+"${project_roots[@]}"}") matches=() workspaces=()
+  for i in "${!selected_ids[@]}"; do
+    if [ "${selected_ids[i]}" = "$child" ]; then
+      scope=("${selected_roots[i]}"); chosen=$((chosen+1))
+    fi
+  done
+  [ "$chosen" -le 1 ] || blocked 'duplicate checkout selection'
+  for candidate in "${scope[@]}"; do
+    for prefix in TaskFlowDocs TaskFlowDocs/achieved; do
+      dir="$candidate/$prefix/$child"
+      if [ -f "$dir/plan.md" ]; then
+        direct_path "$candidate" TaskFlowDocs achieved || blocked 'indirect archive path'
+        direct_path "$candidate/$prefix" "$child" plan.md || blocked 'indirect child path'
+        matches+=("$dir"); workspaces+=("$candidate")
+      fi
+    done
+  done
+  case "${#matches[@]}" in
+    0) blocked 'missing child checkout or archive' ;;
+    1) dir="${matches[0]}"; checkout="${workspaces[0]}" ;;
+    *) blocked "ambiguous child copies; select --child-root $child <checkout>" ;;
+  esac
+  plan="$dir/plan.md"
+  reference="$(related_links Parent "$plan")" || blocked 'invalid child relationship'
+  parent_reference "$reference" || blocked 'missing or ambiguous versioned parent relationship'
+  [ "$parent_name" = "$parent" ] || blocked 'child points to a different parent'
+  version="$(bash "$HERE/markdown-field" 'Task version' "$plan")" || blocked 'invalid child version'
+  [[ "$version" =~ ^v[1-9][0-9]*$ ]] || blocked 'invalid child version'
+  phase="$(bash "$HERE/markdown-field" Status "$plan")" || blocked 'invalid child phase'
+  printf 'child\t%s\t%s\t%s\tparent-basis=%s\n' "$child" "$version" "$phase" "$parent_basis"
+
+  if [ -z "$target" ]; then
+    rows="$(list_records "$dir" "$version")" || blocked 'invalid child checkpoints'
+    if [ -n "$rows" ]; then printf '%s\n' "$rows"; else echo 'no-checkpoints'; fi
+  fi
+  [ "$parent_basis" = "$parent_version" ] || blocked "review child against current parent $parent_version"
+  [ -n "$at" ] || return 0
+  schedule_read "$plan"
+  if [ "$scheduled" != yes ] && [ -z "$target" ]; then return 0; fi
+  child_git="$(git -C "$checkout" rev-parse --absolute-git-dir)" || blocked 'Child Git metadata unavailable.'
+  if [ -n "$target" ]; then
+    [ -f "$child_git/commondir" ] || blocked 'Select a linked child worktree.'
+    case "$phase" in in_progress|checking) ;; *) blocked 'Child is not eligible for execution.' ;; esac
+    direct_path "$dir" prd.md && bash "$HERE/completion-gate" --approval-only "$dir" >/dev/null ||
+      blocked 'Child approval is unavailable.'
+    schedule_dispatch_check "$dir" "$version" "$checkout" "$target"
+    child_id="$(child_todo "$child" "$checkout")" || exit $?
+    [[ "$child_id" =~ ^(TF|T)-[0-9]{8}-[A-Za-z0-9]+$ ]] || blocked 'Invalid child Todo ID.'
+  fi
+  rows="$(schedule_view "$dir" "$version" "$child" "$child_git" "$at" "$zone")" || exit $?
+  if [ -n "$target" ] && grep -Eq '^(partial|missed|due)[[:space:]]' <<< "$rows"; then
+    printf 'eligible\t%s\t%s\t%s\t%s\n' "$child_id" "$version" "$checkout" "$schedule_entry"
+  fi
+  printf '%s\n' "$rows"
+)
+children="$(related_links Children "$base/plan.md")" || blocked 'Invalid Related Tasks section.'
+[ -n "$children" ] || { echo 'no-children'; exit 0; }
+result=0
+while IFS= read -r path; do
+  child="${path%/}"; child="${child#TaskFlowDocs/}"; child="${child#achieved/}"
+  if ! bash "$HERE/task-id" "$child" >/dev/null 2>&1; then
+    echo 'unavailable: invalid child task path'; result=3; continue
+  fi
+  if output="$(child_summary "$child" 2>&1)"; then printf '%s\n' "$output"
+  else printf 'unavailable\t%s\t%s\n' "$child" "$output"; result=3; fi
+done <<< "$children"
+exit "$result"

@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Best-effort, non-authoritative environment snapshot for lifecycle events.
+set -u
+HERE="$(cd "$(dirname "$0")" && pwd)"
+host="${1:-unknown}"
+case "$host" in claude-code|codex|codebuddy|dsh|trae|unknown) ;; *) exit 0 ;; esac
+event="$(cat)"
+fields="$(printf '%s' "$event" | bash "$HERE/json-field" hook_event_name cwd session_id 2>/dev/null && printf 'END\n')" || exit 0
+{
+  IFS= read -r kind; IFS= read -r cwd; IFS= read -r sid; IFS= read -r end
+  IFS= read -r extra || :
+} <<< "$fields"
+[ "$end" = END ] && [ -z "$extra" ] || exit 0
+case "$kind" in SessionStart|UserPromptSubmit) ;; *) exit 0 ;; esac
+cwd="${cwd:-$PWD}"
+[ -d "$cwd" ] || exit 0
+case "$cwd" in *[[:cntrl:]]*) exit 0 ;; esac
+stamp="$(date '+%Y-%m-%d %H:%M:%S %z' 2>/dev/null)" || exit 0
+day="${stamp%% *}"
+case "$sid" in ''|*[!A-Za-z0-9._-]*) sid='' ;; esac
+
+# Prefer a host-owned plugin data directory; otherwise keep state in this
+# checkout's private Git metadata. No state means startup-only snapshots.
+base="${PLUGIN_DATA:-${CLAUDE_PLUGIN_DATA:-}}"
+if [ -z "$base" ]; then
+  base="$(git -C "$cwd" rev-parse --absolute-git-dir 2>/dev/null || true)"
+  [ -z "$base" ] || base="$base/taskflow"
+fi
+state=''
+if [ -n "$sid" ] && [ -n "$base" ] && [ ! -L "$base" ]; then
+  if [ ! -d "$base/environment-context" ]; then
+    (umask 077; mkdir -p "$base/environment-context") 2>/dev/null || :
+  fi
+  if [ -d "$base/environment-context" ] && [ ! -L "$base/environment-context" ]; then
+    state="$base/environment-context/$host-s-$sid"
+    if [ -L "$state" ] || { [ -e "$state" ] && [ ! -f "$state" ]; }; then state=''; fi
+  fi
+fi
+if [ "$kind" = UserPromptSubmit ]; then
+  [ -n "$state" ] || exit 0
+  previous=''
+  if [ -f "$state" ]; then previous="$(< "$state")"; fi
+  [ "$previous" != "$day
+$cwd" ] || exit 0
+fi
+stored=0
+if [ -n "$state" ]; then
+  tmp="$(umask 077; mktemp "$base/environment-context/.state.XXXXXXXX" 2>/dev/null)" || tmp=''
+  if [ -n "$tmp" ]; then
+    if printf '%s\n%s\n' "$day" "$cwd" > "$tmp" && mv -f "$tmp" "$state" 2>/dev/null; then
+      stored=1
+    else
+      rm -f "$tmp"
+    fi
+  fi
+fi
+[ "$kind" != UserPromptSubmit ] || [ "$stored" = 1 ] || exit 0
+system="$(uname -s 2>/dev/null || printf unknown)"
+case "$system" in MINGW*|MSYS*|CYGWIN*) system='Windows (Git Bash)' ;; esac
+gitroot="$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || true)"
+message="Environment snapshot captured $stamp; system: $system; session cwd: $cwd"
+[ -z "$gitroot" ] || message="$message; Git worktree root: $gitroot"
+if [ "$stored" != 1 ]; then
+  message="$message. Automatic prompt refresh is unavailable because session identity or private state storage is unavailable."
+fi
+message="$message. This is a snapshot, not a live clock; verify time or path when freshness matters. The hook's shell is not necessarily the tool shell. It grants no permission to write outside the authorized project."
+escape() {
+  local s="$1"
+  s="${s//\\/\\\\}"; s="${s//\"/\\\"}"; s="${s//$'\n'/\\n}"; s="${s//$'\r'/\\r}"; s="${s//$'\t'/\\t}"
+  printf '%s' "$s"
+}
+escaped="$(escape "$message")"
+if [ "$kind" = UserPromptSubmit ]; then
+  printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"%s"}}\n' "$escaped"
+elif [ "$host" != unknown ]; then
+  printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$escaped"
+elif [ -n "${CURSOR_PLUGIN_ROOT:-}" ]; then
+  printf '{"additional_context":"%s"}\n' "$escaped"
+elif [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -z "${COPILOT_CLI:-}" ]; then
+  printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$escaped"
+else
+  printf '{"additionalContext":"%s"}\n' "$escaped"
+fi
+exit 0

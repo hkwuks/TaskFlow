@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+sed 's/"hook_event_name"[[:space:]]*:[[:space:]]*"BeforeAgent"/"hook_event_name":"UserPromptSubmit"/' |
+  bash "$HERE/prompt-reminder" |
+  sed 's/"hookEventName"[[:space:]]*:[[:space:]]*"UserPromptSubmit"/"hookEventName":"BeforeAgent"/'

@@ -1,0 +1,453 @@
+#!/usr/bin/env bash
+# release-check — read-only version-consistency check for a release.
+# Usage: release-check [--prepare|--ci-inputs] [repository-root]
+# Every version literal a release has to move must agree, and the marketplace pin
+# must resolve to the commit it names. Not attached to automatic hooks.
+set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+LC_ALL=C
+export LC_ALL
+
+prepare=no
+ci_inputs=no
+case "${1:-}" in
+  --prepare) prepare=yes; shift ;;
+  --ci-inputs) ci_inputs=yes; shift ;;
+esac
+[ "$#" -le 1 ] || { echo 'usage: release-check [--prepare|--ci-inputs] [repository-root]' >&2; exit 2; }
+root="${1:-$(git rev-parse --show-toplevel 2>/dev/null || true)}"
+if [ -z "$root" ] || [ ! -d "$root" ]; then
+  echo "STATUS: blocked"
+  echo "- Cannot identify a repository root."
+  exit 3
+fi
+cd "$root"
+
+claude_manifest=".claude-plugin/plugin.json"
+codex_manifest=".codex-plugin/plugin.json"
+codebuddy_manifest=".codebuddy-plugin/plugin.json"
+dsh_manifest="package.json"
+copilot_manifest=".copilot-plugin/plugin.json"
+gemini_manifest=".gemini-plugin/gemini-extension.json"
+marketplace=".claude-plugin/marketplace.json"
+codebuddy_marketplace=".codebuddy-plugin/marketplace.json"
+
+# The version literals are validated by field name rather than by parsing JSON:
+# the manifests are repository-owned and CODE_STYLE fixes their shape, so a
+# parser would be a dependency bought for a format that does not move. A missing
+# file blocks the check instead — an absent manifest is a repository defect, not
+# a version mismatch to report.
+blocked=0
+for file in "$claude_manifest" "$codex_manifest" "$codebuddy_manifest" "$dsh_manifest" "$copilot_manifest" "$gemini_manifest" "$marketplace" "$codebuddy_marketplace" CHANGELOG.md README.md README.zh-CN.md; do
+  if [ ! -f "$file" ]; then
+    echo "- $file: missing"
+    blocked=1
+  fi
+done
+if [ "$blocked" -eq 1 ]; then
+  echo "Repository: $root"
+  echo "STATUS: blocked"
+  exit 3
+fi
+
+jversion() { sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$@" | head -1; }
+
+# Reads one scalar field *inside the plugin's `source` object* rather than
+# anywhere in the file. A flat "first match wins" scan would silently read the
+# wrong value as soon as a second top-level string repeats the field name (a
+# second plugin entry, a later `ref`/`sha` pair), and a wrong pin read is
+# precisely the failure this check exists to catch. The address range bounds the
+# match to the object.
+source_fields() { sed -n '/"source"[[:space:]]*:[[:space:]]*{/,/}/p' "$@"; }
+jpin() {
+  local key="$1"; shift
+  source_fields "$@" \
+    | sed -n "s/.*\"$key\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" \
+    | head -1
+}
+
+ref_only_pin() {
+  [ -n "$1" ] && ! source_fields "$2" | grep '^[[:space:]]*"sha"[[:space:]]*:' >/dev/null
+}
+
+claude_v="$(jversion "$claude_manifest")"
+if [ "$ci_inputs" = yes ]; then
+  # Legacy SHA pins also read HEAD history; do not attest them with ref-only inputs.
+  [[ "$claude_v" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] || exit 1
+  tag="v$claude_v"
+  for catalog in "$marketplace" "$codebuddy_marketplace"; do
+    pin_ref="$(jpin ref "$catalog")"
+    [ "$pin_ref" = "$tag" ] && ref_only_pin "$pin_ref" "$catalog" || exit 1
+  done
+  [ "$(git rev-parse --is-shallow-repository)" = false ] || exit 1
+  replacements="$(git for-each-ref --count=1 refs/replace)"
+  [ -z "$replacements" ] || exit 1
+  git diff --quiet HEAD --
+  tree="$(git rev-parse --verify 'HEAD^{tree}')"
+  tag_object="$(git rev-parse --verify "refs/tags/$tag^{tag}")"
+  branch="$(git for-each-ref --format='%(refname) %(objectname)' "refs/heads/$tag")"
+  printf '%s\n%s %s\n%s\n' "$tree" "refs/tags/$tag" "$tag_object" "$branch"
+  exit 0
+fi
+
+needs=0
+echo "Repository: $root"
+# The Codex and CodeBuddy cachebusters suffix the version
+# (`1.0.5+codex.20260915`, `1.0.5+codebuddy.20260917`); only the release number
+# has to agree with the tag. The dsh bundle manifest carries no suffix.
+codex_v="$(jversion "$codex_manifest")"
+codex_release="${codex_v%%+*}"
+codebuddy_v="$(jversion "$codebuddy_manifest")"
+codebuddy_release="${codebuddy_v%%+*}"
+# The dsh bundle carries no cachebuster: dsh installs it through pnpm, which has
+# its own integrity record, rather than through a host-side plugin cache.
+dsh_v="$(jversion "$dsh_manifest")"
+copilot_v="$(jversion "$copilot_manifest")"
+gemini_v="$(jversion "$gemini_manifest")"
+# The newest *version* section, not simply the newest section: an `## [Unreleased]`
+# heading is the normal state between releases and is not a version literal.
+changelog_v="$(sed -n 's/^## \[\([0-9][0-9.]*\)\].*/\1/p' CHANGELOG.md | head -1)"
+# Every `Version:` sample line, not the first one. Each README carries two — the
+# `claude plugin list` sample and the `codebuddy plugin list` sample — and a
+# release moves both, so reading only the first left half of each file's literals
+# uncompared. A file with no sample line at all yields nothing and is reported
+# below as a mismatch rather than skipped.
+readme_versions() { sed -n 's/^#.*Version:[[:space:]]*\([^[:space:]]*\).*/\1/p' "$1"; }
+readme_v="$(readme_versions README.md)"
+readme_zh_v="$(readme_versions README.zh-CN.md)"
+
+echo "Version literals:"
+printf -- '- %s: %s\n' "$claude_manifest" "$claude_v"
+printf -- '- %s: %s\n' "$codex_manifest" "$codex_v"
+printf -- '- %s: %s\n' "$codebuddy_manifest" "$codebuddy_v"
+printf -- '- %s: %s\n' "$dsh_manifest" "$dsh_v"
+printf -- '- %s: %s\n' "$copilot_manifest" "$copilot_v"
+printf -- '- %s: %s\n' "$gemini_manifest" "$gemini_v"
+printf -- '- CHANGELOG.md (first section): %s\n' "$changelog_v"
+
+# --- $schema declarations --------------------------------------------------
+# A manifest may point at a JSON Schema for editors and validators. Nothing read
+# those pointers, and measured 2026-10-29 both of the ones in this repository
+# resolved to 404: `anthropic.com/claude-code/{marketplace,plugin}.schema.json`
+# each 301 to `www.anthropic.com/...` and then 404. They were replaced on
+# 2026-11-01 with the schemastore.org pair, which are generated from Claude
+# Code's own Zod definitions and answer with a real draft-07 schema.
+#
+# The assertion still checks only what the repository can decide by itself and
+# says nothing about reachability -- deliberately no network. Every other check
+# in this file is offline, and a `curl` here would turn a deterministic check
+# into one that reddens on a DNS blip or a rate limit, and the reachability
+# answer would be wrong the moment the remote moved, which is exactly how the
+# current two got this way unnoticed. A wrong URL is now caught by a person
+# reading it, not by this file; what this file catches is a declaration that
+# stopped being a declaration.
+#
+# The declaration set is written out rather than read from a file: a second
+# record of the same fact is a second thing to drift, and this one is two lines.
+# It is a pin, not a policy, so the failure it produces is "the set changed" --
+# which is the interesting event either way. Adding a `$schema` to a manifest
+# that has none must edit this list, and deleting one must too.
+schema_expected=".claude-plugin/marketplace.json .claude-plugin/plugin.json $copilot_manifest"
+schema_seen=""
+for file in "$marketplace" "$claude_manifest" "$codex_manifest" \
+            "$codebuddy_manifest" "$codebuddy_marketplace" "$dsh_manifest" "$copilot_manifest"; do
+  [ -f "$file" ] || continue
+  # Presence is the key, not the extracted value: an empty `""` is a declaration
+  # with an empty value and must reach the loop below, where it is its own
+  # failure. Keying on the value instead skipped exactly that case -- measured
+  # 2026-10-29, `"$schema": ""` passed the whole check.
+  grep -q '"\$schema"' "$file" || continue
+  # Every value on every `$schema` line. A duplicate key inside one file is
+  # undefined behaviour for JSON parsers -- which one wins depends on the
+  # implementation -- so two values are reported rather than resolved.
+  values="$(sed -n 's/.*"\$schema"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$file")"
+  count="$(printf '%s\n' "$values" | grep -c . || true)"
+  if [ "$count" -gt 1 ]; then
+    echo "- $file declares \$schema $count times; a JSON parser's choice between them is unspecified"
+    needs=1
+  fi
+  schema_seen="$schema_seen $file"
+  if [ "$count" -eq 0 ]; then
+    # The key is there but carries no string value. `""` and `null` are reported
+    # apart because they are different mistakes: an empty string is a value the
+    # author meant to fill in, a non-string is a shape that was never a URL.
+    if grep -q '"\$schema"[[:space:]]*:[[:space:]]*""' "$file"; then
+      echo "- $file declares an empty \$schema"
+    else
+      echo "- $file has a \$schema key with no string value"
+    fi
+    needs=1
+    continue
+  fi
+  while IFS= read -r value; do
+    [ -n "$value" ] || { echo "- $file declares an empty \$schema"; needs=1; continue; }
+    case "$value" in
+      https://?*) ;;
+      *) echo "- $file \$schema is not an absolute https URL: $value"
+         needs=1 ;;
+    esac
+  done <<EOF
+$values
+EOF
+done
+
+# The pin. Reported as one line naming both sides, because "the set changed" is
+# only actionable when the reader can see what it changed from and to. Paths, not
+# basenames: both marketplaces are called `marketplace.json` and a basename key
+# cannot tell them apart.
+#
+# Only enforced once something declares. A repository that has not adopted
+# `$schema` at all cannot be told it dropped a declaration it never had, and
+# demanding one would make this check fail on every repository that has not —
+# including the three manifests here that legitimately carry none.
+if [ -n "$(printf '%s' "$schema_seen" | tr -d '[:space:]')" ]; then
+  for file in $schema_expected; do
+    case " $schema_seen " in
+      *" $file "*) ;;
+      *) echo "- $file no longer declares a \$schema (pinned: $schema_expected)"
+         needs=1 ;;
+    esac
+  done
+  for seen in $schema_seen; do
+    found=0
+    for file in $schema_expected; do
+      [ "$file" = "$seen" ] && found=1
+    done
+    [ "$found" -eq 1 ] || { echo "- $seen now declares a \$schema and is not in the pinned set ($schema_expected)"
+                            needs=1; }
+  done
+fi
+
+# One line per literal, so a second sample disagreeing with the first is visible
+# in the output rather than averaged away.
+for readme in README.md README.zh-CN.md; do
+  if [ "$readme" = "README.md" ]; then values="$readme_v"; else values="$readme_zh_v"; fi
+  if [ -z "$values" ]; then
+    printf -- '- %s (plugin list sample): none\n' "$readme"
+  else
+    n=0
+    while IFS= read -r value; do
+      n=$((n + 1))
+      if [ "$n" -eq 1 ]; then
+        printf -- '- %s (plugin list sample): %s\n' "$readme" "$value"
+      else
+        printf -- '- %s (plugin list sample %d): %s\n' "$readme" "$n" "$value"
+      fi
+    done <<EOF
+$values
+EOF
+  fi
+done
+
+# Every manifest states a release number; the suffix after `+` is a cachebuster
+# and is checked separately. An unparseable literal would otherwise slip past the
+# equality loop as long as it matched something else, so the shape is validated
+# for all three rather than only the one that happens to have no suffix.
+for pair in "$claude_manifest:$claude_v" "$codex_manifest:$codex_release" "$codebuddy_manifest:$codebuddy_release" "$dsh_manifest:$dsh_v" "$copilot_manifest:$copilot_v" "$gemini_manifest:$gemini_v"; do
+  label="${pair%%:*}"; value="${pair#*:}"
+  if ! printf '%s\n' "$value" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+    echo "- $label version is not X.Y.Z: ${value:-nothing}"
+    needs=1
+  fi
+done
+for pair in "CHANGELOG.md:$changelog_v" "$codex_manifest:$codex_release" \
+            "$codebuddy_manifest:$codebuddy_release" "$dsh_manifest:$dsh_v" "$copilot_manifest:$copilot_v" "$gemini_manifest:$gemini_v"; do
+  label="${pair%%:*}"; value="${pair#*:}"
+  if [ "$value" != "$claude_v" ]; then
+    echo "- $label says ${value:-nothing}, $claude_manifest says $claude_v"
+    needs=1
+  fi
+done
+# Every README sample line, each named by position when it is not the first, so a
+# stale second sample reads as the specific literal it is rather than as the file.
+check_readme_values() {  # check_readme_values <file> <values>
+  local readme="$1" values="$2" n=0 value
+  if [ -z "$values" ]; then
+    echo "- $readme has no 'Version:' plugin-list sample"
+    needs=1
+    return 0
+  fi
+  while IFS= read -r value; do
+    n=$((n + 1))
+    if [ "$value" != "$claude_v" ]; then
+      # The first sample keeps the wording the smoke suite asserts on.
+      if [ "$n" -eq 1 ]; then
+        echo "- $readme says ${value:-nothing}, $claude_manifest says $claude_v"
+      else
+        echo "- $readme sample $n says ${value:-nothing}, $claude_manifest says $claude_v"
+      fi
+      needs=1
+    fi
+  done <<EOF
+$values
+EOF
+}
+check_readme_values README.md "$readme_v"
+check_readme_values README.zh-CN.md "$readme_zh_v"
+for readme in README.md README.zh-CN.md; do
+  awk -v readme="$readme" -v release="$claude_v" \
+    -f "$SCRIPT_DIR/release-readme-examples.awk" "$readme" || needs=1
+done
+
+# A published self-pinning catalog and its manifests live in the same tag.
+release_tag="v$claude_v"
+tag_ref="refs/tags/$release_tag"
+# Resolve the exact tag first. Git Bash can rewrite a slash-bearing ref:path
+# argument before Git sees it.
+tag_commit="$(git rev-parse --verify -q "$tag_ref^{commit}" 2>/dev/null || true)"
+check_tagged_release() {
+  local file tagged version
+  git rev-parse --verify -q "$tag_ref^{tag}" >/dev/null || {
+    echo "- $tag_ref is not an annotated release tag"
+    return 1
+  }
+  for file in "$claude_manifest" "$codex_manifest" "$codebuddy_manifest" "$dsh_manifest"; do
+    tagged="$(git show "$tag_commit:$file" 2>/dev/null | jversion)" || return 1
+    version="${tagged%%+*}"
+    [ "$version" = "$claude_v" ] || { echo "- $tag_ref:$file has version ${version:-nothing}, expected $claude_v"; return 1; }
+  done
+}
+
+# Previously published catalogs with a SHA still use their original check.
+# the marketplace intentionally still points at the previous release while the
+# next one is being prepared, so a version comparison would fail on the one run
+# that matters. What must hold is `ref` and `sha` naming the same commit — the
+# disagreement Claude Code refuses at install time as `sha_pin_mismatch`.
+#
+# Both catalogs carry the pin, and both are checked: the two files are separate
+# copies of the same entry, so a pin corrected in one and missed in the other
+# would install a different commit depending on which catalog a host reads. Each
+# catalog's pin is read from its own `source` object so the comparison is
+# between the two recorded pins, not between a pin and an unrelated field.
+window_tag=""; window_sha=""; tag_only=0
+if [ "$prepare" = yes ]; then
+  if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    echo "- Release preparation requires a Git checkout"
+    needs=1
+  elif git show-ref --verify --quiet "$tag_ref"; then
+    echo "- $tag_ref already exists; choose an unused release version"
+    needs=1
+  fi
+fi
+for catalog in "$marketplace" "$codebuddy_marketplace"; do
+  pin_ref="$(jpin ref "$catalog")"
+  pin_sha="$(jpin sha "$catalog")"
+  if [ "$prepare" = yes ] || ref_only_pin "$pin_ref" "$catalog"; then
+    tag_only=$((tag_only + 1))
+    if [ "$pin_ref" != "$release_tag" ] || [ -z "$(jpin url "$catalog")" ] ||
+       source_fields "$catalog" | grep -q '^[[:space:]]*"sha"[[:space:]]*:'; then
+      echo "- $catalog must use ref $release_tag alone"
+      needs=1
+    elif [ "$prepare" = no ]; then
+      if [ -z "$tag_commit" ] || ! tagged_catalog="$(git show "$tag_commit:$catalog" 2>/dev/null)" ||
+         [ "$(printf '%s\n' "$tagged_catalog" | jpin ref)" != "$release_tag" ] ||
+         printf '%s\n' "$tagged_catalog" | source_fields | grep -q '^[[:space:]]*"sha"[[:space:]]*:' ||
+         [ "$(printf '%s\n' "$tagged_catalog" | jpin url)" != "$(jpin url "$catalog")" ]; then
+        echo "- $tag_ref:$catalog does not carry the same ref-only plugin source"
+        needs=1
+      else
+        echo "Marketplace pin ($catalog): $release_tag"
+      fi
+    fi
+  elif [ -z "$pin_ref" ]; then
+    echo "Marketplace pin ($catalog): none recorded"
+  elif ! pin_commit="$(git rev-parse --verify -q "$pin_ref^{commit}" 2>/dev/null)"; then
+    echo "- $catalog ref $pin_ref is not present locally; fetch tags before releasing"
+    needs=1
+  elif [ -z "$pin_sha" ]; then
+    echo "- $catalog ref $pin_ref resolves to $pin_commit, but no sha is recorded"
+    needs=1
+  elif [ "$pin_sha" != "$pin_commit" ]; then
+    echo "- $catalog ref $pin_ref is $pin_commit, but sha says $pin_sha"
+    needs=1
+  else
+    echo "Marketplace pin ($catalog): $pin_ref -> $pin_sha"
+    [ -n "$window_sha" ] || { window_tag="$pin_ref"; window_sha="$pin_sha"; }
+  fi
+done
+if [ "$tag_only" -gt 0 ]; then
+  if [ "$tag_only" -ne 2 ]; then
+    echo "- Both catalogs must use the same release tag without a SHA"
+    needs=1
+  fi
+  if git show-ref --verify --quiet "refs/heads/$release_tag"; then
+    echo "- A branch named $release_tag conflicts with the release tag"
+    needs=1
+  fi
+  if [ "$prepare" = no ] && ! check_tagged_release; then needs=1; fi
+fi
+
+# The window between the tagged commit and the commit that recorded the pin.
+# `RELEASE.md` makes a release two commits by construction — the tag cannot exist
+# before the release commit, and the pin cannot be written before the tag — so
+# exactly two files have any business changing in that range: the two marketplace
+# catalogs, whose `ref`/`sha` are the pin itself. Anything else there is a change
+# that shipped under the pin without being in the release commit the tag names.
+#
+# The range ends at the commit that last wrote a catalog's pin, not at HEAD and
+# not at whatever commit last touched a catalog: later work on `main` is not part
+# of the release, and a catalog carries more than the pin. Measured 2026-11-01 —
+# pointing `$schema` at a working URL edited `marketplace.json` without moving
+# `ref` or `sha`, and "the newest commit that touched the file" then reported the
+# whole release as having shipped outside its tag. The pin is identified by the
+# commit that wrote the `sha` the file holds now, which is the only property the
+# question "which commit recorded this pin" is actually about.
+#
+# `TaskFlowDocs/` is exempt: task documents are not distributed with the release,
+# so one landing in the window cannot make a pin ship unpublished code. Every
+# other path is named, because "one of the release commits had an extra file" is
+# not something a status line should hide.
+if [ -n "$window_sha" ]; then
+  window_pin="$(git rev-parse "$window_sha" 2>/dev/null || true)"
+  recorded="$(git log -1 --format=%H -S"$window_pin" -- "$marketplace" "$codebuddy_marketplace" 2>/dev/null || true)"
+  if [ -n "$recorded" ] && [ "$recorded" != "$window_sha" ]; then
+    stray=""
+    for path in $(git diff --name-only "$window_sha" "$recorded" 2>/dev/null || true); do
+      case "$path" in
+        "$marketplace"|"$codebuddy_marketplace"|TaskFlowDocs/*) ;;
+        *) stray="$stray $path" ;;
+      esac
+    done
+    if [ -n "$stray" ]; then
+      echo "- the pin commit range carries changes outside the pin:$stray"
+      echo "  ($window_tag is $window_sha; the catalogs were last written in $recorded)"
+      needs=1
+    fi
+  fi
+fi
+
+# --- the dsh package's `files` whitelist ------------------------------------
+# `package.json` is the dsh bundle manifest, and `files` is the only thing that
+# decides what a pack contains. A Git install pulls the whole repository and
+# never consults it, so this is not about the install path this repository
+# documents — it is about the tarball path and about any future registry
+# publish, where its absence packs the whole 5.3 MB repository including
+# `TaskFlowDocs/` (3.3 MB) and a 176 KB `CHANGELOG.md`.
+#
+# The entries checked for are the ones `dsh/index.js` resolves at runtime: it
+# reads `../skills/` and `../hooks/hooks-dsh.json` relative to its own location,
+# so a package that kept `dsh/` and dropped either neighbour installs cleanly
+# and then fails when the profile boots.
+#
+# Checked here rather than in `hooks/smoke-test` because the classifier sends
+# `package.json` to the release job: an assertion in the suite would only run for
+# a change that does not touch this file.
+for files_kept in dsh hooks skills; do
+  grep -q -F -- "\"$files_kept/\"" "$dsh_manifest" || {
+    echo "- $dsh_manifest: files whitelist does not keep $files_kept/"
+    needs=1
+  }
+done
+for files_dropped in TaskFlowDocs evals tools; do
+  grep -q -F -- "\"$files_dropped" "$dsh_manifest" && {
+    echo "- $dsh_manifest: files whitelist ships $files_dropped/"
+    needs=1
+  }
+done
+
+if [ "$needs" -eq 1 ]; then
+  echo "STATUS: needs-user-input"
+  exit 2
+else
+  echo "STATUS: pass"
+fi

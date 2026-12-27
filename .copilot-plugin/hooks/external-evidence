@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+# external-evidence — record that this task looked something up outside the
+# repository, whatever tool did the looking.
+#
+# The problem this exists for: nothing in TaskFlow can tell "I checked" apart
+# from "it did not occur to me to check". Measured 2026-10-31 over 94 archived
+# tasks, `## Reference Pointers` holds 382 bullets and not one is a URL. That
+# does not prove the framework suppresses search -- most work here is internal --
+# but it does mean a task that never looked and a task that looked and found
+# nothing both leave the same trace: none.
+#
+# So this records the looking. It is deliberately NOT part of the capability
+# evidence store, and the separation is the whole design:
+#
+#   taskflow/evidence  -- what released a stage. `capability-gate` and
+#                         `task approve` read it to decide whether a stage
+#                         document may be written. Only Skill, Agent|Task, and
+#                         mcp__* go in it, so a gate cannot be satisfied by
+#                         running a built-in tool.
+#   taskflow/external  -- what this file writes. It releases nothing, it never
+#                         will, and `capability-evidence` is not modified to
+#                         feed it. `task approve` reads it for the opposite
+#                         purpose: to check that a task claiming outside facts
+#                         actually went and got some.
+#
+# Keeping them in one file with a `kind` column would have been fewer lines and
+# would have put the two meanings back together the first time someone wrote a
+# query that looked like a capability name. Two files, two predicates, two
+# consumers.
+#
+# THE PREDICATE IS A URL, NOT A TOOL NAME. Until 1.1.11 this hook matched
+# `WebSearch` and `WebFetch` by name -- a product list, which is exactly the
+# shape R3 of the pre-write gate forbids ("the predicate is a tool class, never a
+# product list"). It was also wrong on measured behaviour: a `WebFetch` that a
+# PreToolUse hook redirects to an MCP tool never fires a `WebFetch` event at all,
+# so on 2026-11-02 two real documentation lookups -- one redirected, one through
+# MCP -- produced eight `invoke|mcp__...` lines in `evidence` and not one line in
+# `external`. A task that genuinely went and looked was indistinguishable from
+# one that did not, which is the exact failure this file exists to remove.
+#
+# So the question became "did any absolute http(s) URL pass through this event",
+# which is answerable without knowing what a tool is called. Any MCP server, any
+# CLI a Skill runs through `Bash` (`dg`, `tvly`, `sxng`, `curl`), and any tool
+# added later is covered with no code change -- which is what "support arbitrary
+# tools" has to mean, because the host exposes no "this tool searches" class and
+# a per-user product list is not something a repository can maintain.
+#
+# BOTH SIDES OF THE EVENT ARE SCANNED, and neither is parsed. The host truncates
+# a large `tool_response` in the middle, while the `curl https://...` on the
+# input side is always complete; scanning only the response would lose the one
+# intact copy exactly when the output is biggest. Object boundaries are not
+# walked for the same reason they are not needed: the question is "is there a
+# URL in this event", not "which field of which tool call holds it", and a
+# structural read would reintroduce the per-tool knowledge this change removes.
+#
+# What this does NOT do, deliberately:
+#   - it never fetches anything. It reads the event the host already delivered;
+#     a reachability check would redden on a DNS blip and still be wrong the
+#     moment the remote moved.
+#   - it records no tool name. A URL is the whole record: the tool that produced
+#     it does not change whether the task looked outside.
+#   - it does not tell a URL fetched from a URL read. A `Read` of a repository
+#     file that happens to quote a URL records that URL. That is a known and
+#     accepted false positive -- the union can only over-record, never under --
+#     and filtering it would mean a `git grep` per URL, which is the cost this
+#     design exists to avoid. The upgrade path is to start recording the tool
+#     name and exclude `Read`/`Grep`/`Glob` in `approve`, if measurement ever
+#     shows the noise matters.
+#   - every error path exits 0. A hook that blocks a search because its own
+#     bookkeeping failed would be worse than the silence it replaces.
+#
+# Extensionless, like every other TaskFlow hook, so Claude Code Windows
+# auto-detection never interferes.
+
+set -euo pipefail
+LC_ALL=C
+export LC_ALL
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+
+event_json="$(cat 2>/dev/null || true)"
+[ -n "$event_json" ] || exit 0
+
+# One parse, two fields, read by position -- the shape the other hooks use. The
+# parser is `json-field` for the reason the id and the cwd must not be read out of
+# prose: a tool's output could quote `"hook_event_name":"PostToolUse"`, and a
+# regex would believe it. Everything else in the event is matched as text below,
+# because nothing else is being interpreted.
+fields="$(printf '%s\n' "$event_json" | bash "$HERE/json-field" \
+  hook_event_name cwd 2>/dev/null)" || exit 0
+event_name="$(printf '%s\n' "$fields" | sed -n '1p')"
+event_cwd="$(printf '%s\n' "$fields" | sed -n '2p')"
+
+# Two shapes, one question. `PostToolBatch` is Claude Code's once-per-batch event
+# and carries every tool call in `tool_calls`; `PostToolUse` is the per-call event
+# the other hosts deliver. Both are tool events, and both are scanned as text, so
+# no branch below distinguishes them.
+case "$event_name" in
+  PostToolBatch|PostToolUse|AfterTool) ;;
+  *) exit 0 ;;
+esac
+
+root="${event_cwd:-$PWD}"
+source "$HERE/project-scope"
+taskflow_project_resolve "$root" || exit 0
+[ -n "$TASKFLOW_PROJECT_GIT_ROOT" ] || exit 0
+project="${TASKFLOW_PROJECT_RELATIVE:-.}"
+
+git_dir="$(git -C "$root" rev-parse --absolute-git-dir 2>/dev/null)" || exit 0
+[ -n "$git_dir" ] || exit 0
+event_ref="$(git -C "$root" symbolic-ref -q HEAD 2>/dev/null || true)"
+event_head="$(git -C "$root" rev-parse --verify HEAD 2>/dev/null || true)"
+
+# No-op outside a repository running TaskFlow. The hook is installed
+# machine-wide, so every unrelated project reaches this script.
+docs="$TASKFLOW_PROJECT_ROOT/TaskFlowDocs"
+[ -d "$docs" ] || exit 0
+active=0
+for dir in "$docs"/*/; do
+  [ -d "$dir" ] || continue
+  name="${dir%/}"
+  name="${name##*/}"
+  case "$name" in achieved|repository-docs) continue ;; esac
+  if [ -f "$dir/plan.md" ]; then active=1; break; fi
+done
+[ "$active" = 1 ] || exit 0
+
+# `\/` is JSON's escaped slash and arrives in every URL a serializer wrote, so it
+# is normalized before extraction; without this the common case would extract
+# `https:` and stop. The trailing-punctuation strip is not cosmetic -- a URL in
+# prose usually ends a sentence, and `see https://example.com/x.` must not record
+# a URL whose last character is a period.
+urls="$(printf '%s' "$event_json" \
+  | tr '\n\r' '  ' \
+  | sed 's|\\/|/|g' \
+  | grep -oE 'https?://[^"'"'"'\\ <>]*' \
+  | sed 's/[][)(}{.,;:!?]*$//' \
+  | grep -vE '^https?://(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)([:/]|$)' \
+  | awk '!seen[$0]++' \
+  | head -50 \
+  | cut -c1-400)" || urls=""
+
+[ -n "$urls" ] || exit 0
+
+source "$HERE/ledger-lock"
+taskflow_ledger_acquire "$git_dir" || exit 0
+trap taskflow_ledger_release EXIT
+[ "$(taskflow_project_binding "$git_dir")" = "$project" ] || exit 0
+[ "$(git -C "$root" symbolic-ref -q HEAD 2>/dev/null || true)" = "$event_ref" ] || exit 0
+[ "$(git -C "$root" rev-parse --verify HEAD 2>/dev/null || true)" = "$event_head" ] || exit 0
+store="$git_dir/taskflow"
+printf '%s\n' "$urls" >> "$store/external" 2>/dev/null || exit 0
+exit 0

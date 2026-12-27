@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Check the minimum execution contract for a declared research or decision plan.
+set -euo pipefail
+export LC_ALL=C
+
+fail() { printf 'Research planning: %s\n' "$*" >&2; exit 1; }
+[ "$#" -eq 1 ] || fail 'Usage: research-planning TASK-DIR'
+dir="$1"; prd="$dir/prd.md"; plan="$dir/plan.md"
+[ -f "$prd" ] && grep -Eq '^## Planning Profile[[:space:]]*$' "$prd" || exit 0
+[ -f "$plan" ] || fail 'Plan is missing.'
+
+result="$(awk '
+  function fail(message) { print message; failed = 1; exit 1 }
+  function trim(value) {
+    sub(/^[[:space:]]+/, "", value)
+    sub(/[[:space:]]+$/, "", value)
+    return value
+  }
+  function useful(value) {
+    return value != "" && value !~ /^[[:punct:][:space:]]+$|^<[^>]+>$/ &&
+      tolower(value) !~ /^(tbd|todo|pending|unknown|none|n\/a|待定|待补|未知|暂无)[.]?$/
+  }
+  function planned(value, parts) {
+    if (split(value, parts, " [|] ") != 3 || parts[1] != "pending" ||
+        parts[2] !~ /^Step [1-9][0-9]*$/ || !useful(parts[3])) return 0
+    return (substr(parts[2], 6) in steps)
+  }
+  FNR == 1 {
+    if (fence != "") fail("Unclosed Markdown fence in the PRD.")
+    section = ""; step = ""
+  }
+  {
+    sub(/\r$/, "")
+    sub(/[ \t]+$/, "")
+    line = $0
+    sub(/^ ? ? ?/, "", line)
+    marker = substr(line, 1, 1); n = 0
+    if (marker == sprintf("%c", 96) || marker == "~")
+      while (substr(line, n + 1, 1) == marker) n++
+    if (fence != "") {
+      if (marker == fence && n >= width && substr(line, n + 1) ~ /^[[:space:]]*$/) fence = ""
+      next
+    }
+    if (n >= 3 && (marker == "~" || index(substr(line, n + 1), marker) == 0)) {
+      fence = marker; width = n; next
+    }
+  }
+  FILENAME == ARGV[2] && !profiles { next }
+  /^## / {
+    section = $0; step = ""
+    if (FILENAME == ARGV[1] && section == "## Planning Profile") profiles++
+    if (FILENAME == ARGV[2] && section == "## Planning Method") methods++
+    next
+  }
+  FILENAME == ARGV[1] {
+    if (section == "## Planning Profile" && /^- Type:/) {
+      type_count++
+      type = trim(substr($0, index($0, ":") + 1))
+    }
+    next
+  }
+  section == "## Planning Method" && /^- [^:]+:/ {
+    key = substr($0, 3, index($0, ":") - 3)
+    if (key in fields) fail("Repeated Planning Method field " key ".")
+    fields[key] = trim(substr($0, index($0, ":") + 1))
+    next
+  }
+  section == "## Steps" && /^### / {
+    step = ""
+    if ($0 !~ /^### Step [1-9][0-9]*([[:space:]:]|$)/) next
+    step = $3
+    sub(/:$/, "", step)
+    if (step in steps) fail("Repeated Step " step ".")
+    steps[step] = 1
+    step_count++
+    next
+  }
+  step != "" && /^- (Deliverable|Next condition):/ {
+    key = substr($0, 3, index($0, ":") - 3)
+    if ((step SUBSEP key) in outcomes) fail("Repeated " key " in Step " step ".")
+    outcomes[step, key] = trim(substr($0, index($0, ":") + 1))
+  }
+  END {
+    if (failed) exit 1
+    if (!profiles) exit 0
+    if (fence != "") fail("Unclosed Markdown fence in the Plan.")
+    if (profiles != 1 || type_count != 1 || type !~ /^(research|decision|experiment)$/)
+      fail("Declare exactly one Planning Profile Type: research, decision, or experiment.")
+    if (methods != 1) fail("Add one ## Planning Method section to plan.md.")
+    required = "Question|Evidence|Eligibility|Decision rule|Method|Unknowns"
+    if (type == "experiment") required = required "|Baseline|Data freeze|Scoring|Stop or rerun"
+    count = split(required, keys, "[|]")
+    for (i = 1; i <= count; i++) {
+      key = keys[i]
+      if (key == "Unknowns" && fields[key] == "none") continue
+      if (!useful(fields[key])) fail("Fill in " key " in Planning Method.")
+    }
+    if (!step_count) fail("Add a numbered Step with an observable deliverable and next condition.")
+    for (step in steps) {
+      if (!useful(outcomes[step, "Deliverable"]) || !useful(outcomes[step, "Next condition"]))
+        fail("Step " step " needs a Deliverable and Next condition.")
+    }
+    if (fields["Unknowns"] != "none" && !planned(fields["Unknowns"]))
+      fail("Unknowns must be none or pending | Step N | impact and the check to run.")
+    evidence = fields["Evidence"]
+    if (evidence ~ /^https?:\/\/[^[:space:]]+$/) exit 0
+    if (evidence ~ /^reference\/[^|[:cntrl:]]+\.md$/) { print evidence; exit 0 }
+    if (!planned(evidence))
+      fail("Evidence needs a task reference, a public URL, or pending | Step N | evidence to collect.")
+  }
+' "$prd" "$plan")" || fail "$result"
+
+if [ -n "$result" ]; then
+  path="$dir"
+  IFS=/ read -r -a components <<< "$result"
+  for part in "${components[@]}"; do
+    case "$part" in ''|.|..|*\\*|*:*) fail 'Use a direct path beneath reference/.' ;; esac
+    path="$path/$part"
+    [ ! -L "$path" ] || fail 'Use a direct path beneath reference/.'
+  done
+  [ -f "$path" ] && [ -s "$path" ] || fail "Evidence reference is missing or empty: $result"
+fi

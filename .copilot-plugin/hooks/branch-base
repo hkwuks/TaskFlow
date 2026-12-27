@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Print the exact local development base only after verifying its remote tip.
+set -euo pipefail
+root="${1:-.}"; base="${2:-main}"; remote="${TASKFLOW_BASE_REMOTE:-}"
+git check-ref-format "refs/heads/$base" >/dev/null && [[ "$base" != -* ]] || exit 2
+ref="refs/heads/$base"
+sha="$(git -C "$root" rev-parse --verify "$ref^{commit}")" || exit 1
+remotes="$(git -C "$root" remote)" || exit 1
+if [ -n "$remotes" ] || [ -n "$remote" ]; then
+  tracking_remote="$(git -C "$root" config --get "branch.$base.remote" || true)"
+  tracking_ref="$(git -C "$root" config --get "branch.$base.merge" || true)"
+  if [ -z "$remote" ]; then
+    if [[ "$remotes" != *$'\n'* ]]; then remote="$remotes"
+    elif [[ "$tracking_ref" = refs/heads/* ]]; then remote="$tracking_remote"
+    fi
+  fi
+  if [ -z "$remote" ] || [[ "$remote" = -* ]] || ! grep -Fxq -- "$remote" <<< "$remotes"; then
+    echo 'Select the verified target repository with TASKFLOW_BASE_REMOTE=<remote>.' >&2; exit 1
+  fi
+  if [ "$remote" = "$tracking_remote" ] && [[ "$tracking_ref" = refs/heads/* ]]; then ref="$tracking_ref"; fi
+  git check-ref-format "$ref" >/dev/null || exit 1
+  remote_branch="${ref#refs/heads/}"
+  tip="$(git -C "$root" ls-remote --exit-code --refs "$remote" "$ref")" || {
+    echo "Could not verify $remote/$remote_branch. Branch creation stopped." >&2; exit 1; }
+  if [ "$tip" != "$sha"$'\t'"$ref" ]; then
+    printf 'Local %s differs from %s/%s. Fetch and fast-forward the base checkout with --ff-only, then retry. Inspect ahead or diverged history manually.\n' "$base" "$remote" "$remote_branch" >&2
+    exit 1
+  fi
+fi
+printf '%s\n' "$sha"

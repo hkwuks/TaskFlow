@@ -1,0 +1,515 @@
+#!/usr/bin/env bash
+# capability-gate — PreToolUse hook: refuse the first body write of a task
+# document until a capability was really invoked for that stage.
+#
+# Decides from the real tool-call stream, not from prose. The evidence was
+# written by capability-evidence from an actual Skill, agent, or MCP call; this
+# hook only releases a stage against it. Nothing here reads the document, so
+# there is no wording an agent can write to talk its way past the gate.
+#
+# Every decision is a function of the target file path alone. That is not
+# tidiness: the hook is installed machine-wide and fires in concurrent sessions
+# in unrelated repositories, so a `prd.md` anywhere else must pass untouched.
+#
+# Deny is `permissionDecision: deny`, which is current for PreToolUse and
+# overrides every permission mode.
+#
+# Extensionless, like every other TaskFlow hook, so Claude Code Windows
+# auto-detection never interferes.
+
+set -euo pipefail
+LC_ALL=C
+export LC_ALL
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/project-scope"
+host="${1:-}"
+
+# The concept classes each stage is looking for, as the phase table in
+# `skills/taskflow/SKILL.md` words them. Never a product: the phase table says
+# what class fits, the host decides what fills it.
+#
+# This is a hand-kept copy of one column of that table, and `concept_class_re`
+# in `hooks/task` is a third. Only the table is authoritative. Measured
+# 2026-11-03: PRD is offered `divergent exploration` in the table, this function
+# named only the converging class, and the block message therefore told an agent
+# that should have opened with ideation the one class that did not fit. The
+# block message is the only place the rule reaches an agent at the moment it
+# matters, so a class this function omits is a class that phase cannot find.
+# `hooks/smoke-test` now compares this against the table in both directions.
+#
+# That check is why `root cause; defect investigation` is here and not only in
+# the skill. A class the PRD phase is allowed to declare but that this message
+# never names is, for the agent reading it, a class that does not exist — and
+# the PRD phase is exactly where a request to fix something broken arrives.
+stage_classes() {
+  case "$1" in
+    PRD) printf '%s' 'requirements elicitation and framing; divergent exploration; root cause; defect investigation' ;;
+    Spec) printf '%s' 'architecture and design specification' ;;
+    Plan) printf '%s' 'work breakdown and task decomposition' ;;
+  esac
+}
+
+# The single class the copy-pasteable escape command takes: `--considered`
+# records which class actually applied, so it can only carry one. The full list
+# is what the message offers; this is what the command says.
+stage_class() {
+  stage_classes "$1" | sed 's/;.*//'
+}
+
+# A denial the model reads. The message is kept free of double quotes and
+# backslashes so it can be embedded in JSON without an escaping step.
+deny() {
+  if [ "$host" = copilot ]; then
+    printf '{"permissionDecision":"deny","permissionDecisionReason":"%s"}\n' "$1"
+  elif [ "${event_name:-}" = BeforeTool ]; then
+    printf '{"decision":"deny","reason":"%s"}\n' "$1"
+  else
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"%s"}}\n' "$1"
+  fi
+  exit 0
+}
+
+event_json="$(cat)"
+event_name="$(printf '%s' "$event_json" | bash "$HERE/json-field" hook_event_name)" || exit 0
+base_verdict="$(printf '%s' "$event_json" | bash "$HERE/base-write-gate")"
+if [ -n "$base_verdict" ]; then
+  if [ "$host" = copilot ]; then
+    printf '%s\n' "$base_verdict" | sed 's/^{"hookSpecificOutput":{"hookEventName":"PreToolUse",/{/; s/}}$/}/'
+  elif [ "$event_name" = BeforeTool ]; then
+    printf '%s\n' "$base_verdict" | sed 's/^{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":/{"decision":"deny","reason":/; s/}}$/}/'
+  else
+    printf '%s\n' "$base_verdict"
+  fi
+  exit 0
+fi
+fields="$(printf '%s\n' "$event_json" | bash "$HERE/json-field" \
+  hook_event_name tool_name cwd tool_input.file_path tool_input.command tool_input.input 2>/dev/null)" || exit 0
+
+event_name="$(printf '%s\n' "$fields" | sed -n '1p')"
+tool_name="$(printf '%s\n' "$fields" | sed -n '2p')"
+event_cwd="$(printf '%s\n' "$fields" | sed -n '3p')"
+file_path="$(printf '%s\n' "$fields" | sed -n '4p')"
+patch_text="$(printf '%s\n' "$fields" | sed -n '5,$p')"
+
+if [ "$host" = copilot ] && [ -z "$file_path" ]; then
+  file_path="$(printf '%s' "$event_json" | bash "$HERE/json-field" tool_input.path tool_input.filePath 2>/dev/null | sed -n '/./{p;q;}')" || file_path=''
+fi
+if [ "$host" = copilot ] && [ "$tool_name" = Edit ] && [ -z "$file_path" ]; then
+  raw_patch="$(printf '%s' "$event_json" | bash "$HERE/json-field" tool_input 2>/dev/null)" || raw_patch=''
+  if [ -n "$raw_patch" ]; then tool_name=apply_patch; patch_text="$raw_patch"; fi
+fi
+
+case "$event_name" in PreToolUse|BeforeTool) ;; *) exit 0 ;; esac
+
+# Two hosts, two shapes, one question. Claude Code names the file in
+# `tool_input.file_path`; Codex sends the edit as a patch under
+# `tool_input.command` and no path field at all, so a gate that only reads the
+# path sees nothing to judge and exits 0 — the host is left ungated while
+# appearing wired. Both resolve to the same thing: a set of target paths that
+# each get the identical decision below.
+#
+# The comparison against `apply_patch` is exact on purpose. Codex's hook matcher
+# accepts the aliases `Edit` and `Write` so that one wiring entry can be reused,
+# but its hook *input* still reports `tool_name: "apply_patch"` — the alias
+# chooses which hook runs, and never rewrites the event. So aliasing here would
+# be a branch nothing can reach.
+if [ "$tool_name" = "apply_patch" ]; then
+  # Directives that name a target. `*** Move to:` needs no separate case: a move
+  # is written as `*** Update File: <old>` followed by `*** Move to: <new>`, so
+  # the old path is already in the list from the Update line and this adds the
+  # new one. Both ends are therefore judged, which is the whole point of a move —
+  # the document really does leave one task and arrive at another, and reading
+  # only the destination would leave the departure unchecked.
+  #
+  # `sub(/\r$/,"",p)` is not tidiness. A patch that arrives with CRLF line
+  # endings — routine on Windows — leaves a trailing `\r` on every extracted
+  # path, so `base` reads `plan.md\r`, matches no stage, and the gate returns 0
+  # on a document it was built to refuse. Measured 2026-10-30: that exact patch
+  # was allowed. The `\r` is a line-ending artefact of the transport, never part
+  # of a path, so stripping it is a statement about the format rather than a
+  # guess about the content.
+  patch_paths="$(printf '%s\n' "$patch_text" | awk '
+    /^\*\*\* Update File: / { p = substr($0, 18); sub(/\r$/, "", p); print p }
+    /^\*\*\* Add File: /    { p = substr($0, 15); sub(/\r$/, "", p); print p }
+    /^\*\*\* Delete File: / { p = substr($0, 18); sub(/\r$/, "", p); print p }
+    /^\*\*\* Move to: /     { p = substr($0, 14); sub(/\r$/, "", p); print p }
+  ')"
+  if [ -z "$patch_paths" ]; then
+    # A patch with no recognizable directive is not "nothing to do" — it is a
+    # gate that cannot read its host. Allowing it would be the failure this
+    # whole task exists to remove: a check that reports itself as present while
+    # silently inspecting nothing. Same class as an unreadable `> Task version:`
+    # below, and refused the same way.
+    #
+    # An empty command is the one exception: no edit happened, so there is
+    # nothing to have judged. The host may send it for a no-op patch, and
+    # refusing would be a false positive that teaches the agent to fight the
+    # gate rather than use it.
+    [ -n "$(printf '%s' "$patch_text" | tr -d '[:space:]')" ] || exit 0
+    deny "TaskFlow pre-write gate: this looked like a patch but carried no Update/Add/Delete/Move directive, so no target path could be read and nothing was checked. This is a gate problem, not a rule you broke - the patch format may have changed. The write was refused rather than allowed because a gate that cannot see its input must not report success. Write the document with the host's plain file-edit tool instead, or report the patch shape at https://github.com/hkwuks/TaskFlow/issues"
+  fi
+  # Collected by reading lines, NOT by `set -- $patch_paths`. Unquoted expansion
+  # splits on every space, so a path containing one becomes two paths that are
+  # each judged and each allowed — a checked-looking write that was never
+  # checked. Measured 2026-10-30: `Task Flow Docs/.../plan.md` was allowed.
+  set --
+  while IFS= read -r target; do
+    [ -n "$target" ] && set -- "$@" "$target"
+  done <<EOF
+$patch_paths
+EOF
+else
+  case "$tool_name" in
+    Write|Edit|write|edit|write_file|replace) ;;
+    *) exit 0 ;;
+  esac
+  [ -n "$file_path" ] || exit 0
+  set -- "$file_path"
+fi
+
+# A patch is judged path by path and `deny` exits on the first refusal, so a
+# patch naming two documents can release the first one's stage and then be
+# refused on the second. The host then applies nothing — but the release and the
+# evidence line it spent are already written, so the next write of that first
+# document passes with no record behind it. Measured 2026-10-30: a patch naming
+# `plan.md` (evidence available) and `spec.md` (none) was refused, and `released`
+# kept the `Plan` row.
+#
+# So a whole patch is judged first and released second. `plan_only` runs the
+# same decision but stops before the release, and the mutating pass happens once
+# at the end, only if every path was allowed. That needs no snapshot, no trap and
+# no rollback: nothing is written until there is nothing left to refuse.
+patch_mode=0
+[ "$tool_name" = "apply_patch" ] && patch_mode=1
+
+# `event_cwd` is normalized once here, because every relative path in the event
+# — `file_path` and each path a patch names — is joined onto it inside
+# `judge_path` below. A mixed result would be judged as neither form. Octal
+# `\134` is a backslash: `tr '\\'` is ambiguous here, and the pattern form of
+# this character is exactly the kind of escaping that hides.
+event_cwd="$(printf '%s' "$event_cwd" | tr '\134' '/')"
+
+# Everything from here down judges ONE path. It is a function rather than the
+# top-level flow because a patch can name several files, and the decision has to
+# be identical for each — a second copy of this logic for the patch case would be
+# a second place for it to drift, which is the defect this file already carries a
+# note about between it and `hooks/task`.
+#
+# `deny` still exits the script rather than returning. That is deliberate and it
+# is what makes "any rejected path rejects the patch" true without a collector:
+# the first refusal ends the run, so no later path can quietly allow the write.
+# The consequence is the one that matters — a patch is all-or-nothing, and a
+# half-applied patch is not a state either host can be in.
+#
+# `pending_release` accumulates the rows a patch would write. See the dispatch at
+# the end of the file for why a patch queues them instead of writing as it goes.
+pending_release=""
+consumed=0
+store_loaded=0
+judge_path() {
+  local file_path="$1"
+  # Separators are normalized here, before ANY path test below. On Windows the
+  # host delivers the path with backslashes (claude-code #83877 and #64432), and
+  # every extraction here assumes the other one: `${file_path%/*}` finds no
+  # separator, the "cannot find a task directory" guard then returns early, and
+  # the write is allowed with no error at all. Measured on 1.1.1 — one file denied
+  # with forward slashes and allowed with backslashes, in the same repository. A
+  # gate that silently stops gating is worse than no gate, because nothing reports
+  # that it stopped, and the caller's path spelling is not something this hook may
+  # depend on. Octal `\134` is a backslash: `tr '\\'` is ambiguous here, and the
+  # pattern form of this character is exactly the kind of escaping that hides.
+  #
+  # A relative path is resolved against the event cwd, never the hook process
+  # cwd: the two are not guaranteed to agree, and a path this hook cannot resolve
+  # is a path it silently stops gating. This lives in the function rather than
+  # once at the top because a patch gives paths relative to the repository root
+  # and the dispatch hands several of them here; joining an already-absolute path
+  # again is a no-op.
+  file_path="$(printf '%s' "$file_path" | tr '\134' '/')"
+  case "$file_path" in
+    /*) ;;
+    [A-Za-z]:/*) ;;
+    *) [ -n "$event_cwd" ] && file_path="$event_cwd/$file_path" ;;
+  esac
+  base="${file_path##*/}"
+  # The evidence store is not a document. Refusing writes to it is a
+  # discipline-level guard and says so in the spec: a Bash write can still reach
+  # it, and closing that would need signing, which v1 deliberately does not do.
+  case "$file_path" in
+    */taskflow/current-project|*/taskflow/capability-contexts|*/taskflow/capability-pending|*/taskflow/capability-revisions|*/taskflow/evidence|*/taskflow/released|*/taskflow/declarations|*/taskflow/evidence/*|*/taskflow/released/*|*/taskflow/declarations/*)
+      deny "TaskFlow capability store is not writable by the agent. Record a stage with: bash hooks/task declared STAGE --capability 'name' or bash hooks/task unaided STAGE --considered 'concept class' --checked 'actual source' --none if you found no candidates"
+      ;;
+  esac
+  case "$base" in
+  prd.md) stage="PRD" ;;
+  spec.md) stage="Spec" ;;
+  plan.md) stage="Plan" ;;
+  *) return 0 ;;
+esac
+
+task_dir="${file_path%/*}"
+[ "$task_dir" != "$file_path" ] || return 0
+task_name="${task_dir##*/}"
+case "$task_name" in
+  achieved|repository-docs) return 0 ;;
+esac
+# The document must sit exactly one level under TaskFlowDocs. That one condition
+# is what excludes an archived task, whose parent is `achieved` — checking the
+# task directory name alone reads `<task>` there and would gate the archive.
+docs_dir="${task_dir%/*}"
+[ "${docs_dir##*/}" = "TaskFlowDocs" ] || return 0
+[ -f "$task_dir/plan.md" ] || return 0
+taskflow_project_resolve "$task_dir" ||
+  deny "TaskFlow cannot verify the planning document project. Check the project declaration before writing."
+[ "$(cd "$docs_dir" && pwd -P)" = "$(cd "$TASKFLOW_PROJECT_ROOT/TaskFlowDocs" 2>/dev/null && pwd -P)" ] ||
+  deny "TaskFlow documents must belong to the selected project. Verify the existing directory before writing."
+
+git_dir="$(git -C "$task_dir" rev-parse --absolute-git-dir 2>/dev/null)" || git_dir=""
+[ -n "$git_dir" ] || deny "TaskFlow pre-write gate: cannot locate the git directory for this task, so stage [$stage] cannot be checked. Open the task's Git worktree and retry the phase check."
+
+if [ -z "${TASKFLOW_LOCKED_GIT_DIR:-}" ]; then
+  source "$HERE/ledger-lock"
+  taskflow_ledger_acquire "$git_dir" || deny "$(taskflow_ledger_message)"
+  TASKFLOW_LOCKED_GIT_DIR="$git_dir"
+  trap taskflow_ledger_release EXIT
+elif [ "$TASKFLOW_LOCKED_GIT_DIR" != "$git_dir" ]; then
+  deny "TaskFlow cannot safely gate one patch across multiple worktree ledgers."
+fi
+[ "$(taskflow_project_binding "$git_dir")" = "${TASKFLOW_PROJECT_RELATIVE:-.}" ] ||
+  deny "TaskFlow planning document is in another project. Use the selected project's worktree."
+# Recheck after locking in case a handoff changed the worktree.
+[ -f "$task_dir/plan.md" ] || deny "TaskFlow task changed during handoff; retry after inspecting the worktree."
+
+# An approval that has been superseded does not cover the document it is written
+# in, so a rewritten version may not be carried into the old nod. This is the
+# narrow question, not "is it approved": approval is the permit to *start work*,
+# and every `prd.md` is written before its own approval, so refusing unapproved
+# writes here would deadlock each new task at its first step with no command
+# able to clear it. `approval-check` holds the reasoning.
+#
+# Deliberately ahead of the released-stage shortcut below. That shortcut means
+# "this stage was paid for once and edits after it are not a new phase" — true
+# of the gate's own condition, and false of an approval, which is a statement
+# about one version's text. A version bump is exactly when the second edit
+# arrives, so skipping the check for it would make the check unreachable.
+if ! stale_msg="$(bash "$HERE/approval-check" --stale-only "$task_dir/plan.md" 2>&1)"; then
+  deny "TaskFlow pre-write gate: $stale_msg"
+fi
+
+version="$(sed -n 's/^> Task version: \(v[0-9][0-9]*\)$/\1/p' "$task_dir/plan.md" | sed -n '1p')"
+[ -n "$version" ] || deny "TaskFlow pre-write gate: cannot read the Plan task version, so stage [$stage] cannot be checked. This is a gate problem, not a rule you broke. If the Plan is fine, review available capabilities before retrying this stage"
+
+store="$git_dir/taskflow"
+evidence="$store/evidence"
+released="$store/released"
+
+# Recomputed once per run, not once per path: a patch queues several releases and
+# the second one must take the next sequence rather than the first one again. The
+# guard is what makes that true — without it every path re-read the file, saw the
+# same highest sequence, and two documents in one patch both claimed seq 1.
+if [ "$store_loaded" -eq 0 ]; then
+  store_loaded=1
+  if [ -f "$released" ]; then
+    consumed="$(awk -F'|' 'NF == 6 { s = $4 + 0 } NF == 5 { s = $3 + 0 }
+        NF != 5 && NF != 6 { bad = 1 }
+        { if (s > m) m = s }
+        END { if (bad) { print "BAD" } else { print m + 0 } }' "$released")"
+  fi
+  case "$consumed" in
+    ''|*[!0-9]*)
+      deny "TaskFlow pre-write gate: $released holds a line that is neither the current six-field release row nor the five-field one it replaced, so the next sequence cannot be worked out and no stage can be released. This is a store problem, not a rule you broke. Inspect it:  cat $released  — and if the damage is only at the end of the file, bash hooks/task recover"
+      ;;
+  esac
+fi
+
+# A declared capability belongs to this exact task, version and stage, and
+# does not spend the independent observed-event queue.
+source "$HERE/capability-records"
+declared_rows="$(capability_records "$store" declarations "$task_name" "$version" "$stage")" ||
+  deny "TaskFlow: cannot read active capability declarations."
+declared_count="$(printf '%s\n' "$declared_rows" | awk 'NF { n++ } END { print n+0 }')"
+[ "$declared_count" -le 1 ] || deny "TaskFlow: stage [$stage] has conflicting capability declarations."
+if [ "$declared_count" -eq 1 ]; then
+  if bash "$HERE/capability-valid" "$released" "$evidence" "$task_name" "$version" "$stage"; then
+    deny "TaskFlow: stage [$stage] has both a declaration and an observed release."
+  fi
+  return 0
+fi
+
+# Already released for this task version: later edits to the same document are
+# not a new phase, so the gate is idempotent per task version and stage. The
+# task name is part of the key. Without it the store is a queue of releases
+# that belong to nobody, so a second task starting at the same version finds the
+# first one's row, reads it as its own, and is released by a record it never
+# earned. Measured 2026-10-26: two tasks at `v1` in one repository, the second
+# released with no row written and no evidence spent.
+if bash "$HERE/capability-valid" "$released" "$evidence" "$task_name" "$version" "$stage"; then
+  if bash "$HERE/capability-valid" "$released" "$evidence" "$task_name" "$version" "$stage" --reviewed ||
+     bash "$HERE/approval-check" "$task_dir/plan.md" >/dev/null 2>&1; then
+    return 0
+  fi
+  deny "TaskFlow stage [$stage] has a category-only Unaided record. Check available capabilities, run bash hooks/task correct-stage $stage --reason 'Review available candidates', and record the actual decision before writing."
+fi
+
+# Keep sequence integrity while matching unspent records by task, version, stage and session.
+total=0
+if [ -f "$evidence" ]; then
+  total="$(awk 'END { print NR }' "$evidence")"
+fi
+
+if [ "$total" -lt "$consumed" ]; then
+  deny "TaskFlow capability store is out of step: released reaches seq $consumed while evidence holds $total line(s). Inspect the ledger and use bash hooks/task recover if appropriate."
+fi
+session_id="$(printf '%s' "$event_json" | bash "$HERE/json-field" session_id 2>/dev/null || true)"
+next=0
+epoch="$(capability_epoch "$store" "$task_name" "$version" "$stage")" ||
+  deny "TaskFlow: cannot read stage corrections."
+if [ -n "$session_id" ] && [ -f "$evidence" ]; then
+  released_input=/dev/null
+  [ ! -f "$released" ] || released_input="$released"
+  next="$(awk -F'|' -v t="$task_name" -v v="$version" -v s="$stage" -v session="$session_id" -v floor="${epoch#*|}" '
+    FILENAME == ARGV[1] { if (NF == 6) used[$4]=1; else if (NF == 5) used[$3]=1; next }
+    NF == 7 && FNR > floor && $7 != "" && $1 == "invoke" && $3 == t && $4 == v && $5 == s && $6 == session && !used[FNR] { print FNR; exit }
+    END { if (FNR == 0) print 0 }
+  ' "$released_input" "$evidence")"
+  next="${next:-0}"
+fi
+if [ "$next" -gt 0 ]; then
+  record="$(awk -v n="$next" 'NR == n { print; exit }' "$evidence")"
+  kind="invoke"
+  capability="$(printf '%s\n' "$record" | cut -d'|' -f2)"
+  row="$(printf '%s|%s|%s|%s|%s|%s' "$task_name" "$version" "$stage" "$next" "$kind" "$capability")"
+  # A patch judges every path before any of them is released, so a refusal on
+  # the second path cannot leave the first path's stage released and its evidence
+  # line spent against a write the host never applied. Measured 2026-10-30: a
+  # patch naming `plan.md` (evidence available) and `spec.md` (none) was refused,
+  # and `released` kept the `Plan` row.
+  #
+  # So a release is queued here and written once, after every path has been
+  # judged. Queuing rather than a deciding pass plus a releasing pass is what
+  # makes it atomic: a second pass that starts writing can still be refused part
+  # way through, which is the same defect one layer along.
+  #
+  # `consumed` is bumped as each row is queued, so a patch naming two documents
+  # gets two distinct records rather than both claiming the next sequence.
+  if [ "$patch_mode" -eq 1 ]; then
+    if printf '%s' "$pending_release" | awk -F'|' -v t="$task_name" -v v="$version" -v s="$stage" '$1 == t && $2 == v && $3 == s { found=1 } END { exit !found }'; then return 0; fi
+    pending_release="$pending_release$row
+"
+    [ "$next" -le "$consumed" ] || consumed="$next"
+    return 0
+  fi
+  mkdir -p "$store" 2>/dev/null || deny "TaskFlow cannot write the capability store."
+  printf '%s\n' "$row" >> "$released" 2>/dev/null || deny "TaskFlow cannot record the stage release."
+  return 0
+fi
+
+# Where did the record actually go? Only asked on the deny path below, and only
+# ever to name it.
+#
+# This gate locates the store from the written file's path; capability-evidence
+# locates it from the event cwd. The two agree only while the session's cwd is
+# the task worktree, and `--absolute-git-dir` differs between a base checkout
+# (`<common>/.git`) and a linked worktree (`<common>/.git/worktrees/<name>`), so
+# when they disagree the invocation is recorded — in the other tree's store —
+# and this gate denies saying no invocation exists. Measured 2026-10-11: a Skill
+# call made with the base checkout as cwd wrote `invoke|...` into the base
+# checkout's store, and the gate refused the same task's document in the
+# worktree with "no capability invocation is recorded".
+#
+# The stores stay per working tree. That separation is what keeps parallel tasks
+# from spending each other's invocations, and reading across it to *allow* would
+# trade a loud failure for a quiet one. So this reads across it only to explain.
+#
+# Enumeration is by layout rather than by `git worktree list`: that output would
+# have to be parsed for paths containing spaces and backslashes, while
+# `<common>/worktrees/*` and `<common>/taskflow` are fixed by Git. A repository
+# using a non-default layout simply finds nothing and keeps the old wording.
+#
+# The common directory is read back out of `--absolute-git-dir` rather than asked
+# for again: that command is already absolute everywhere, whereas
+# `--git-common-dir` answers `.git` in a worktree — relative to the worktree
+# root, not to the task directory it was run in — and `--path-format=absolute`
+# would raise the Git floor for a hook that runs on other people's machines.
+#
+# Emits one sentence, or nothing. The path is separator-normalized because the
+# caller embeds the result in JSON without an escaping step, and a Windows path
+# carries backslashes.
+stray_evidence() {  # stray_evidence <task-dir> <this-store's-git-dir>
+  local task_dir="$1" git_dir="$2" own common cand rest count where
+  own="$git_dir/taskflow/evidence"
+  case "$git_dir" in
+    */worktrees/*) common="${git_dir%/worktrees/*}" ;;
+    *) common="$git_dir" ;;
+  esac
+  [ -n "$common" ] || return 0
+  for cand in "$common/taskflow/evidence" "$common"/worktrees/*/taskflow/evidence; do
+    [ -f "$cand" ] || continue
+    [ "$cand" != "$own" ] || continue
+    count="$(awk 'END { print NR }' "$cand")"
+    [ "$count" -gt 0 ] || continue
+    if [ "$cand" = "$common/taskflow/evidence" ]; then
+      where="$common (the base checkout)"
+    else
+      rest="${cand#"$common"/worktrees/}"
+      where="${rest%%/*} (a linked worktree under $common/worktrees)"
+    fi
+    where="$(printf '%s' "$where" | tr '\134' '/')"
+    printf 'Records for this repository exist in a different working tree: %s holds %s capability record(s). This session records evidence where its cwd points, while this document is in %s, so the two disagree.' \
+      "$where" "$count" "$task_dir"
+    return 0
+  done
+  return 0
+}
+
+class="$(stage_class "$stage")"
+# One class, or several? Every message below offers the escape command with
+# exactly one `--considered`, and that is right: the declaration records which
+# class actually applied. But when the phase offers more than one, naming only
+# the first is what told an agent set up for ideation to converge instead. So
+# the list is offered beside the command, and appears only when it says more
+# than the command already does.
+classes_all="$(stage_classes "$stage")"
+classes_note=""
+case "$classes_all" in
+  *'; '*) classes_note=" This phase's concept classes are: $classes_all — name the one that applies." ;;
+esac
+if [ "$consumed" -gt 0 ]; then
+  detail="no unconsumed invocation matches this task, version, stage and session"
+else
+  detail="no invocation matches this task, version, stage and session"
+fi
+stray="$(stray_evidence "$task_dir" "$git_dir")"
+[ -n "$stray" ] && detail="$detail. $stray Confirm with git branch --show-current and pwd, then re-run the invocation from this working tree or move the work here — see SKILL.md, Isolate before the first document"
+# A five-field row predates the task name on a release. It is not matched — that
+# would revive exactly the cross-task release this format change removes — and it
+# is not silently skipped either: a store that holds rows nobody holds is why
+# this stage reads as unreleased, and the reader is owed that sentence rather
+# than the generic one. Paths are separator-normalized for the reason above.
+old_note=""
+if [ -f "$released" ]; then
+  old_rows="$(awk -F'|' 'NF == 5 { n++ } END { print n + 0 }' "$released")"
+  if [ "$old_rows" -gt 0 ]; then
+    old_note=" Note: $old_rows row(s) in $(printf '%s' "$released" | tr '\134' '/') predate the task name on a release and belong to no task, so they no longer count as anybody's release; they still hold their sequences, so nothing was double-spent. The historical rows are preserved."
+  fi
+fi
+deny "TaskFlow pre-write gate blocked stage [$stage]: $detail. TaskFlow is entered before the work. Check which available skills, tools, MCP or agents can help form this stage artifact. Use a suitable candidate. Before calling it, run bash <installed-taskflow>/hooks/capability-context stage <worktree> <task-id> <stage> <session-id> <selected-capability>. If the host cannot supply a session and call identity, record the actual invocation using bash hooks/task declared. Link its contribution to the current artifact and run bash hooks/task contribution $stage before requesting approval. If no capability fits, record the decision with bash hooks/task unaided $stage --considered '$class' --checked 'actual availability source' and append --none if you found no candidates, or repeat --reject 'candidate' 'reason for this stage' for each candidate considered.$classes_note$old_note"
+}
+
+# Judge every target the event named. `deny` exits inside `judge_path`, so a
+# refusal on any path ends the run here before any later path is reached.
+#
+# A patch queues its releases instead of writing them, so nothing reaches the
+# store until every path has been judged — a refusal part way through leaves the
+# store exactly as it was. The write happens here, after the loop, which is the
+# only point at which "no path will be refused" is known.
+for target in "$@"; do
+  judge_path "$target"
+done
+
+if [ -n "$pending_release" ]; then
+  mkdir -p "$store" 2>/dev/null || deny "TaskFlow cannot write the capability store."
+  printf '%s' "$pending_release" >> "$released" 2>/dev/null || deny "TaskFlow cannot record the stage release."
+fi
+exit 0

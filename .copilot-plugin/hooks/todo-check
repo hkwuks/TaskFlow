@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+# todo-check — read-only check that a commit did not drop a Todo entry.
+# Usage: todo-check [repository-root] [commit | <before>..<after>]
+#
+# `hooks/merge-todo` states the invariant it relies on — a Todo entry is never
+# deleted — but nothing enforced it, and one merge in this repository's history
+# broke it silently: a hosted-platform merge resolved a conflict by taking one
+# side wholesale, and a whole section left `main` with no conflict marker. This
+# check answers that failure mode directly: every `- ID:` a parent commit held
+# must still be present in the merge result, or the drop is reported by name.
+#
+# A hosted-platform merge runs server-side, so the driver cannot run there and
+# the only place this can be caught is after the fact. Passing a rev range as
+# the second argument audits every merge commit inside it, which is what lets a
+# push be checked as one unit from CI.
+#
+# Only the named commit's own parents are compared, so a single commit whose tip
+# is a clean merge passes even when an earlier merge — in the same push or in
+# history — dropped an entry. Auditing a range covers that; auditing a whole
+# history means asking for `git rev-list --merges HEAD` as the range.
+#
+# A deletion that was authorized is the one legitimate way for an entry to
+# disappear, and this check cannot infer authorization from the result — that is
+# exactly why it exists. So `hooks/task remove` states the intent first, in a
+# `## Removed` section, and an ID recorded there is not reported as dropped.
+#
+# Not attached to automatic hooks: it reports, it never edits or restores.
+set -euo pipefail
+LC_ALL=C
+export LC_ALL
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/project-scope"
+if ! taskflow_project_resolve "${1:-$PWD}" || [ -z "$TASKFLOW_PROJECT_GIT_ROOT" ]; then
+  echo "STATUS: blocked"
+  echo "- ${TASKFLOW_PROJECT_ERROR:-Cannot identify a Git repository root.}"
+  exit 3
+fi
+root="$TASKFLOW_PROJECT_GIT_ROOT"
+
+echo "Repository: $root"
+
+project="$TASKFLOW_PROJECT_RELATIVE"
+todo="${project:+$project/}TaskFlowDocs/todo.md"
+
+# The `- ID:` values at a commit, sorted for `comm`. A commit without the Todo
+# file yields nothing rather than an empty line, so an empty set compares as one.
+# The value is the first whitespace token only: a tombstone line is
+# `- ID: TF-x (removed …)`, and taking the whole suffix made that a different
+# identity from the live entry. A merge that keeps the live ID while dropping a
+# stale tombstone then looked like a lost entry whose "name" was the full
+# parenthetical string — which `removed_at` never matches (it already tokens).
+ids_at() {  # ids_at <commit>
+  git -C "$root" show "$1:$todo" 2>/dev/null \
+    | sed -n 's/^- ID:[[:space:]]*\([^[:space:]]\{1,\}\).*/\1/p' | sort -u
+}
+
+# The IDs a commit records as authorized deletions. `hooks/task remove` writes
+# them into `## Removed` before it deletes the entry, so the disappearance is
+# stated rather than inferred. Anchored at column 0 so an indented `- ID:` (a
+# real entry never is) cannot forge one.
+removed_at() {  # removed_at <commit>
+  git -C "$root" show "$1:$todo" 2>/dev/null \
+    | sed -n '/^## Removed$/,/^## /p' \
+    | sed -n 's/^- ID:[[:space:]]*\(TF-[0-9A-Za-z][0-9A-Za-z-]*\).*$/\1/p' | sort -u
+}
+
+# One commit's report. Prints that commit's lines and returns 0 when every entry
+# its parents held survives, 2 when one was dropped. The caller owns the status
+# line and the exit code, so a range can keep going after a commit fails.
+audit_commit() {  # audit_commit <rev>
+  local rev="$1" parents parent_count commit_ids parent lost bad
+  if ! git -C "$root" cat-file -e "$rev:$todo" 2>/dev/null; then
+    # Nothing to compare, and not an error: a repository that has not adopted
+    # TaskFlowDocs, or a commit that predates it, has no entries to lose. A
+    # commit that *deletes* the file outright is out of scope — that is a
+    # whole-file removal, visible in the diff, not a merge dropping one entry.
+    echo "Commit: $rev"
+    echo "- No $todo at this commit; nothing to compare."
+    return 0
+  fi
+  # `rev-list --parents` prints the commit then every parent on one line, so the
+  # hashes are split onto their own lines before they are counted or iterated.
+  parents="$(git -C "$root" rev-list --parents -n1 "$rev" | cut -d' ' -f2- | tr ' ' '\n' | grep . || true)"
+  parent_count="$(printf '%s\n' "$parents" | grep -c . || true)"
+  echo "Commit: $rev"
+  if [ "$parent_count" -lt 2 ]; then
+    echo "- $parent_count parent(s): not a merge commit; nothing to compare."
+    return 0
+  fi
+  commit_ids="$(ids_at "$rev")"
+  removed="$(removed_at "$rev")"
+  removed_count=0
+  [ -z "$removed" ] || removed_count="$(printf '%s\n' "$removed" | grep -c . || true)"
+  echo "- Parents: $parent_count"
+  [ "$removed_count" -eq 0 ] || echo "- Records $removed_count authorized deletion(s)"
+  bad=0
+  while IFS= read -r parent; do
+    [ -n "$parent" ] || continue
+    if ! git -C "$root" cat-file -e "$parent:$todo" 2>/dev/null; then
+      echo "- $parent: no $todo; skipped"
+      continue
+    fi
+    # In the parent but not in the result: the entry this merge dropped, when
+    # there is one. `comm` needs both sides sorted, which `ids_at` guarantees.
+    lost="$(comm -13 <(printf '%s\n' "$commit_ids") <(ids_at "$parent") || true)"
+    [ -z "$lost" ] || [ -z "$removed" ] || \
+      lost="$(comm -23 <(printf '%s\n' "$lost") <(printf '%s\n' "$removed") || true)"
+    if [ -z "$lost" ]; then
+      echo "- $parent: every entry it held is still present or recorded as removed"
+      continue
+    fi
+    bad=1
+    printf '%s\n' "$lost" | while IFS= read -r id; do
+      [ -n "$id" ] || continue
+      echo "- $id present in $parent but missing from $rev"
+    done
+  done < <(printf '%s\n' "$parents")
+  [ "$bad" -eq 0 ] || return 2
+}
+
+commit="${2:-HEAD}"
+case "$commit" in
+  *..*)
+    echo "Range: $commit"
+    # A range that does not resolve is not the same as a range with no merges:
+    # the first is an unusable argument, the second is a clean push.
+    if ! merges="$(git -C "$root" rev-list --merges "$commit" 2>/dev/null)"; then
+      echo "- Cannot resolve range: $commit"
+      echo "STATUS: blocked"
+      exit 3
+    fi
+    merge_count="$(printf '%s\n' "$merges" | grep -c . || true)"
+    echo "- Merge commits in range: $merge_count"
+    needs=0
+    while IFS= read -r merge; do
+      [ -n "$merge" ] || continue
+      audit_commit "$merge" || needs=1
+    done < <(printf '%s\n' "$merges")
+    if [ "$needs" -eq 1 ]; then
+      echo "Recover the dropped entry from the parent: git show <parent>:$todo"
+      echo "STATUS: needs-user-input"
+      exit 2
+    fi
+    echo "STATUS: pass"
+    exit 0
+    ;;
+esac
+
+if ! rev="$(git -C "$root" rev-parse --verify -q "$commit^{commit}" 2>/dev/null)"; then
+  echo "- Cannot resolve commit: $commit"
+  echo "STATUS: blocked"
+  exit 3
+fi
+
+if audit_commit "$rev"; then
+  echo "STATUS: pass"
+  exit 0
+fi
+
+echo "Recover the dropped entry from the parent: git show <parent>:$todo"
+echo "STATUS: needs-user-input"
+exit 2

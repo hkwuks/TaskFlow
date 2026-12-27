@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# Check evidence traceability for explicitly marked research tasks.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+[ "$#" -eq 1 ] || { echo 'Usage: research-evidence <task-directory>' >&2; exit 2; }
+task_dir="$1"
+blocked() { printf 'research evidence: %s\n' "$*" >&2; exit 3; }
+visible() { bash "$HERE/markdown-field" Content "$1"; }
+[ -f "$task_dir/prd.md" ] || blocked 'prd.md is unavailable.'
+prd="$(visible "$task_dir/prd.md")" || blocked 'Cannot read prd.md.'
+marker="$(awk '
+  /^## Research Evidence$/ { sections++; inside=1; next }
+  /^# / || /^## / { inside=0 }
+  inside && /^- Mode:/ { modes++; if ($0 ~ /^- Mode: required[[:space:]]*$/) required=1 }
+  END {
+    if (!sections) exit 0
+    if (sections!=1 || modes!=1 || !required) exit 3
+    print "required"
+  }
+' <<< "$prd")" || blocked 'prd.md needs one Research Evidence section with - Mode: required.'
+[ "$marker" = required ] || exit 0
+
+common='
+  function value(line, result) {
+    result=substr(line,index(line,":")+1)
+    sub(/^[[:space:]]+/,"",result)
+    sub(/[[:space:]]+$/,"",result)
+    return result
+  }
+  function meaningful(text, normalized) {
+    normalized=tolower(text)
+    gsub(/[[:space:]]/,"",normalized)
+    return normalized!="" && normalized !~ /^(\?|[-_.…]+|todo|tbd|pending|placeholder|unknown|none|n\/a|待定|待补|暂无|未知|略)$/
+  }
+  function note(message) {
+    print "research evidence: " subject ": " message > "/dev/stderr"
+    failed=1
+  }
+'
+uses() {
+  awk -v subject="$1" "$common"'
+    function close_unknown() {
+      if (unknown==1) note("the Unknown entry needs Impact and Verify.")
+      if (unknown==2) note("the Unknown entry needs Verify.")
+      unknown=0
+    }
+    /^## Evidence Use$/ { close_unknown(); sections++; inside=1; next }
+    /^# / || /^## / { close_unknown(); inside=0 }
+    !inside { next }
+    /^- E-[0-9][0-9]+:/ {
+      close_unknown()
+      id=substr($0,3,index($0,":")-3)
+      if (!meaningful(value($0))) note(id " needs a concrete decision or step.")
+      else { print subject ":" id; entries++ }
+      next
+    }
+    /^- E-/ { note("use - E-01: followed by the decision or step it informs."); next }
+    /^- Unknown:/ {
+      close_unknown()
+      if (!meaningful(value($0))) note("Unknown needs an unresolved question.")
+      unknown=1
+      next
+    }
+    /^- Impact:/ {
+      if (unknown!=1 || !meaningful(value($0))) note("Unknown needs a concrete Impact after its question.")
+      else unknown=2
+      next
+    }
+    /^- Verify:/ {
+      if (unknown!=2 || !meaningful(value($0))) note("Unknown needs a concrete Verify step after Impact.")
+      else { entries++; unknown=0 }
+    }
+    END {
+      close_unknown()
+      if (sections!=1) note("write one Evidence Use section.")
+      if (!entries) note("add a supported decision or an Unknown with Impact and Verify.")
+      if (failed) exit 3
+    }
+  ' <<< "$2"
+}
+index_ids() {
+  awk -v subject=reference/evidence.md "$common"'
+    /^## E-[0-9][0-9]+[[:space:]]*$/ {
+      id=$2
+      if (id in indexed) note(id " is declared more than once.")
+      indexed[id]=1
+      next
+    }
+    /^## E-/ { note("use an evidence ID heading such as ## E-01."); id=""; next }
+    /^# / || /^## / { id=""; next }
+    id!="" && /^- (Source|Finding|Verify|Limitation):/ {
+      field=substr($0,3,index($0,":")-3)
+      entry=value($0)
+      if (seen[id,field]++) note(id " repeats " field ".")
+      if (!meaningful(entry)) note(id " needs meaningful " field ".")
+      if (field=="Source") {
+        path=entry
+        sub("^" sprintf("%c",96), "", path)
+        if (path ~ /^(file:|[A-Za-z]:[\\\/]|[~\/\\])/)
+          note(id " needs a public URL or shareable repository-relative source.")
+      }
+    }
+    END {
+      split("Source Finding Verify Limitation", fields, " ")
+      for (id in indexed) {
+        for (i=1;i<=4;i++) if (!seen[id,fields[i]]) note(id " needs " fields[i] ".")
+        print id
+      }
+      if (failed) exit 3
+    }
+  ' <<< "$1"
+}
+plan="$(visible "$task_dir/plan.md")" || blocked 'Cannot read plan.md.'
+prd_refs="$(uses prd.md "$prd")" || exit $?
+plan_refs="$(uses plan.md "$plan")" || exit $?
+spec_refs=''
+if [ -f "$task_dir/spec.md" ]; then
+  spec="$(visible "$task_dir/spec.md")" || blocked 'Cannot read spec.md.'
+  spec_refs="$(uses spec.md "$spec")" || exit $?
+else
+  awk '
+    /^## Spec Pointers$/ { inside=1; next }
+    /^# / || /^## / { inside=0 }
+    inside && /^No spec required —[[:space:]]+[^[:space:]]/ { found++ }
+    END { exit found!=1 }
+  ' <<< "$plan" || blocked 'plan.md needs a reason for omitting spec.md under Spec Pointers.'
+fi
+
+index="$task_dir/reference/evidence.md"
+if [ -z "$prd_refs$spec_refs$plan_refs" ] && [ ! -e "$index" ] && [ ! -L "$index" ]; then exit 0; fi
+[ ! -L "$task_dir/reference" ] && [ ! -L "$index" ] ||
+  blocked 'reference/evidence.md must be an ordinary task file.'
+[ -f "$index" ] || blocked 'reference/evidence.md is missing for the cited evidence IDs.'
+reference_text="$(visible "$index")" || blocked 'Cannot read reference/evidence.md.'
+ids="$(index_ids "$reference_text")" || exit $?
+while IFS=: read -r doc id; do
+  [ -n "$id" ] || continue
+  grep -Fxq -- "$id" <<< "$ids" || blocked "$doc cites $id, which is missing from reference/evidence.md."
+done <<< "$prd_refs"$'\n'"$spec_refs"$'\n'"$plan_refs"

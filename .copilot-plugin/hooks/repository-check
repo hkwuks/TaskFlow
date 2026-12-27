@@ -1,0 +1,345 @@
+#!/usr/bin/env bash
+# repository-check — read-only governance and fork readiness check.
+# Usage: repository-check [repository-root]
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/worktree-archive"
+if ! taskflow_project_resolve "${1:-$PWD}" || [ -z "$TASKFLOW_PROJECT_GIT_ROOT" ]; then
+  echo "STATUS: blocked"
+  echo "- ${TASKFLOW_PROJECT_ERROR:-Cannot identify a Git repository root.}"
+  exit 3
+fi
+root="$TASKFLOW_PROJECT_ROOT"
+git_root="$TASKFLOW_PROJECT_GIT_ROOT"
+project_warning="$TASKFLOW_PROJECT_WARNINGS"
+
+cd "$root"
+needs=0
+echo "Repository: $git_root"
+if [ "$root" != "$git_root" ]; then echo "TaskFlow project: $root"; fi
+[ -z "$project_warning" ] || printf '%s\n' "$project_warning"
+echo "Branch: $(git branch --show-current)"
+
+echo "Remotes:"
+if git remote >/dev/null 2>&1 && [ -n "$(git remote)" ]; then
+  while IFS= read -r name; do
+    url="$(git remote get-url "$name" 2>/dev/null || true)"
+    safe="${url#*@}"
+    case "$safe" in
+      http://*|https://*) safe="${safe%%://*}://${safe#*://}" ;;
+    esac
+    echo "- $name: $safe"
+  done < <(git remote)
+else
+  echo "- none"
+  needs=1
+fi
+
+for file in CONTRIBUTING.md CODE_STYLE.md ROADMAP.md; do
+  if [ -f "$file" ]; then
+    echo "Document $file: present"
+  elif [ "$file" != ROADMAP.md ] && [ -f "$git_root/$file" ]; then
+    echo "Document $file: present in Git repository root"
+  elif [ "$file" = ROADMAP.md ]; then
+    echo "Document $file: optional (absent)"
+  else
+    echo "Document $file: missing"
+    needs=1
+  fi
+done
+
+if [ -f TaskFlowDocs/repository-docs/index.md ]; then
+  echo "Catalog: present"
+else
+  echo "Catalog: missing"
+  needs=1
+fi
+
+upstream="$(git rev-parse --abbrev-ref '@{upstream}' 2>/dev/null || true)"
+if [ -n "$upstream" ]; then
+  echo "Base: $upstream"
+else
+  echo "Base: ambiguous (no upstream tracking branch)"
+  needs=1
+fi
+
+if ! tree_status="$(git status --porcelain --untracked-files=normal --ignore-submodules=none)"; then
+  echo "Working tree: cannot inspect"
+  echo "STATUS: blocked"
+  exit 3
+elif [ -z "$tree_status" ]; then
+  echo "Working tree: clean"
+else
+  echo "Working tree: has changes (review before rebasing or submitting)"
+fi
+
+# Task artifacts written here but not in this branch's history are the state a
+# checkout cannot carry correctly: an uncommitted directory follows you to
+# whatever branch is checked out next, so the next task inherits this one's
+# documents. A directory cannot be attributed to a branch without a commit, so
+# none is claimed. Read-only: never sets `needs`.
+artifacts=""
+if [ -d TaskFlowDocs ]; then
+  for dir in TaskFlowDocs/*/; do
+    [ -f "$dir/prd.md" ] || [ -f "$dir/plan.md" ] || continue
+    name="${dir%/}"
+    git cat-file -e "HEAD:$name" 2>/dev/null && continue
+    if git ls-files --error-unmatch "$name" >/dev/null 2>&1; then
+      artifacts="$artifacts- $dir (staged, not committed)
+"
+    else
+      artifacts="$artifacts- $dir (untracked)
+"
+    fi
+  done
+fi
+if [ -z "$artifacts" ]; then
+  echo "Task artifacts: none uncommitted"
+else
+  printf 'Task artifacts:\n%s' "$artifacts"
+  echo "  An uncommitted task directory follows you to whatever branch you check out"
+  echo "  next — so the next task inherits this one's documents — or blocks that"
+  echo "  checkout when the target branch tracks the same path. Committing it to this"
+  echo "  branch or moving the work to its own working tree is what removes the report."
+fi
+
+# Ordinary project plans share these filenames. Require the machine-readable
+# TaskFlow header pair (the Spec scaffold only carries a version and its title).
+for file in prd.md plan.md spec.md todo.md; do
+  [ -f "$file" ] || continue
+  if [ "$file" = todo.md ]; then
+    [ "$(bash "$HERE/markdown-field" 'Todo entry' "$file" 2>/dev/null)" = 1 ] || continue
+  else
+    version="$(bash "$HERE/markdown-field" 'Task version' "$file" 2>/dev/null)" || continue
+    [[ "$version" =~ ^v[1-9][0-9]*$ ]] || continue
+    bash "$HERE/markdown-field" Status "$file" >/dev/null 2>&1 || { [ "$file" = spec.md ] && grep -q '^# Spec — ' "$file"; } || continue
+  fi
+  echo "Misplaced TaskFlow document: $file"
+  needs=1
+done
+
+# A task directory (active or achieved) that no Todo `- Task:` line names is a
+# lost Todo record beside live documents — actionable integrity, unlike the
+# informational uncommitted-artifact lines above. Report only: never delete.
+# Sets `needs`.
+orphans=""
+if [ -d TaskFlowDocs ]; then
+  refs=""
+  if [ -f TaskFlowDocs/todo.md ]; then
+    refs="$(sed -n 's/^- Task: `\([^`]*\)`.*/\1/p' TaskFlowDocs/todo.md | sed 's|/*$||')"
+  fi
+  while IFS= read -r ref; do
+    [[ "$ref" =~ ^TaskFlowDocs/(achieved/)?[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9][a-z0-9-]*$ ]] || continue
+    if [ ! -d "$ref" ]; then
+      echo "Todo references missing task directory: $ref"
+      needs=1
+    fi
+  done <<< "$refs"
+  for dir in TaskFlowDocs/*/ TaskFlowDocs/achieved/*/; do
+    [ -d "$dir" ] || continue
+    [ -f "$dir/prd.md" ] || [ -f "$dir/plan.md" ] || continue
+    name="${dir%/}"
+    if [ -z "$refs" ] || ! printf '%s\n' "$refs" | grep -qxF "$name"; then
+      orphans="$orphans- $name
+"
+      needs=1
+    fi
+  done
+fi
+if [ -z "$orphans" ]; then
+  echo "Orphan task directories: none"
+else
+  printf 'Orphan task directories:\n%s' "$orphans"
+  echo "  A directory with prd.md or plan.md that no Todo - Task: line names."
+  echo "  Restore or recreate the Todo entry, or archive/remove the directory deliberately."
+fi
+
+# Archived task trees are candidates even when their old branches are unmerged.
+# This is discovery only; the handoff checks the full state and requires idle confirmation.
+echo "Archived worktree candidates (inspect before reuse):"
+candidates=0
+worktree_list="$(git worktree list --porcelain 2>/dev/null || true)"
+first=1
+while IFS= read -r line; do
+  case "$line" in
+    "worktree "*)
+      path="${line#worktree }"
+      if [ "$first" -eq 1 ]; then first=0; continue; fi
+      if ! status="$(git -C "$path" status --porcelain --untracked-files=all --ignore-submodules=none 2>/dev/null)"; then
+        printf '%s\n' "  candidate: $path (status unknown; inspect)"
+        case "$path" in
+          */.git/worktrees/*/[A-Za-z]:/*)
+            if [ "$(uname -s 2>/dev/null || true)" = Linux ] && { [ -n "${WSL_DISTRO_NAME:-}" ] || [ -n "${WSL_INTEROP:-}" ] || uname -r 2>/dev/null | grep -qi microsoft; }; then
+              echo '  WSL Git appears to have interpreted Windows worktree metadata as a relative path; run repository-check with Git for Windows from Windows Git Bash. Status and idle remain unknown.'
+            fi
+            ;;
+        esac
+        candidates=1
+        continue
+      fi
+      archive="$(worktree_archive_resolve "$path" 2>/dev/null)" || archive=''
+      task="${archive%%|*}"
+      candidate_gitdir="$(git -C "$path" rev-parse --absolute-git-dir 2>/dev/null || true)"
+      candidate_project=''
+      if [ -n "$candidate_gitdir" ]; then
+        candidate_project="$(taskflow_project_binding "$candidate_gitdir" 2>/dev/null || true)"
+      fi
+      if [ "$candidate_project" = . ]; then candidate_project=''; fi
+      candidate_docs="$path${candidate_project:+/$candidate_project}/TaskFlowDocs"
+      if [ -n "$task" ] && [ -f "$candidate_docs/achieved/$task/prd.md" ] && [ -f "$candidate_docs/achieved/$task/plan.md" ]; then
+        if [ -n "$status" ]; then state='changes present'
+        else
+          ownership="$(bash "$HERE/worktree-owner" status --root "$path")" || ownership=invalid
+          state="clean; idle ${ownership%% *}"
+        fi
+        printf '%s\n' "  candidate: $path: archive $task ($state)"
+        candidates=1
+      else
+        printf '%s\n' "  candidate: $path (current archived task unknown; inspect)"
+        candidates=1
+      fi
+      ;;
+  esac
+done <<EOF
+$worktree_list
+EOF
+[ "$candidates" -eq 1 ] || echo '- none found'
+echo '  Verify the archive and ignored files. Prefer released worktrees; choose another if occupied or unknown. Confirm idle only for necessary takeovers.'
+
+# A linked worktree whose branch is already in the base, and whose tree is
+# clean, has nothing left to protect: the branch holds every commit it had, and
+# nothing is uncommitted in the directory. `archive` states the teardown as the
+# step after the merge, and this is what notices when that step was skipped —
+# `complete` runs before the push; this check reports the later state without removing anything.
+#
+# Never sets `needs`. The check's exit code is a workflow verdict, and a
+# leftover directory is housekeeping: folding it in would make `STATUS:
+# needs-user-input` mean both "something is wrong" and "something is untidy",
+# and the light that is always on tells you nothing. Report only, never remove.
+#
+# Under-reports on purpose. Only ancestry is tested, so a squash- or
+# rebase-merged branch reads as unmerged — a false negative, which is the safe
+# direction: a false positive would invite deleting a directory that still holds
+# the only copy of a commit. A repository with no upstream has no base to compare
+# against and says so instead of guessing.
+#
+# The base is the main working tree's upstream, not this checkout's. Asked of
+# whatever tree the check runs from, a task worktree's branch would have no
+# upstream at all and the section would go blind exactly where it is useful.
+worktrees="$(git worktree list --porcelain 2>/dev/null || true)"
+main_wt="$(printf '%s\n' "$worktrees" | sed -n 's/^worktree //p' | head -1)"
+here="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+base_ref=""
+[ -z "$main_wt" ] || base_ref="$(git -C "$main_wt" rev-parse --abbrev-ref '@{upstream}' 2>/dev/null || true)"
+stale=""
+dirty=""
+unreadable=""
+if [ -n "$base_ref" ]; then
+  # One record per worktree, as `<field> <value>` lines terminated by a blank
+  # line. Every value is collected into variables first and judged afterwards:
+  # `first` has to survive to the next record, and a condition that runs in a
+  # subshell would lose the assignment.
+  cur_path=""; cur_branch=""; cur_detached=0; first=1
+  while IFS= read -r line; do
+    case "$line" in
+      "worktree "*) cur_path="${line#worktree }"; cur_branch=""; cur_detached=0 ;;
+      "branch "*) cur_branch="${line#branch }" ;;
+      "detached") cur_detached=1 ;;
+      # Everything else in a record — `HEAD <sha>`, `bare`, `locked`, `prunable`
+      # — says nothing this check needs, and must not end the record. Only the
+      # blank line does; the heredoc supplies a final one.
+      ?*) : ;;
+      *)
+        # End of a record. The first one is the main working tree, which is the
+        # base itself, and the one this check runs from is skipped because
+        # removing it would delete the caller's own directory.
+        path="$cur_path"; branch="$cur_branch"; detached="$cur_detached"
+        cur_path=""; cur_branch=""; cur_detached=0
+        if [ "$first" -eq 1 ]; then first=0; continue; fi
+        [ -n "$path" ] && [ "$detached" -eq 0 ] && [ -n "$branch" ] || continue
+        [ "$path" != "$here" ] || continue
+        git merge-base --is-ancestor "$branch" "$base_ref" 2>/dev/null || continue
+        if ! git -C "$path" rev-parse --absolute-git-dir >/dev/null 2>&1; then
+          unreadable="$unreadable  unknown: $path [${branch#refs/heads/}] (worktree unavailable)
+"
+          continue
+        fi
+        if ! tree_status="$(git -C "$path" status --porcelain 2>/dev/null)"; then
+          unreadable="$unreadable  unknown: $path [${branch#refs/heads/}] (status unavailable)
+"
+          continue
+        fi
+        if [ -n "$tree_status" ]; then
+          dirty="$dirty  dirty: $path [${branch#refs/heads/}] (inspect git status before cleanup)
+"
+          continue
+        fi
+        stale="$stale- $path [${branch#refs/heads/}]
+"
+        ;;
+    esac
+  done <<EOF
+$worktrees
+
+EOF
+  if [ -z "$stale" ]; then
+    echo "Merged, clean worktrees (inspect before reuse): none"
+  else
+    printf 'Merged, clean worktrees (inspect before reuse):\n%s' "$stale"
+    echo "  Branch already in $base_ref and no tracked or untracked changes were reported."
+    echo "  Keep for reuse after archive and safety checks; branch cleanup is separate after switching away."
+  fi
+  [ -z "$dirty" ] || printf 'Merged worktrees with local changes (preserve):\n%s' "$dirty"
+  [ -z "$unreadable" ] || printf 'Merged worktrees with unknown status (preserve):\n%s' "$unreadable"
+  [ -z "$stale" ] || echo '  Check archived task, ignored files and idle state before handoff; verify remote-base ancestry before authorized branch cleanup.'
+else
+  echo "Merged, clean worktrees (inspect before reuse): unknown (no upstream base to compare against)"
+fi
+
+# A branch whose worktree is already gone. The section above only sees a
+# worktree; `git worktree remove` never deletes the branch, so removing one is
+# what makes its branch invisible — it leaves every other report at once and
+# accumulates silently afterwards. Measured 2026-11-04: three merged branches
+# were sitting in this repository with nothing naming them.
+#
+# Same judgement as above, and the same two reasons for it. Ancestry only, so a
+# squash- or rebase-merged branch is not reported — a false negative, which is
+# the safe direction, because a false positive would invite deleting a branch
+# that still holds the only copy of a commit. And report only, never delete, and
+# never set `needs`: housekeeping is not a workflow verdict.
+#
+# Excluded, each for its own reason: the base branch itself (never a leftover);
+# every branch some worktree still has checked out (that worktree's own section
+# owns it, and deleting it out from under a checkout fails anyway); and a
+# repository with no upstream, which has no base to compare against.
+checked_out=""
+if [ -n "$base_ref" ]; then
+  checked_out="$(printf '%s\n' "$worktrees" | sed -n 's/^branch //p')"
+  loose_branches=""
+  while IFS= read -r candidate; do
+    [ -n "$candidate" ] || continue
+    [ "$candidate" != "$base_ref" ] || continue
+    printf '%s\n' "$checked_out" | grep -qxF "refs/heads/$candidate" && continue
+    git merge-base --is-ancestor "$candidate" "$base_ref" 2>/dev/null || continue
+    loose_branches="$loose_branches- $candidate
+"
+  done <<EOF
+$(git for-each-ref --format='%(refname:short)' refs/heads 2>/dev/null)
+EOF
+  if [ -z "$loose_branches" ]; then
+    echo "Merged branches without a worktree: none"
+  else
+    printf 'Merged branches without a worktree:\n%s' "$loose_branches"
+    echo "  Already in $base_ref, with no worktree holding them. With cleanup authorization, delete each with: git branch -d <branch>; retain it if Git refuses."
+  fi
+else
+  echo "Merged branches without a worktree: unknown (no upstream base to compare against)"
+fi
+
+if [ "$needs" -eq 1 ]; then
+  echo "STATUS: needs-user-input"
+  exit 2
+else
+  echo "STATUS: pass"
+fi

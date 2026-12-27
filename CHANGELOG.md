@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## [1.3.16] — 2026-12-27
+
+### Fixed
+
+- Restore Codex hook discovery by moving the Copilot Agent Plugins manifest out of the repository root.
+- Avoid a false failure in the prompt-reminder smoke test when its output pipe closes early.
+
+### Changed
+
+- Reuse successful PR test steps on main only when the tested Git tree and workflow match.
+- Reuse release consistency checks only when the release job also recorded matching Git tag and branch inputs. Missing evidence, changed refs, and legacy history-dependent pins trigger a fresh check.
+
+### Installation
+
+- Copilot installs the standalone plugin from the selected release tag. Update pinned marketplaces to the new tag; the install ID stays `taskflow@taskflow`.
+- Gemini still installs from the platform-specific release assets. Existing tags are unchanged.
+
+### Verification
+
+- The [merged main Hooks run](https://github.com/hkwuks/TaskFlow/actions/runs/52129007215) passed the non-macOS jobs. The [completed PR macOS smoke job](https://github.com/hkwuks/TaskFlow/actions/runs/52128916239/job/161191007068) tested an identical Git tree and supplies the macOS result.
+- An isolated Codex 0.170.0 test found 13 TaskFlow hooks after the fix, up from 0. Copilot CLI 1.0.129 installed the skill from the dedicated package; the packaged Windows SessionStart command was also tested separately. An online model session was not tested.
+- The release commit contains version metadata, install examples, this changelog, and generated Copilot runtime trees identical to the shared hooks and skills.
+
 ## [1.3.15] ? 2026-12-25
 
 ### Changed

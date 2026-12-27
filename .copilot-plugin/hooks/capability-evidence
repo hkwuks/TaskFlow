@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Record a successful capability call against its captured start context.
+set -euo pipefail
+LC_ALL=C
+export LC_ALL
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/capability-records"
+
+# A non-zero exit from the parser means unusable input, not a reportable error.
+event_json="$(cat)"
+fields="$(printf '%s\n' "$event_json" | bash "$HERE/json-field" \
+  hook_event_name tool_name cwd tool_input.skill tool_input.subagent_type tool_input.name 2>/dev/null)" || exit 0
+
+event_name="$(printf '%s\n' "$fields" | sed -n '1p')"
+tool_name="$(printf '%s\n' "$fields" | sed -n '2p')"
+event_cwd="$(printf '%s\n' "$fields" | sed -n '3p')"
+cap_skill="$(printf '%s\n' "$fields" | sed -n '4p')"
+cap_agent="$(printf '%s\n' "$fields" | sed -n '5p')"
+cap_name="$(printf '%s\n' "$fields" | sed -n '6p')"
+
+[ "$event_name" = PostToolUse ] || exit 0
+capability="$(capability_identity "$tool_name" "$cap_skill" "$cap_agent" "$cap_name")" || exit 0
+[ -n "$capability" ] || exit 0
+
+
+printf '%s\n' "$event_json" | bash "$HERE/capability-context" finish "$capability" >/dev/null
+exit 0

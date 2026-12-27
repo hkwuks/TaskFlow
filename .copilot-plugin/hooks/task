@@ -1,0 +1,2439 @@
+#!/usr/bin/env bash
+# task — token-saving TaskFlow lifecycle edits.
+# Usage: task intake|promote|unpromote|state|next|remove|get|progress|approve|complete ...
+# POSIX shell + awk only: the plugin must run with no language runtime available.
+#
+# Every parameter is passed to awk through the environment rather than -v: awk
+# interprets escape sequences in -v values, so a goal containing a backslash would
+# be silently rewritten.
+set -euo pipefail
+shopt -s nullglob
+LC_ALL=C
+export LC_ALL
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+source "$SCRIPT_DIR/project-scope"
+bash_cmd="$(command -v bash)"
+command -v cygpath >/dev/null 2>&1 && bash_cmd="$(cygpath -w "$bash_cmd")"
+
+today="$(date +%Y-%m-%d)"
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+tmp_pairs="$work/pairs"
+
+fail() { echo "$*" >&2; exit 1; }
+
+# The release ledger's line format, in one place.
+#
+# A row is `<task>|<version>|<stage>|<seq>|<kind>|<capability>` and has six
+# fields. Before the task name it was the same row without that first field, so
+# a five-field row has its sequence at `$3` and a six-field row at `$4`. Every
+# reader needs that number, and spelling the awk out at each read site is what
+# let one field position change miss a reader, so the readers call these.
+#
+# `consumed` counts both shapes: it answers "how much of the evidence queue is
+# spent", a question about the queue and not about which task spent it. Reading
+# only the current shape would turn every old row's sequence back into unspent
+# and release evidence a second time — the one thing the queue exists to
+# prevent. Every other reader is per-task and therefore only ever matches the
+# current shape; `rel_old_note` is how those callers say why.
+#
+# A row of any other length prints `BAD` rather than a number. A sequence that
+# silently fell to zero reads as a store with nothing banked, which is the
+# opposite of the truth.
+rel_max_seq() {  # rel_max_seq <released-file>
+  awk -F'|' 'NF == 6 { s = $4 + 0 } NF == 5 { s = $3 + 0 } NF != 5 && NF != 6 { bad = 1 }
+    { if (s > m) m = s }
+    END { if (bad) { print "BAD" } else { print m + 0 } }' "$1"
+}
+rel_seq_gt() {  # rel_seq_gt <released-file> <threshold> — rows whose seq exceeds it
+  awk -F'|' -v t="$2" '{ s = (NF == 6 ? $4 : $3) + 0; if (s > t + 0) print }' "$1"
+}
+rel_seq_le() {  # rel_seq_le <released-file> <threshold>
+  awk -F'|' -v t="$2" '{ s = (NF == 6 ? $4 : $3) + 0; if (s <= t + 0) print }' "$1"
+}
+# The record a version bump may inherit, or nothing.
+#
+# The idempotence key is (task, version, stage) while the evidence queue behind
+# it is global and monotonic, so every bump demanded a fresh record per stage for
+# a changed version number and nothing else: measured 2026-11-03, v1 through v3
+# spent twelve evidence lines that way. A bump is not a phase re-entered, so the
+# record this task wrote for the stage at the highest version below this one
+# stands in. Same task only, never another task's.
+#
+# Highest *version*, not highest sequence: that is what "the previous version"
+# means, and a row written later at an older version is still that older
+# document's record. The current version is excluded by construction, so a
+# version that has its own record is never answered for by an older one.
+rel_inherit() {  # rel_inherit <task> <version> <stage>, reads active releases on stdin
+  awk -F'|' -v t="$1" -v v="$2" -v s="$3" '
+    $1 == t && $3 == s && NF == 6 {
+      cur = $2; sub(/^v/, "", cur)
+      if (cur + 0 < (substr(v, 2) + 0) && cur + 0 > best + 0) { best = cur; row = $0 }
+    }
+    END { if (row != "") print row }'
+}
+# A five-field row predates the task name. It cannot be attributed: the task that
+# wrote it is not recorded anywhere, and guessing "whichever task is active now"
+# is the exact mistake this format change exists to remove. So it never satisfies
+# a per-task check, and the commands that would otherwise report "this stage was
+# never released" say why instead of leaving the reader to find out.
+rel_old_rows() {  # rel_old_rows <released-file> — count of pre-task-name rows
+  awk -F'|' 'NF == 5 { n++ } END { print n + 0 }' "$1"
+}
+rel_old_note() {  # rel_old_note <released-file> — one sentence, or nothing
+  local n
+  [ -f "$1" ] || return 0
+  n="$(rel_old_rows "$1")"
+  [ "$n" -gt 0 ] || return 0
+  printf ' %s row(s) in %s predate the task name and cannot release a new stage; history is preserved.' "$n" "$1"
+}
+
+# The name rule lives in one file, called the way `capability-gate` calls
+# `json-field`. `promote` is the command that turns the name into a directory,
+# but every other command that takes one resolves it against the same tree, so
+# they all spend the same check rather than each leaving the join unguarded.
+need_task_id() {  # need_task_id <candidate>
+  bash "$SCRIPT_DIR/task-id" "$1" || exit 1
+}
+
+# --- shared text helpers ---------------------------------------------------
+# Reads stdin, writes <path> through a temp file in the same directory so an
+# interrupted run cannot truncate a task document.
+write_file() {
+  local path="$1" dir tmp
+  dir="$(dirname "$path")"
+  mkdir -p "$dir"
+  tmp="$(mktemp "$dir/.taskflow.XXXXXX")"
+  cat > "$tmp"
+  mv "$tmp" "$path"
+}
+
+# Describe exactly the regular files a promotion created. Anything else, including
+# a hidden entry, cannot be discarded by unpromote.
+scaffold_files() (
+  shopt -s dotglob nullglob
+  local dir="$1" file name hash
+  local -a digest=(sha256sum)
+  command -v sha256sum >/dev/null 2>&1 || digest=(shasum -a 256)
+  [ -d "$dir" ] && [ ! -L "$dir" ] || fail "Cannot verify task directory: $dir"
+  for file in "$dir"/*; do
+    name=${file##*/}
+    case "$name" in prd.md|plan.md|spec.md) ;; *) fail "Additional task content: $file" ;; esac
+    [ -f "$file" ] && [ ! -L "$file" ] || fail "Not an original regular file: $file"
+    hash="$("${digest[@]}" < "$file")" || fail "Cannot fingerprint $file"
+    printf '%s=%s\n' "$name" "${hash%% *}"
+  done
+)
+
+ends_with_newline() {
+  [ -s "$1" ] || return 1
+  [ "$(tail -c 1 "$1" | od -An -tx1 | tr -d ' \n')" = "0a" ]
+}
+
+# Is $root a task worktree rather than the base one? `git worktree add` makes the
+# linked tree's git dir a pointer directory containing `commondir`, so that file
+# is Git's own answer to the question — no branch-name parsing, no guessing which
+# task a tree belongs to.
+#
+# Not a repository at all is not an answer: `--root` may point outside Git (the
+# smoke fixtures do), and refusing there would break callers who never had the
+# base-tree problem. That case reports "not applicable" and the caller allows it.
+# Returns 0 = task worktree, 1 = not a repository, 2 = base working tree.
+worktree_kind() {  # worktree_kind <root>
+  local root="$1" git_dir
+  git -C "$root" rev-parse --show-toplevel >/dev/null 2>&1 || return 1
+  # `--absolute-git-dir`, not `--git-dir`: Git for Windows hands back a drive path
+  # (`D:/repo/.git/worktrees/x`) that is absolute there but does not match the
+  # POSIX `/*` case below, so the join turned it into `$root/D:/...` and every
+  # worktree read as a base tree.
+  git_dir="$(git -C "$root" rev-parse --absolute-git-dir 2>/dev/null)" || return 1
+  [ -f "$git_dir/commondir" ] || return 2
+  return 0
+}
+
+# Every active task in the tree, one name per line, in directory order.
+#
+# Active means what every reader of `released` already means by a task: a
+# directory under `TaskFlowDocs/` other than `achieved/` and `repository-docs/`,
+# holding a `plan.md`. Nothing here picks one; picking is `resolve_active_task`'s
+# job, and the two callers that need different answers can share this.
+active_task_names() {  # active_task_names <root>
+  local root="$1" dir name
+  for dir in "$root/TaskFlowDocs"/*/; do
+    [ -d "$dir" ] || continue
+    name="${dir%/}"
+    name="${name##*/}"
+    case "$name" in achieved|repository-docs) continue ;; esac
+    [ -f "$dir/plan.md" ] || continue
+    printf '%s\n' "$name"
+  done
+}
+
+# The one task this command is acting on — by evidence, never by directory order.
+#
+# One task per worktree is the rule, so the ordinary case is unambiguous and
+# every source below agrees. What the loop this replaces got wrong is the case
+# that is not ordinary: several task directories in one tree, which happens when
+# a parent and a child run together or documents are carried in from another
+# branch. It answered with whichever name `TaskFlowDocs/*/` expanded to first —
+# unrelated to the caller's cwd, branch, or intent — and that name keys a
+# `released` row and a task path, so a wrong answer records one task's stage
+# evidence against another and `approve` then reconciles against it.
+#
+# Three sources, narrowed in this order:
+#   1. `TASKFLOW_TASK_ID` — the variable `summarize-state` and `session-record`
+#      already read for explicit selection, under the same name and meaning.
+#   2. The task directory the caller is standing in. It is the one source that
+#      cannot disagree with intent, because it is where the caller is.
+#   3. The only active task, when there is exactly one.
+# Anything else is refused with the candidates listed. Guessing is the whole
+# defect, so the repair is the one branch that does not guess.
+#
+# Returns 0 and prints the name, or returns 1 with the reason on stderr.
+resolve_active_task() {  # resolve_active_task <root>
+  local root="$1" want="${TASKFLOW_TASK_ID:-}" names here candidate target picked=""
+  names="$(active_task_names "$root")"
+  if [ -z "$names" ]; then
+    echo "no active task under $root/TaskFlowDocs" >&2
+    return 1
+  fi
+  if [ -n "$want" ]; then
+    if printf '%s\n' "$names" | grep -qxF -- "$want"; then
+      printf '%s\n' "$want"
+      return 0
+    fi
+    printf 'TASKFLOW_TASK_ID=%s is not an active task here; this tree has:\n' "$want" >&2
+    printf '%s\n' "$names" | sed 's/^/  /' >&2
+    return 1
+  fi
+  here="$(pwd -P)"
+  while IFS= read -r candidate; do
+    [ -n "$candidate" ] || continue
+    # Prefix test rather than a `case` pattern: a task name is a path component
+    # the caller controls, and a pattern would read any glob character in it as
+    # syntax. `${here#"$target"/}` strips the prefix only when it is one.
+    target="$root/TaskFlowDocs/$candidate"
+    [ "$here" = "$target" ] && picked="$candidate"
+    [ "${here#"$target"/}" != "$here" ] && picked="$candidate"
+  done <<EOF
+$names
+EOF
+  if [ -n "$picked" ]; then
+    printf '%s\n' "$picked"
+    return 0
+  fi
+  if [ "$(printf '%s\n' "$names" | grep -c .)" -eq 1 ]; then
+    printf '%s\n' "$names"
+    return 0
+  fi
+  printf '%s\n' \
+    "cannot tell which task this is for: $root/TaskFlowDocs holds several, and the" \
+    "name this command records decides which task the record belongs to:" >&2
+  printf '%s\n' "$names" | sed 's/^/  /' >&2
+  printf '%s\n' \
+    "Rerun from inside the task's own directory, or name it explicitly:" \
+    "  TASKFLOW_TASK_ID=<task> bash hooks/task <command> ..." >&2
+  return 1
+}
+
+# The awk program is shared by every command; TASKFLOW_CMD selects the branch.
+TASK_AWK="$(cat <<'AWK'
+function ltrim(s) { sub(/^[[:space:]]+/, "", s); return s }
+function rtrim(s) { sub(/[[:space:]]+$/, "", s); return s }
+function trim(s) { return rtrim(ltrim(s)) }
+function is_blank(s) { return s ~ /^[[:space:]]*$/ }
+function at(s, p) { return index(s, p) == 1 }
+function die(msg) { print msg > "/dev/stderr"; exit 1 }
+
+# Longest prefix of s that is at most max bytes and ends on a whole character.
+# Under LC_ALL=C every awk counts bytes, so a bare substr() cut can land inside a
+# UTF-8 sequence and write an invalid byte into todo.md. Under a UTF-8-aware awk
+# substr() already stops on a character boundary: no single byte then answers the
+# table, every character measures 1, and the prefix comes back cut to characters
+# instead -- also a boundary. Both worlds get valid UTF-8, and pure ASCII is
+# byte-for-byte what the old substr() returned.
+function cutbytes(s, max,   i, n, c, len) {
+  i = 1
+  n = length(s)
+  while (i <= n) {
+    c = ord[substr(s, i, 1)] + 0
+    if (c < 128) len = 1
+    else if (c < 224) len = 2
+    else if (c < 240) len = 3
+    else len = 4
+    if (i - 1 + len > max) break
+    i += len
+  }
+  return substr(s, 1, i - 1)
+}
+# A field line is "- Name:" with a letter-initial, space-separated name. Notes
+# continuation bullets start with "- " too, so this is what tells the two apart
+# when the end of a Notes block has to be found.
+function isfield(s) { return s ~ /^- [A-Za-z][A-Za-z ]*:/ }
+
+# Section scan: a section is a line starting exactly with "## ".
+function scan(   i) {
+  hc = 0
+  for (i = 1; i <= n; i++) if (at(line[i], "## ")) { hc++; hd[hc] = i }
+}
+function bstart(j) { return hd[j] + 1 }
+function bend(j) { return (j < hc) ? hd[j + 1] - 1 : n }
+function rfield(a, b, name,   i, p) {
+  p = "- " name ":"
+  for (i = a; i <= b; i++) if (at(line[i], p)) return trim(substr(line[i], length(p) + 1))
+  return ""
+}
+function rhas(a, b, name,   i, p) {
+  p = "- " name ":"
+  for (i = a; i <= b; i++) if (at(line[i], p)) return 1
+  return 0
+}
+function rfind(a, b, needle,   i) {
+  for (i = a; i <= b; i++) if (index(line[i], needle)) return 1
+  return 0
+}
+function findsec(id, task,   j, a, b) {
+  for (j = 1; j <= hc; j++) {
+    a = bstart(j); b = bend(j)
+    if (id != "" && rfield(a, b, "ID") == id) return j
+    if (task != "" && rfind(a, b, "`TaskFlowDocs/" task "/`")) return j
+  }
+  return 0
+}
+# Replaces the first "^- <name>:" line in the range; returns 0 when absent.
+function setr(a, b, name, value,   i, p) {
+  p = "- " name ":"
+  for (i = a; i <= b; i++) if (at(line[i], p)) { line[i] = "- " name ": " value; return 1 }
+  return 0
+}
+function emit(   i) {
+  for (i = 1; i <= n; i++) {
+    if (i == n && !ends_nl) printf "%s", line[i]
+    else printf "%s\n", line[i]
+  }
+}
+# Inserts at position p, shifting the tail up. `emit` prints while it walks, so
+# the element appended at p is printed in the same pass -- no second emit.
+function insert(p, s,   i) {
+  for (i = n; i >= p; i--) line[i + 1] = line[i]
+  n++
+  line[p] = s
+}
+# Last line of the Notes block starting at a. Continuation bullets are "- "
+# lines that are not field lines; anything else closes the block.
+function notes_end(a, b,   i, e) {
+  e = a
+  for (i = a + 1; i <= b; i++) {
+    if (is_blank(line[i])) continue
+    if (at(line[i], "- ") && !isfield(line[i])) { e = i; continue }
+    break
+  }
+  return e
+}
+# a and b are the target body range; they are parameters, not extras, or awk
+# would scope them as local copies and every setr would miss.
+function loadpairs(f, a, b,   pl, k, name, value) {
+  while ((getline pl < f) > 0) {
+    if (pl == "") continue
+    k = index(pl, "\t")
+    if (k == 0) continue
+    name = substr(pl, 1, k - 1)
+    value = substr(pl, k + 1)
+    if (!setr(a, b, name, value)) die("missing Todo field: " name)
+  }
+  close(f)
+}
+BEGIN {
+  cmd = ENVIRON["TASKFLOW_CMD"]
+  id = ENVIRON["TASKFLOW_ID"]
+  task = ENVIRON["TASKFLOW_TASK"]
+  keys = ENVIRON["TASKFLOW_KEYS"]
+  pairs = ENVIRON["TASKFLOW_PAIRS"]
+  value = ENVIRON["TASKFLOW_VALUE"]
+  goal = ENVIRON["TASKFLOW_GOAL"]
+  owner = ENVIRON["TASKFLOW_OWNER"]
+  kind = ENVIRON["TASKFLOW_KIND"]
+  source = ENVIRON["TASKFLOW_SOURCE"]
+  step = ENVIRON["TASKFLOW_STEP"]
+  step_status = ENVIRON["TASKFLOW_STEP_STATUS"]
+  verification = ENVIRON["TASKFLOW_VERIFICATION"]
+  next_action = ENVIRON["TASKFLOW_NEXT_ACTION"]
+  notes = ENVIRON["TASKFLOW_NOTES"]
+  removed_reason = ENVIRON["TASKFLOW_REASON"]
+  ends_nl = ENVIRON["TASKFLOW_ENDS_NL"] + 0
+  today = ENVIRON["TASKFLOW_TODAY"]
+  # Byte value of every single byte, for cutbytes. A character this table cannot
+  # answer -- one UTF-8-aware awk hands back whole, or one from a sequence that
+  # is not valid UTF-8 to begin with -- reads as 0 and is measured as one byte.
+  for (i = 1; i < 256; i++) ord[sprintf("%c", i)] = i
+  n = 0
+  lc = "abcdefghijklmnopqrstuvwxyz"
+  uc = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+  min_token_len = ENVIRON["TASKFLOW_MIN_TOKEN"] + 0
+  if (min_token_len < 1) min_token_len = 2
+  min_shared = ENVIRON["TASKFLOW_MIN_SHARED"] + 0
+  if (min_shared < 1) min_shared = 2
+  overlap_pct = ENVIRON["TASKFLOW_OVERLAP_PCT"] + 0
+  if (overlap_pct < 1) overlap_pct = 40
+}
+
+# Word-overlap heuristic backing the intake candidate report. ASCII words use
+# the `lc`/`uc` string pair because POSIX awk tolower() is
+# locale-dependent. Common CJK characters contribute adjacent two-character
+# tokens, so Chinese goals can produce candidates without splitting on spaces.
+#
+# The measure is Jaccard, set against a floor: the intersection must be at least
+# `min_shared` tokes before the ratio counts at all. Jaccard alone is too eager
+# between short entries -- half of "fix a typo in the README title" is "the
+# README" on any entry that names README -- and too quiet between a long and a
+# short one, which is why the floor rather than a containment term is what makes
+# the report usable. Measured, not assumed: at 2 tokes and 40% the report fires
+# on a genuine re-wording and stays silent on a library of unrelated entries.
+function addtok(s,   w) {
+  if (s == "") return
+  w = lcsub(s)
+  if (length(w) < min_token_len) return
+  if (!(w in seenm)) { seenm[w] = 1; toks[++ntok] = w }
+}
+function lcsub(s,   i, c, o) {
+  o = ""
+  for (i = 1; i <= length(s); i++) {
+    c = substr(s, i, 1)
+    p = index(uc, c)
+    o = o (p ? substr(lc, p, 1) : c)
+  }
+  return o
+}
+# Fills a set array keyed by token; callers intersect by lookup, so two sets never
+# share an index space.
+function tokset(s, set,   i, c, b2, b3, buf, w, prev, ch) {
+  delete set; nt = 0
+  buf = ""; prev = ""
+  for (i = 1; i <= length(s); i++) {
+    c = substr(s, i, 1)
+    if (c ~ /[A-Za-z0-9]/) { prev = ""; buf = buf c; continue }
+    if (buf != "") { w = lcsub(buf); if (length(w) >= min_token_len && !(w in set)) { set[w] = 1; nt++ } }
+    buf = ""
+    b2 = substr(s, i + 1, 1); b3 = substr(s, i + 2, 1)
+    # U+4E00..U+9FFF uses three UTF-8 bytes; extensions are not tokenized.
+    if (c >= "\344" && c <= "\351" && b2 >= "\200" && b2 <= "\277" && b3 >= "\200" && b3 <= "\277" && (c != "\344" || b2 >= "\270")) {
+      ch = c b2 b3; i += 2
+      if (prev != "") { w = prev ch; if (!(w in set)) { set[w] = 1; nt++ } }
+      prev = ch
+    } else prev = ""
+  }
+  if (buf != "") { w = lcsub(buf); if (length(w) >= min_token_len && !(w in set)) { set[w] = 1; nt++ } }
+  return nt
+}
+# Returns the Jaccard ratio, or 0 when the two goals share fewer than min_shared
+# tokes. That floor is what makes it a candidate report rather than noise.
+function overlap(   w) {
+  intercount = 0
+  for (w in goaltoks) if (w in candtoks) intercount++
+  if (intercount < min_shared) return 0
+  denom = ngoaltoks + ncandtoks - intercount
+  if (denom <= 0) return 0
+  return intercount / denom
+}
+{ n++; line[n] = $0 }
+END {
+  if (cmd == "step" || cmd == "docstatus") {
+    for (i = 1; i <= n; i++) {
+      text = line[i]; sub(/\r$/, "", text)
+      for (indent = 0; indent < 3 && substr(text, 1, 1) == " "; indent++) text = substr(text, 2)
+      marker = substr(text, 1, 1); run = 0
+      if (marker == sprintf("%c", 96) || marker == "~") while (substr(text, run + 1, 1) == marker) run++
+      if (fence != "") {
+        fenced[i] = 1
+        if (marker == fence && run >= fence_len && substr(text, run + 1) ~ /^[[:space:]]*$/) fence = ""
+      } else if (run >= 3 && (marker != sprintf("%c", 96) || index(substr(text, run + 1), sprintf("%c", 96)) == 0)) {
+        fenced[i] = 1; fence = marker; fence_len = run
+      }
+    }
+    if (fence != "") die("unclosed Markdown fence")
+  }
+  scan()
+
+  if (cmd == "get") {
+    j = findsec(id, task)
+    if (j == 0) die(ENVIRON["TASKFLOW_NOTFOUND"])
+    # removeprefix("## ").strip()
+    printf "%s\n", trim(substr(line[hd[j]], 4))
+    if (keys != "") {
+      k = split(keys, kl, ",")
+      for (i = 1; i <= k; i++) print rfield(bstart(j), bend(j), kl[i])
+    }
+    exit 0
+  }
+
+  if (cmd == "edit") {
+    j = findsec(id, task)
+    if (j == 0) die(ENVIRON["TASKFLOW_NOTFOUND"])
+    a = bstart(j); b = bend(j)
+    loadpairs(pairs, a, b)
+    initial = ENVIRON["TASKFLOW_INITIAL_FILES"]
+    if (initial != "" && !setr(a, b, "Initial files", initial)) {
+      for (i = a; i <= b; i++) if (at(line[i], "- Task: ")) {
+        insert(i + 1, "- Initial files: " initial)
+        break
+      }
+    }
+    emit()
+    exit 0
+  }
+
+  if (cmd == "intake") {
+    for (j = 1; j <= hc; j++) {
+      a = bstart(j); b = bend(j)
+      if (rfield(a, b, "Goal") == goal) die("duplicate Todo goal")
+      # Two different goals colliding in the digest is a 1-in-16-million event;
+      # refusing loudly is better than writing an ID that `todo_part` cannot
+      # resolve to one entry.
+      if (rfield(a, b, "ID") == id) die("Todo ID already in use: " id)
+    }
+    # Candidates for the same work, reported but never acted on. The duplicate
+    # check above is byte-exact, so a re-worded item used to appear beside the
+    # one it duplicates with no signal at all. Reported on stderr, because the
+    # stdout contract is the single `intake OK:` line and smoke-test reads the
+    # ID as its last field.
+    ncand = 0; candtrunc = 0
+    ngoaltoks = tokset(goal, goaltoks)
+    for (j = 1; j <= hc; j++) {
+      a = bstart(j); b = bend(j)
+      st = rfield(a, b, "Status")
+      if (st == "" || st == "done" || st == "cancelled") continue
+      jid = rfield(a, b, "ID")
+      if (jid == "") continue
+      jgoal = rfield(a, b, "Goal")
+      if (jgoal == goal) continue
+      ncandtoks = tokset(jgoal, candtoks)
+      if (overlap() * 100 >= overlap_pct) {
+        ncand++
+        if (ncand <= 3) { candid[ncand] = jid; candtitle[ncand] = cutbytes(jgoal, 80) }
+        else candtrunc = 1
+      }
+    }
+    if (ncand > 0) {
+      printf "note: %d existing live Todo %s may cover the same work -- review before planning:\n", \
+        ncand, (ncand == 1 ? "entry" : "entries") > "/dev/stderr"
+      for (j = 1; j <= (ncand < 3 ? ncand : 3); j++)
+        printf "  %s  %s\n", candid[j], candtitle[j] > "/dev/stderr"
+      if (candtrunc) printf "  ... and more\n" > "/dev/stderr"
+    }
+    # str.rstrip(".") first, then truncate: the two steps are not commutative.
+    # Whitespace is stripped before *and* after the cut. Before, so a goal ending
+    # in spaces does not push its period out of reach of the regex above. After,
+    # because the cut itself can land inside a run of spaces mid-goal, and the
+    # result is not a field but a `## ` heading -- a line other people diff, where
+    # `git diff --check` reports the trailing space on every review.
+    t = goal
+    sub(/[[:space:]]+$/, "", t)
+    sub(/\.+$/, "", t)
+    title = rtrim(cutbytes(t, 80))
+
+    # Insertion index: top of `## Items` (after its heading, blanks, and a
+    # leading HTML comment), else just before `## Removed`, else EOF. The old
+    # code always appended at EOF, so a file ending in `## Removed` put the new
+    # live entry in the deleted region and outside the documented "add at the
+    # top" convention in `todo.md`.
+    ins = 0
+    for (i = 1; i <= n; i++) {
+      if (at(line[i], "## Items")) {
+        ins = i + 1
+        while (ins <= n && (is_blank(line[ins]) || line[ins] ~ /^[ \t]*<!--/)) ins++
+        break
+      }
+    }
+    if (ins == 0) {
+      for (i = 1; i <= n; i++) {
+        if (at(line[i], "## Removed")) { ins = i; break }
+      }
+    }
+
+    lead = 0
+    trail = 0
+    if (ins <= 0 || ins > n) {
+      # EOF path: same rstrip/rtrim as before, one blank line between the last
+      # retained line and `##` (two leading blanks when the file was empty, so
+      # the bytes still match `\n\n##`).
+      while (n > 0 && is_blank(line[n])) n--
+      if (n > 0) {
+        line[n] = rtrim(line[n])
+        lead = 1
+      } else {
+        lead = 2
+      }
+      ins = n + 1
+      ends_nl = 1
+    } else if (!is_blank(line[ins])) {
+      trail = 1
+    }
+
+    nb = 0
+    nb++; blk[nb] = "## " title
+    nb++; blk[nb] = ""
+    nb++; blk[nb] = "- ID: " id
+    nb++; blk[nb] = "- Status: inbox"
+    nb++; blk[nb] = "- Priority: normal"
+    nb++; blk[nb] = "- Owner: " owner
+    nb++; blk[nb] = "- Source: " source
+    nb++; blk[nb] = "- Kind: " kind
+    nb++; blk[nb] = "- Added: " today
+    nb++; blk[nb] = "- Updated: " today
+    nb++; blk[nb] = "- Goal: " goal
+    nb++; blk[nb] = "- Task: Not promoted."
+    nb++; blk[nb] = "- Next action: Clarify and promote when ready."
+
+    total = lead + nb + trail
+    for (i = n; i >= ins; i--) line[i + total] = line[i]
+    for (i = 1; i <= lead; i++) line[ins + i - 1] = ""
+    for (i = 1; i <= nb; i++) line[ins + lead + i - 1] = blk[i]
+    if (trail) line[ins + lead + nb] = ""
+    n += total
+    emit()
+    exit 0
+  }
+
+  if (cmd == "step") {
+    a = 0; b = 0
+    for (i = 1; i <= n; i++) {
+      if (!fenced[i] && at(line[i], "### Step ")) {
+        rest = substr(line[i], 10)
+        if (match(rest, /^[0-9]+/)) {
+          num = substr(rest, 1, RLENGTH)
+          following = substr(rest, RLENGTH + 1, 1)
+          if (num == step && following !~ /[A-Za-z0-9_]/) { matches++; if (!a) a = i }
+        }
+      }
+    }
+    if (matches > 1) die("duplicate Step " step)
+    if (a == 0) die("Step " step " not found")
+    for (i = a + 1; i <= n; i++) {
+      if (!fenced[i] && (at(line[i], "### Step ") || at(line[i], "## "))) break
+    }
+    b = i - 1
+    if (step_status == "done") {
+      for (i = a; i <= b; i++) {
+        if (!fenced[i] && line[i] ~ /^[[:space:]]*- \[ \]/) die("Step " step " has unchecked items")
+      }
+    }
+    status_line = 0; for (i = a; i <= b; i++) if (!fenced[i] && at(line[i], "- Status:")) { status_line = i; break }
+    if (!status_line) die("Step " step " missing Status")
+    line[status_line] = "- Status: " step_status
+    if (verification != "") {
+      vline = "- " today " Step " step ": " verification
+      found = 0
+      for (i = 1; i <= n; i++) {
+        if (!fenced[i] && line[i] == "## Verification / Review") {
+          # Equivalent to replacing "## Verification / Review\n" with
+          # "## Verification / Review\n\n<line>\n": a blank line and the entry are
+          # inserted directly after the heading, and whatever followed stays.
+          for (k = n; k > i; k--) line[k + 2] = line[k]
+          line[i + 1] = ""
+          line[i + 2] = vline
+          n += 2
+          found = 1
+          break
+        }
+      }
+      # Reporting success while the line went nowhere is the worse failure, and it
+      # is invisible: a translated or mistyped heading lost the verification with no
+      # signal. Nothing has been printed yet -- `emit` is the only writer and this
+      # exits before reaching it -- so dying here leaves the Plan byte-identical.
+      if (!found) die("missing ## Verification / Review section; verification not recorded")
+    }
+    emit()
+    exit 0
+  }
+
+  if (cmd == "next") {
+    j = findsec(id, "")
+    if (j == 0) die(ENVIRON["TASKFLOW_NOTFOUND"])
+    a = bstart(j); b = bend(j)
+    # Last non-blank line of the section: where a field that is absent gets
+    # appended. `archive` takes the same lenient line over Todo shape.
+    last = a - 1
+    for (i = a; i <= b; i++) if (!is_blank(line[i])) last = i
+
+    if (!setr(a, b, "Next action", next_action)) {
+      p = 0
+      for (i = a; i <= b; i++) if (at(line[i], "- Status:")) { p = i; break }
+      if (p == 0) p = last
+      insert(p + 1, "- Next action: " next_action); b++; last++
+    }
+
+    if (notes != "") {
+      p = 0
+      for (i = a; i <= b; i++) if (at(line[i], "- Notes:")) { p = i; break }
+      if (p == 0) {
+        insert(last + 1, "- Notes: " notes); b++; last++
+      } else {
+        # At the end of the block, NOT at the end of the entry: `- Updated:` and
+        # any field after it would otherwise end up above the new line.
+        insert(notes_end(p, b) + 1, "- " notes); b++; last++
+      }
+    }
+
+    if (!setr(a, b, "Updated", today)) {
+      insert(last + 1, "- Updated: " today); b++; last++
+    }
+
+    emit()
+    exit 0
+  }
+
+  # `todo-check` refuses a Todo entry that disappears, which is what catches a
+  # merge resolving a conflict by taking one side wholesale. An authorized
+  # deletion is the one legitimate way for an entry to vanish, so it records the
+  # ID and the reason first, in a section that check reads.
+  if (cmd == "remove") {
+    j = findsec(id, "")
+    if (j == 0) die(ENVIRON["TASKFLOW_NOTFOUND"])
+    a = bstart(j); b = bend(j)
+    # Deleting the entry of a promoted task would orphan its directory, so that
+    # has to go through the archive path instead.
+    ta = rfield(a, b, "Task")
+    if (ta != "Not promoted.") {
+      die("Todo entry is not unpromoted (Task: " (ta == "" ? "missing" : ta) "); handle its task first: complete and archive it, or unpromote it if the Task link was created by mistake")
+    }
+    tomb = "- ID: " id " (removed " today ": " removed_reason ")"
+    # Delete the heading and body. Blank lines elsewhere are left alone, and the
+    # one that separated the entry from the next one stays with that entry.
+    cnt = 0
+    for (i = 1; i <= n; i++) {
+      if (i >= hd[j] && i <= b) continue
+      cnt++; line[cnt] = line[i]
+    }
+    n = cnt
+    scan()
+    # Where the records section belongs: directly above the first entry. The
+    # preamble headings (`## Items`, a status-flow section) hold no `- ID:`
+    # field, so they are not entries and the record goes below them.
+    first = 0
+    removed = 0
+    for (i = 1; i <= n; i++) {
+      if (!at(line[i], "## ")) continue
+      if (at(line[i], "## Removed")) { removed = 1; continue }
+      if (first != 0) continue
+      e = (i + 1 <= n) ? i + 1 : n
+      while (e < n && !at(line[e], "## ")) {
+        if (rfield(e, e, "ID") != "") { first = i; break }
+        e++
+      }
+      if (first == 0 && e == n && rfield(e, e, "ID") != "") first = i
+    }
+    if (!removed) {
+      # Above the first entry when there is one; otherwise the section has no
+      # anchor left and goes at the end, which is what removing the only entry
+      # leaves behind.
+      if (first == 0) first = n + 1
+      pad = 0
+      if (first > n && n > 0 && !is_blank(line[n])) pad = 1
+      insert(first, "## Removed")
+      insert(first + 1, "")
+      insert(first + 2, tomb)
+      insert(first + 3, "")
+      if (pad) insert(first, "")
+    } else {
+      pos = 0
+      for (i = 1; i <= n; i++) if (at(line[i], "## Removed")) pos = i
+      last = pos
+      for (i = pos + 1; i <= n; i++) {
+        if (at(line[i], "## ")) break
+        if (!is_blank(line[i])) last = i
+      }
+      insert(last + 1, tomb)
+    }
+    emit()
+    exit 0
+  }
+
+  # Not named "get": that command already means "title line + the fields named in
+  # TASKFLOW_KEYS", and three internal callers depend on that shape. This branch
+  # prints the entry body verbatim instead -- the CLI wrapper below is what
+  # carries the name `get`. Every non-blank line, not only column-0 `- ` fields:
+  # Notes continuations are often indented (with or without a dash) and a prefix
+  # filter dropped them with no warning, so a caller saw a truncated entry.
+  if (cmd == "entry") {
+    j = findsec(id, "")
+    if (j == 0) die(ENVIRON["TASKFLOW_NOTFOUND"])
+    a = bstart(j); b = bend(j)
+    for (i = a; i <= b; i++) if (!is_blank(line[i])) print line[i]
+    exit 0
+  }
+
+  if (cmd == "docstatus") {
+    for (i = 1; i <= n; i++) {
+      if (!fenced[i] && at(line[i], "> Status: ")) { line[i] = "> Status: " value; emit(); exit 0 }
+    }
+    die("missing document Status")
+  }
+
+  die("unknown TASKFLOW_CMD: " cmd)
+}
+AWK
+)"
+
+# Reads <input> and replaces <target> only when awk succeeds, so a rejected
+# command leaves the target untouched. Redirecting rather than piping is what
+# makes that atomic: a pipeline's later stage still runs when awk exits early.
+run_awk_to() {  # run_awk_to <target> <input|-> [key=value ...]
+  local target="$1" input="$2" dir tmp ends=0
+  shift 2
+  # The source's trailing-newline state is carried through the environment: awk
+  # cannot observe it through stdin, and dropping it would add a newline to files
+  # that never had one.
+  if [ "$input" != "-" ] && ends_with_newline "$input"; then ends=1; fi
+  dir="$(dirname "$target")"
+  mkdir -p "$dir"
+  tmp="$(mktemp "$dir/.taskflow.XXXXXX")"
+  if ! env TASKFLOW_TODAY="$today" TASKFLOW_ENDS_NL="$ends" "$@" awk "$TASK_AWK" "$input" > "$tmp"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  mv "$tmp" "$target"
+}
+
+# Read-only query: prints awk's stdout and never writes a file.
+run_task_awk() {  # run_task_awk <file> [key=value ...]
+  local file="${1:-/dev/null}"
+  shift
+  env TASKFLOW_TODAY="$today" TASKFLOW_ENDS_NL=0 "$@" awk "$TASK_AWK" "$file"
+}
+
+
+stage_record() {  # stage_record <git-dir> <task> <version> <stage>
+    local cap_git_dir="$1" task="$2" approved_version="$3" stage="$4"
+    local cap_released="$1/taskflow/released" cap_evidence="$1/taskflow/evidence"
+    local active_releases active_declarations epoch record inherited inherited_version
+    local declared_rows declared_count inherited_declaration decl_ver release_ver
+    active_releases="$(capability_records "$cap_git_dir/taskflow" released "$task" '' "$stage")" ||
+      fail "Cannot read active releases for [$stage]"
+    active_declarations="$(capability_records "$cap_git_dir/taskflow" declarations "$task" '' "$stage")" ||
+      fail "Cannot read active declarations for [$stage]"
+    epoch="$(capability_epoch "$cap_git_dir/taskflow" "$task" "$approved_version" "$stage")" ||
+      fail "Cannot read stage corrections for [$stage]"
+    record="$(printf '%s\n' "$active_releases" | awk -F'|' -v v="$approved_version" \
+      '$2 == v { keep = $0 } END { if (keep != "") print keep }')"
+    if [ -n "$record" ] && ! bash "$SCRIPT_DIR/capability-valid" "$cap_released" "$cap_evidence" "$task" "$approved_version" "$stage"; then record=""; fi
+    if [ -n "$active_declarations" ]; then
+      declared_rows="$(printf '%s\n' "$active_declarations" | awk -F'|' -v v="$approved_version" '$2 == v { print $4 }')"
+      declared_count="$(printf '%s\n' "$declared_rows" | awk 'NF { n++ } END { print n+0 }')"
+      [ "$declared_count" -le 1 ] || fail "stage [$stage] has conflicting declarations"
+      if [ "$declared_count" -eq 1 ]; then
+        [ -z "$record" ] || fail "stage [$stage] has both a declaration and a release"
+        record="$task|$approved_version|$stage|0|declared|$declared_rows"
+      fi
+    fi
+    # A version bump does not re-enter the phase, so the record this task last
+    # wrote for the stage still stands.
+    inherited=""
+    if [ -z "$record" ] && [ "${epoch%%|*}" = 0 ]; then
+      inherited="$(printf '%s\n' "$active_releases" | rel_inherit "$task" "$approved_version" "$stage")"
+      if [ -n "$inherited" ]; then
+        inherited_version="$(printf '%s\n' "$inherited" | cut -d'|' -f2)"
+        bash "$SCRIPT_DIR/capability-valid" "$cap_released" "$cap_evidence" "$task" "$inherited_version" "$stage" || inherited=""
+      fi
+      record="$inherited"
+    fi
+    if [ -n "$active_declarations" ] && [ "${epoch%%|*}" = 0 ] && { [ -z "$record" ] || [ -n "$inherited" ]; }; then
+      inherited_declaration="$(printf '%s\n' "$active_declarations" | awk -F'|' -v t="$task" -v v="$approved_version" -v s="$stage" '$1 == t && $3 == s && substr($2,2)+0 < substr(v,2)+0 { n=substr($2,2)+0; if (n > best) { best=n; cap=$4; count=1 } else if (n == best) count++ } END { if (count > 1) print "CONFLICT"; else if (best) print t "|v" best "|" s "|0|declared|" cap }')"
+      [ "$inherited_declaration" != CONFLICT ] || fail "stage [$stage] has conflicting inherited declarations"
+      if [ -n "$inherited_declaration" ]; then
+        decl_ver="$(printf '%s' "$inherited_declaration" | cut -d'|' -f2 | cut -c2-)"
+        release_ver=0
+        [ -z "$inherited" ] || release_ver="$(printf '%s' "$inherited" | cut -d'|' -f2 | cut -c2-)"
+        [ "$decl_ver" -ne "$release_ver" ] || fail "stage [$stage] has conflicting inherited records"
+        if [ "$decl_ver" -gt "$release_ver" ]; then inherited="$inherited_declaration"; record="$inherited_declaration"; fi
+      fi
+    fi
+    printf '%s\n' "$record"
+}
+
+require_unaided_review() {  # require_unaided_review <git-dir> <task> <record>
+    local git_dir="$1" task="$2" version stage kind
+    IFS='|' read -r _ version stage _ kind _ <<< "$3"
+    [ "$kind" = unaided ] || return 0
+    bash "$SCRIPT_DIR/capability-valid" "$git_dir/taskflow/released" "$git_dir/taskflow/evidence" \
+      "$task" "$version" "$stage" --reviewed ||
+      fail "stage [$stage] has a category-only Unaided record. Check the current candidates. Use task correct-stage $stage --reason 'Review available candidates' for a record in the current version, then record the actual decision."
+}
+
+# --- argument handling -----------------------------------------------------
+[ "$#" -ge 1 ] || fail "usage: task intake|promote|unpromote|state|item-state|next|remove|get|progress|approve|declared|unaided|contribution|correct-stage|external|recover|complete ..."
+command="$1"; shift
+case "$command" in
+  declared|unaided|contribution|correct-stage|approve) source "$SCRIPT_DIR/capability-records" ;;
+esac
+
+# Ledger-aware commands share the nonblocking handoff lock. The task command
+# holds it only for its own transaction; evidence hooks never wait for it.
+case "$command" in
+  intake|promote|unpromote|state|item-state|next|remove|progress|declared|unaided|correct-stage|external|recover|approve|complete)
+    ledger_root=''
+    ledger_selection=auto
+    ledger_args=("$@")
+    for ((ledger_i=0; ledger_i<${#ledger_args[@]}; ledger_i++)); do
+      if [ "${ledger_args[$ledger_i]}" = --root ] && [ $((ledger_i + 2)) -eq "${#ledger_args[@]}" ]; then
+        ledger_root="${ledger_args[$((ledger_i + 1))]}"
+      fi
+    done
+    if [ -n "$ledger_root" ]; then ledger_selection=exact; else ledger_root="$PWD"; fi
+    taskflow_project_resolve "$ledger_root" "$ledger_selection" || fail "${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}"
+    ledger_root="$TASKFLOW_PROJECT_ROOT"
+    ledger_gitdir="$(git -C "$ledger_root" rev-parse --absolute-git-dir 2>/dev/null || true)"
+    if [ -n "$ledger_gitdir" ]; then
+      source "$SCRIPT_DIR/ledger-lock"
+      taskflow_ledger_acquire "$ledger_gitdir" || fail "$(taskflow_ledger_message)"
+      writer_token=''
+      trap '[ -z "$writer_token" ] || rm -f "$writer_token"; taskflow_ledger_release; rm -rf "$work"' EXIT
+      if [ -f "$ledger_gitdir/commondir" ]; then
+        writer_token="$(mktemp "$TASKFLOW_LEDGER_LOCK/writer.XXXXXXXX")" || fail 'Cannot share task write lock.'
+        export TASKFLOW_WRITER_TOKEN="$writer_token"
+        bash "$SCRIPT_DIR/worktree-entry" write "$ledger_root" || fail 'Worktree writer registration failed.'
+      fi
+    fi
+    ;;
+esac
+
+# The phase-table concept classes. This is the only place a concept class is
+# validated: the pre-write gate names a *suggested* class in its block message,
+# and `approve` reconciles a recorded stage against evidence instead of
+# re-reading the prose. Product-neutral by construction — the list names
+# concepts, never a tool.
+#
+# The two investigation classes were appended, not merged into an existing one,
+# for a reason that is checkable rather than stylistic: `released` rows record
+# the class a task declared, and those rows outlive the regex. Rewording an
+# existing entry would make every archived task's `--considered` value fail a
+# validation it once passed, which is history bent to fit an implementation.
+# Appending leaves all eight older entries byte-identical.
+#
+# Why they were missing is the whole point of the change they support: the
+# table answered "which capability could help this phase" for seven phases and
+# never named *finding out why something is broken*. A `bug fix` entered the
+# same path as a new feature and the only classes on offer described writing
+# documents, so the most available action was always an edit to one.
+concept_class_re='requirements elicitation|literature and evidence|architecture and design|work breakdown|incremental implementation|testing strategy|documentation and decision|divergent exploration|root cause|defect investigation'
+
+# Mirrors the existing contract: --root, when present, is the final two arguments.
+split_root() {
+  root=""
+  rest=()
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --root)
+        [ "$#" -eq 2 ] || fail "--root must be the final option: --root <path>"
+        root="$2"
+        shift 2
+        ;;
+      *) rest+=("$1"); shift ;;
+    esac
+  done
+  local selection=auto
+  if [ -n "$root" ]; then selection=exact; else root="$PWD"; fi
+  taskflow_project_resolve "$root" "$selection" || fail "${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}"
+  root="$TASKFLOW_PROJECT_ROOT"
+}
+
+task_paths() {  # task_paths <root> <task>
+  docs="$1/TaskFlowDocs"
+  base="$docs/$2"
+  prd="$base/prd.md"
+  plan="$base/plan.md"
+  [ -d "$base" ] || fail "active task not found: $2"
+}
+
+# Peel `--kind <value>` off `rest`, leaving the positional arguments in `rest`
+# and the value in `kind` (empty when the flag was absent). Run after
+# `split_root`, which has already removed `--root`.
+#
+# `--kind` is validated here rather than where it is written, so that the
+# refusal happens before any command has touched the filesystem. It is the one
+# piece of vocabulary this file shares with the workflow's own documents, and a
+# typo in it would silently disable the check it exists to feed: a task marked
+# `defects` is not a defect task, and nothing downstream would say so.
+kind_values='defect capability internal'
+split_kind() {
+  kind=""
+  local rest2=() have=0
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --kind)
+        [ "$#" -ge 2 ] || fail "--kind needs a value: $kind_values"
+        have=1
+        kind="$2"
+        shift 2
+        ;;
+      *) rest2+=("$1"); shift ;;
+    esac
+  done
+  if [ "$have" -eq 1 ]; then
+    case " $kind_values " in
+      *" $kind "*) ;;
+      *) fail "--kind must be one of: $kind_values (got '$kind')" ;;
+    esac
+  fi
+  rest=("${rest2[@]+"${rest2[@]}"}")
+}
+
+# The approval gate every command that acts on approved work shares. `state
+# in_progress` proved it was needed; `progress` and `complete` were reachable
+# without it, so unimplemented-and-unapproved work could be marked done and
+# even archived.
+#
+# It asks `completion-gate` rather than restating the rule, so the four commands
+# that need this answer (`state`, `progress`, `complete`, and `hooks/archive`)
+# share one reading of it. `--approval-only` because these commands act mid-task
+# and the Plan is not expected to be finished yet.
+require_approval() {  # require_approval <task-id>
+  bash "$SCRIPT_DIR/completion-gate" --approval-only "$base" || exit 1
+}
+
+# --- commands --------------------------------------------------------------
+case "$command" in
+  intake)
+    split_root "$@"
+    split_kind "${rest[@]+"${rest[@]}"}"
+    intake_local=0; intake_args=()
+    for arg in "${rest[@]+"${rest[@]}"}"; do
+      if [ "$arg" = --local ]; then intake_local=1; else intake_args+=("$arg"); fi
+    done
+    rest=("${intake_args[@]+"${intake_args[@]}"}")
+    [ "${#rest[@]}" -ge 1 ] && [ "${#rest[@]}" -le 2 ] || fail 'usage: task intake <goal> [source] [--local] [--kind <defect|capability|internal>] [--root <path>]'
+    # Only `promote` makes this binding, so `intake` may leave it out. The
+    # default is the majority case rather than a judgement about this request:
+    # an inbox item may never be planned, and demanding a classification at the
+    # cheapest step is how a field gets filled with whatever satisfies it.
+    : "${kind:=capability}"
+    goal="${rest[0]}"
+    if [ "${#rest[@]}" -eq 2 ]; then source="${rest[1]}"; else source="direct user request"; fi
+    [ -n "$goal" ] || fail "goal must not be empty"
+    if [ "$intake_local" -eq 0 ] && { [ -e "$root/TaskFlowDocs/remote-todos.conf" ] || [ -L "$root/TaskFlowDocs/remote-todos.conf" ]; }; then
+      backend="$(bash "$SCRIPT_DIR/remote-todo" mode --root "$root")" || fail 'Invalid Todo backend configuration; intake was not started.'
+      [ "$backend" != remote ] || fail 'Remote Todo mode is selected; choose a configured source and create the Issue with remote-todo instead.'
+    fi
+    # Who wrote the entry is the host that ran the command, and only the host can
+    # answer that. The detection is the one `hooks/session-record` already uses, so
+    # the Todo entry and the sessions index name the same agent. An unrecognized
+    # host gets `Unknown` rather than a guess: the previous literal said `Codex` in
+    # every host, which recorded an owner that was simply not true.
+    owner=""
+    case "${AI_AGENT:-}" in *claude*) owner=Claude ;; esac
+    if [ -z "$owner" ] && { [ -n "${CLAUDECODE:-}" ] || [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; }; then
+      owner=Claude
+    fi
+    if [ -z "$owner" ]; then
+      case "${AI_AGENT:-}" in *codex*) owner=Codex ;; esac
+      if [ -z "$owner" ] && { [ -n "${CODEX_HOME:-}" ] || [ -n "${CODEX_SANDBOX:-}" ]; }; then
+        owner=Codex
+      fi
+    fi
+    owner="${owner:-Unknown}"
+    mkdir -p "$root/TaskFlowDocs"
+    todo="$root/TaskFlowDocs/todo.md"
+    [ -f "$todo" ] || printf '# Todo\n' | write_file "$todo"
+    # The ID is derived from the goal, not from the highest existing ID: two
+    # branches cut from the same base would otherwise both compute "-01" on the
+    # first intake of the day and collide on merge. A digest of the goal makes
+    # the two branches agree, so the merge driver sees one entry, not two.
+    # `cksum` rather than `sha256sum`: it is in POSIX, so it is present on macOS,
+    # Windows' Git Bash, and Linux alike.
+    digest="$(printf '%s' "$goal" | cksum | awk '{ printf "%06x", $1 % 16777216 }')"
+    todo_id="TF-$(printf '%s' "$today" | tr -d '-')-$digest"
+    run_awk_to "$todo" "$todo" TASKFLOW_CMD=intake TASKFLOW_GOAL="$goal" TASKFLOW_SOURCE="$source" \
+      TASKFLOW_ID="$todo_id" TASKFLOW_OWNER="$owner" TASKFLOW_KIND="$kind"
+    echo "intake OK: $todo_id"
+    # Nothing here is refused: triage is meant to be cheap, and an inbox item may
+    # never be planned. But `todo.md` is shared, and leaving it modified in the
+    # base checkout is what makes the next `git checkout` refuse to move — the
+    # very failure this signal exists for. So it is said, not prevented.
+    wt_kind=0
+    worktree_kind "$root" || wt_kind=$?
+    if [ "$wt_kind" -eq 2 ]; then
+      echo "note: TaskFlowDocs/todo.md is now modified in the base working tree."
+      echo "      Commit or stash it before switching branches, or work from a task worktree."
+    fi
+    ;;
+
+  promote)
+    split_root "$@"
+    split_kind "${rest[@]+"${rest[@]}"}"
+    [ "${#rest[@]}" -eq 3 ] || fail 'usage: task promote <todo-id> <task-id> <small|large> --kind <defect|capability|internal> [--root <path>]'
+    todo_id="${rest[0]}"; task="${rest[1]}"; size="${rest[2]}"
+    case "$size" in small|large) ;; *) fail 'usage: task promote <todo-id> <task-id> <small|large> --kind <defect|capability|internal> [--root <path>]' ;; esac
+    # Required here, optional in `intake`, and the asymmetry is the design:
+    # promotion is where the task's first documents are written and where every
+    # later check reads its kind from. A default at this point would be a
+    # decision nobody made, silently disabling the defect check for the tasks
+    # that needed it. At intake the same default costs nothing, because an inbox
+    # item may never be planned.
+    [ -n "$kind" ] || fail "promote needs --kind, one of: $kind_values. It decides which checks this task's PRD must satisfy, and nothing later can supply it."
+    task_kind="$kind"
+    need_task_id "$task"
+    # Phase 1 writes the task's first documents, so this is where a task that was
+    # never isolated would land them in the base tree, on whatever branch happens
+    # to be checked out. Refuse before anything is written and hand over the
+    # command instead. `<type>` is the one thing the script cannot know — the
+    # repository's branch prefixes are prose in CONTRIBUTING.md, and guessing a
+    # prefix from a task name would be a heuristic — so it stays a placeholder
+    # and the reader picks it.
+    wt_kind=0
+    worktree_kind "$root" || wt_kind=$?
+    if [ "$wt_kind" -eq 0 ] && ! git -C "$root" symbolic-ref --quiet HEAD >/dev/null; then
+      echo 'STATUS: blocked — detached HEAD. Create the development branch from the verified base before drafting task documents.'
+      exit 3
+    fi
+    if [ "$wt_kind" -eq 2 ]; then
+      printf '%s\n' \
+        "Blocked: this is the base working tree, not a task worktree." \
+        "A task's first documents are written in Phase 1, so they would land here on" \
+        "whatever branch is checked out. Create the task worktree and rerun promote" \
+        "from inside it:" \
+        "" \
+        "  bash <taskflow-hooks>/task-workspace start <type>/$task <selected-base>" \
+        "  Use the printed Task workspace path as the working directory; rerun the same promote there." \
+        "" \
+        "Choose the intended base branch; <type> is one of feature | fix | docs | chore," \
+        "chosen from what the task changes." \
+        "STATUS: blocked"
+      exit 3
+    fi
+    if [ "$wt_kind" -eq 0 ]; then bash "$SCRIPT_DIR/worktree-entry" plan "$root" || fail 'Planning base was not verified.'; fi
+    # Not task_paths: that helper exits when the task is missing, and this command
+    # requires it to be absent. `A && B` also aborts under `set -e` when A fails,
+    # so the guard is written as an explicit test.
+    if [ -e "$root/TaskFlowDocs/$task" ]; then fail "task already exists: $task"; fi
+    docs="$root/TaskFlowDocs"
+    base="$docs/$task"
+    todo="$docs/todo.md"
+    [ -f "$todo" ] || fail "todo.md missing; promotion not started"
+
+    # Task is "Not promoted." on a promotable entry; anything else is a repeat.
+    state_of="$(run_task_awk "$todo" TASKFLOW_CMD=get TASKFLOW_ID="$todo_id" \
+      TASKFLOW_KEYS="Task" TASKFLOW_NOTFOUND="Todo entry not found: $todo_id")"
+    task_field="$(printf '%s\n' "$state_of" | sed -n '2p')"
+    [ "$task_field" = "Not promoted." ] || fail "Todo already promoted"
+    title="$(printf '%s\n' "$state_of" | sed -n '1p')"
+    goal="$(run_task_awk "$todo" TASKFLOW_CMD=get TASKFLOW_ID="$todo_id" TASKFLOW_KEYS="Goal" \
+      TASKFLOW_NOTFOUND="Todo entry not found: $todo_id" | sed -n '2p')"
+
+    bash "$SCRIPT_DIR/repo-rules" preflight --root "$root" >&2
+    bash "$SCRIPT_DIR/version-baseline" init "$root" "$task" v1 || fail "Git baseline not established; promotion not started"
+    scaffold="$work/scaffold"
+    mkdir "$scaffold"
+    {
+      printf '%s\n' "# $title"
+      printf '%s\n' '> Task version: v1' '> Status: planning' ''
+      printf '%s\n' '## Goal' ''
+      printf '%s\n' "$goal" ''
+      # The kind is scaffolded rather than left to be remembered, for the same
+      # reason `## Plan Review` and `## External Facts` are: `approve` reads a
+      # field, and a field the workflow never mentioned is one every author
+      # fails on once. Its position matters too — above every section whose
+      # answer depends on it, because a defect's `## Background` has to say what
+      # was observed before anything else can be judged against it.
+      printf '%s\n' '## Task Kind' '' "- Kind: $task_kind" ''
+      printf '%s' '## Background / Confirmed Facts
+
+## Requirements
+
+## Acceptance Criteria
+
+## External Facts
+
+- Depends on external facts:
+- Why not:
+
+## In Scope
+
+## Out of Scope
+
+## Risks / Deferred Items
+
+## Open Questions
+'
+    } > "$scaffold/prd.md"
+
+    {
+      printf '%s\n' "# Plan — $title"
+      printf '%s\n' '> Task version: v1' '> Status: planning' ''
+      if [ "$size" = "large" ]; then
+        printf '%s' '## Spec Pointers
+
+- `spec.md`
+
+'
+      else
+        printf '%s' 'No spec required — small, self-contained task.
+
+'
+      fi
+      printf '%s' '## Reference Pointers
+
+## Related Tasks
+
+## Skills / Tools Used
+
+## Preconditions
+
+## Plan Review
+
+- Verdict:
+- Coverage:
+- Verifiability:
+- Layer ownership:
+
+## Approval
+
+- Status: requested
+- Approved by: pending
+- Approved at: pending
+- Approved version: pending
+- Approved scope: pending
+
+## Steps
+
+### Step 1 — Implement and verify
+
+- Goal:
+- Dependencies:
+- Files:
+- Implementation checklist:
+  - [ ] Implement the approved change.
+  - [ ] Run focused verification.
+- Acceptance:
+- Verification:
+- Rollback:
+- Status: pending
+
+## Checkpoints
+
+## Verification / Review
+
+## Change Log
+
+## Follow-ups
+
+## Version History
+
+- v1 — planning.
+'
+    } > "$scaffold/plan.md"
+
+    if [ "$size" = "large" ]; then
+      {
+        printf '%s\n' "# Spec — $title" '> Task version: v1' ''
+        printf '%s' '## Objective and Success Criteria
+
+## Architecture Boundaries and Responsibilities
+
+## Project Structure / Affected Files
+
+## Interfaces, Data Flow, and Contracts
+
+## Invariants and Compatibility
+
+## Validation and Error Semantics
+
+## Code and Test Constraints
+
+## Design Decisions and Alternatives
+
+## Open Questions
+'
+      } > "$scaffold/spec.md"
+    fi
+
+    {
+      printf 'Status\tpromoted\n'
+      printf 'Updated\t%s\n' "$today"
+      printf 'Task\t`TaskFlowDocs/%s/`\n' "$task"
+      printf 'Next action\tComplete PRD / Spec / Plan and request approval.\n'
+    } > "$tmp_pairs"
+    initial_files="$(scaffold_files "$scaffold" | paste -sd ' ' -)" || fail "Cannot record initial task files"
+    mkdir "$base" || fail "Cannot create new task directory: $base"
+    for doc in "$scaffold"/*; do
+      (set -o noclobber; cat "$doc" > "$base/${doc##*/}") || fail "Task creation interrupted; inspect $base"
+    done
+    run_awk_to "$todo" "$todo" TASKFLOW_CMD=edit TASKFLOW_ID="$todo_id" TASKFLOW_PAIRS="$tmp_pairs" \
+      TASKFLOW_INITIAL_FILES="$initial_files" TASKFLOW_NOTFOUND="Todo entry not found: $todo_id"
+    echo "promote OK: $todo_id -> $task ($size)"
+    workspace="$(git -C "$root" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$root")"
+    branch="$(git -C "$root" symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+    if [ -z "$branch" ]; then
+      if git -C "$root" rev-parse --git-dir >/dev/null 2>&1; then branch='detached HEAD'; else branch='unknown (not a Git repository)'; fi
+    fi
+    printf 'Task workspace: %s\nBranch: %s\n' "$workspace" "$branch"
+    if [ -n "$TASKFLOW_PROJECT_RELATIVE" ]; then printf 'Task project: %s\n' "$root"; fi
+    echo 'Tell the user the task workspace and branch.'
+    echo 'Before drafting PRD, Spec, Plan, or Test, check the available capabilities. Use a suitable candidate or record the availability source and the reason for working Unaided.'
+    ;;
+
+  # Only an untouched, untracked scaffold can be withdrawn automatically.
+  unpromote)
+    split_root "$@"
+    [ "${#rest[@]}" -eq 2 ] || fail 'usage: task unpromote <todo-id> <reason> [--root <path>]'
+    todo_id="${rest[0]}"; reason="${rest[1]}"
+    [ -n "$todo_id" ] || fail "todo-id must not be empty"
+    [ -n "$reason" ] || fail "reason must not be empty"
+    todo="$root/TaskFlowDocs/todo.md"
+    [ -f "$todo" ] || fail "todo.md missing; nothing to unpromote"
+    docs="$root/TaskFlowDocs"
+
+    # One read of the entry, then both fields out of it: `entry` prints the
+    # whole block, which is what `get` is for, and the two values this command
+    # needs are lines in it.
+    entry="$(run_task_awk "$todo" TASKFLOW_CMD=entry TASKFLOW_ID="$todo_id" \
+      TASKFLOW_NOTFOUND="Todo entry not found: $todo_id")"
+    entry_status="$(printf '%s\n' "$entry" | sed -n 's/^- Status: //p' | head -1)"
+    entry_task="$(printf '%s\n' "$entry" | sed -n 's/^- Task: //p' | head -1)"
+    [ "$entry_status" = "promoted" ] \
+      || fail "only a promoted Todo entry can be unpromoted (this one is: ${entry_status:-missing})"
+
+    # The link is the only thing that says which directory this promotion made.
+    # `Not promoted.` is not a task, and prose about where the work went is not a
+    # path; both mean there is nothing here to undo.
+    task="$(printf '%s\n' "$entry_task" | sed -n 's|^`TaskFlowDocs/\([^`]*\)/`$|\1|p')"
+    [ -n "$task" ] \
+      || fail "Todo entry does not link a task directory (Task: ${entry_task:-missing}); nothing to unpromote"
+    need_task_id "$task"
+
+    base="$docs/$task"
+    [ -d "$base" ] || fail "task directory not found: TaskFlowDocs/$task/"
+    [ ! -e "$docs/achieved/$task" ] \
+      || fail "this task is already archived; use reopen if you need it back"
+
+    # Tracked files mean the promotion was committed somewhere, so undoing it is
+    # a Git decision and not this command's.
+    if git -C "$root" rev-parse --absolute-git-dir >/dev/null 2>&1 \
+       && [ -n "$(git -C "$root" ls-files -- "TaskFlowDocs/$task" 2>/dev/null)" ]; then
+      fail "TaskFlowDocs/$task/ holds tracked files; undo it with Git, not with unpromote"
+    fi
+
+    # Preserve the specific lifecycle diagnostics before comparing the receipt.
+    for doc in plan.md prd.md; do
+      [ -f "$base/$doc" ] && [ ! -L "$base/$doc" ] || fail "Missing or replaced task document: $base/$doc"
+    done
+    approval_status="$(sed -n '/^## Approval$/,/^## /s/^- Status: //p' "$base/plan.md" 2>/dev/null | head -1)"
+    [ "$approval_status" = "requested" ] \
+      || fail "plan.md's Approval is not 'requested' (${approval_status:-missing}); this promotion has been worked on"
+    for doc in prd.md plan.md; do
+      doc_status="$(sed -n 's/^> Status: //p' "$base/$doc" 2>/dev/null | head -1)"
+      [ "$doc_status" = "planning" ] \
+        || fail "$doc is not at '> Status: planning' (${doc_status:-missing}); this promotion has been worked on"
+    done
+
+    initial_files="$(printf '%s\n' "$entry" | sed -n 's/^- Initial files: //p')"
+    [ -n "$initial_files" ] || fail "Original file list missing; preserve and inspect TaskFlowDocs/$task/"
+    current_files="$(scaffold_files "$base" | paste -sd ' ' -)" || fail "Task files could not be verified; directory preserved"
+    [ "$initial_files" = "$current_files" ] || fail "Original files are missing or changed; preserve and inspect TaskFlowDocs/$task/"
+
+    {
+      printf 'Status\tinbox\n'
+      printf 'Task\tNot promoted.\n'
+      printf 'Next action\tClarify and promote when ready.\n'
+      printf 'Updated\t%s\n' "$today"
+    } > "$tmp_pairs"
+    # Prepare both edits before moving any user files. A failed edit leaves the
+    # original task and its registration intact.
+    run_awk_to "$work/unpromoted" "$todo" TASKFLOW_CMD=edit TASKFLOW_ID="$todo_id" TASKFLOW_PAIRS="$tmp_pairs" \
+      TASKFLOW_INITIAL_FILES=none TASKFLOW_NOTFOUND="Todo entry not found: $todo_id"
+    holding="$(mktemp -d "$docs/.unpromote.$task.XXXXXX")"
+    if ! run_awk_to "$holding/todo" "$work/unpromoted" TASKFLOW_CMD=next TASKFLOW_ID="$todo_id" \
+      TASKFLOW_NEXT_ACTION="Clarify and promote when ready." TASKFLOW_NOTES="Unpromoted $today: $reason" \
+      TASKFLOW_NOTFOUND="Todo entry not found: $todo_id"; then
+      rmdir "$holding"
+      fail "Cannot prepare Todo update; directory preserved"
+    fi
+    mv "$base" "$holding/scaffold" || fail "Directory move failed; inspect $holding"
+    # Other editors can write between the initial check and the move. Verify the
+    # captured directory before committing the Todo change or discarding files.
+    if ! captured="$(scaffold_files "$holding/scaffold" | paste -sd ' ' -)" || [ "$captured" != "$initial_files" ]; then
+      if [ ! -e "$base" ] && [ ! -L "$base" ]; then
+        mv "$holding/scaffold" "$base"
+        rm "$holding/todo"
+        rmdir "$holding"
+        fail "Task files changed during withdrawal; restored $base"
+      fi
+      fail "Task path was recreated; both copies preserved. Inspect $holding"
+    fi
+    mv "$holding/todo" "$todo" || fail "Todo update failed; restore scaffold from $holding"
+    echo "removing TaskFlowDocs/$task/:"
+    for doc in plan.md prd.md spec.md; do
+      [ -f "$holding/scaffold/$doc" ] || continue
+      echo "  $doc"
+      rm -- "$holding/scaffold/$doc"
+    done
+    rmdir "$holding/scaffold" "$holding"
+
+    echo "unpromote OK: $todo_id ($task)"
+    # Stated here rather than in a document, because the next thing a caller
+    # does after a mistake is retype the same goal — and `intake` refuses a
+    # duplicate goal across every entry regardless of status.
+    echo "note: the entry keeps its Goal, so re-running intake with the same wording"
+    echo "      is refused as a duplicate. Use 'task next' to restate the next action."
+    ;;
+
+  state)
+    split_root "$@"
+    [ "${#rest[@]}" -eq 2 ] || fail 'usage: task state <task-id> <planning|ready|in_progress|checking|blocked> [--root <path>]'
+    task="${rest[0]}"; new_state="${rest[1]}"
+    case "$new_state" in
+      planning|ready|in_progress|checking|blocked) ;;
+      *) fail 'usage: task state <task-id> <planning|ready|in_progress|checking|blocked> [--root <path>]' ;;
+    esac
+    need_task_id "$task"
+    task_paths "$root" "$task"
+    if [ "$new_state" = "in_progress" ]; then
+      require_approval "$task"
+    fi
+    # Validate both documents before updating Todo or any remote state.
+    bash "$SCRIPT_DIR/markdown-field" Status "$plan" >/dev/null || fail "invalid plan.md status; state change not started"
+    bash "$SCRIPT_DIR/markdown-field" Status "$prd" >/dev/null || fail "invalid prd.md status; state change not started"
+    todo="$root/TaskFlowDocs/todo.md"
+    [ -f "$todo" ] || fail "todo.md missing; state change not started"
+    case "$new_state" in
+      planning|ready) todo_status=promoted ;;
+      *) todo_status=in_progress ;;
+    esac
+    if [ -e "$base/remote-issue" ] || [ -L "$base/remote-issue" ]; then
+      bash "$SCRIPT_DIR/remote-todo" stage-task "$task" "$new_state" --root "$root" || fail 'Remote stage update failed; local state was not changed.'
+      echo 'If a remote stage changed and a later local write fails, inspect both sides before retrying.' >&2
+    fi
+    {
+      printf 'Status\t%s\n' "$todo_status"
+      printf 'Updated\t%s\n' "$today"
+    } > "$tmp_pairs"
+    run_awk_to "$todo" "$todo" TASKFLOW_CMD=edit TASKFLOW_TASK="$task" TASKFLOW_PAIRS="$tmp_pairs" \
+      TASKFLOW_NOTFOUND="Todo entry not found: $task"
+    run_awk_to "$plan" "$plan" TASKFLOW_CMD=docstatus TASKFLOW_VALUE="$new_state"
+    run_awk_to "$prd" "$prd" TASKFLOW_CMD=docstatus TASKFLOW_VALUE="$new_state"
+    echo "state OK: $task -> $new_state"
+    ;;
+
+  # Deliberately unguarded by require_approval: Todo is triage metadata, not an
+  # approved artifact. `intake` and `promote` write it the same way. The gate
+  # exists to protect implementation against work that is not approved yet.
+  item-state)
+    split_root "$@"
+    [ "${#rest[@]}" -eq 3 ] || fail 'usage: task item-state <todo-id> <inbox|clarified|in_progress|done> <next-action> [--root <path>]'
+    todo_id="${rest[0]}"; item_status="${rest[1]}"; next_action="${rest[2]}"
+    [[ "$todo_id" =~ ^(TF|T)-[0-9]{8}-[a-z0-9]+$ ]] || fail 'invalid Todo ID'
+    case "$item_status" in inbox|clarified|in_progress|done) ;; *) fail 'invalid Todo status' ;; esac
+    [ -n "$next_action" ] || fail 'next action must not be empty'
+    case "$next_action" in *$'\n'*|*$'\r'*|*$'\t'*) fail 'next action must be a single line' ;; esac
+    todo="$root/TaskFlowDocs/todo.md"
+    [ -f "$todo" ] && [ ! -L "$todo" ] || fail 'invalid Todo file'
+    [ "$(awk -v id="$todo_id" '{ sub(/\r$/, ""); if ($0 == "- ID: " id) n++ } END { print n+0 }' "$todo")" = 1 ] || fail 'Todo ID missing or ambiguous'
+    [ ! -e "$root/TaskFlowDocs/remote-todo-links/$todo_id" ] && [ ! -L "$root/TaskFlowDocs/remote-todo-links/$todo_id" ] || fail 'remote-associated Todo requires its remote operation'
+    entry="$(run_task_awk "$todo" TASKFLOW_CMD=entry TASKFLOW_ID="$todo_id" TASKFLOW_NOTFOUND="Todo entry not found: $todo_id")"
+    task_field="$(printf '%s\n' "$entry" | sed -n 's/^- Task: //p' | tr -d '\r')"
+    [ "$task_field" = 'Not promoted.' ] || fail 'only unpromoted Todo items can be updated individually'
+    case "$entry" in *'<!-- taskflow-remote-ref:'*) fail 'remote-derived Todo requires its remote operation' ;; esac
+    {
+      printf 'Status\t%s\n' "$item_status"
+      printf 'Next action\t%s\n' "$next_action"
+      printf 'Updated\t%s\n' "$today"
+    } > "$tmp_pairs"
+    run_awk_to "$todo" "$todo" TASKFLOW_CMD=edit TASKFLOW_ID="$todo_id" TASKFLOW_PAIRS="$tmp_pairs" TASKFLOW_NOTFOUND="Todo entry not found: $todo_id"
+    echo "item-state OK: $todo_id -> $item_status"
+    ;;
+
+  next)
+    split_root "$@"
+    [ "${#rest[@]}" -ge 2 ] && [ "${#rest[@]}" -le 3 ] || fail 'usage: task next <todo-id> <next-action> [notes] [--root <path>]'
+    todo_id="${rest[0]}"; next_action="${rest[1]}"
+    # Positional optional, like `progress`'s verification: no flag to remember.
+    if [ "${#rest[@]}" -eq 3 ]; then notes="${rest[2]}"; else notes=""; fi
+    [ -n "$todo_id" ] || fail "todo-id must not be empty"
+    [ -n "$next_action" ] || fail "next-action must not be empty"
+    todo="$root/TaskFlowDocs/todo.md"
+    [ -f "$todo" ] || fail "todo.md missing; next action not written"
+    run_awk_to "$todo" "$todo" TASKFLOW_CMD=next TASKFLOW_ID="$todo_id" \
+      TASKFLOW_NEXT_ACTION="$next_action" TASKFLOW_NOTES="$notes" \
+      TASKFLOW_NOTFOUND="Todo entry not found: $todo_id"
+    echo "next OK: $todo_id"
+    ;;
+
+  # Reading one entry is the other half of the token saving: the caller gets the
+  # fields it needs instead of the whole Todo file. Prints verbatim `- ` lines,
+  # so a caller keeps using `awk '{print $NF}'` on them. Read-only, and no
+  # approval gate -- same reasoning as `next`.
+  get)
+    split_root "$@"
+    [ "${#rest[@]}" -eq 1 ] || fail 'usage: task get <todo-id> [--root <path>]'
+    todo_id="${rest[0]}"
+    [ -n "$todo_id" ] || fail "todo-id must not be empty"
+    todo="$root/TaskFlowDocs/todo.md"
+    [ -f "$todo" ] || fail "todo.md missing; nothing to read"
+    run_task_awk "$todo" TASKFLOW_CMD=entry TASKFLOW_ID="$todo_id" \
+      TASKFLOW_NOTFOUND="Todo entry not found: $todo_id"
+    ;;
+
+  # An authorized deletion is the one legitimate way for a Todo entry to vanish,
+  # and `todo-check` cannot tell it from a dropped entry — that is the point of
+  # the check. So the deletion records itself first, and the check reads it.
+  remove)
+    split_root "$@"
+    [ "${#rest[@]}" -eq 2 ] || fail 'usage: task remove <todo-id> <reason> [--root <path>]'
+    todo_id="${rest[0]}"; reason="${rest[1]}"
+    [ -n "$todo_id" ] || fail "todo-id must not be empty"
+    [ -n "$reason" ] || fail "reason must not be empty"
+    todo="$root/TaskFlowDocs/todo.md"
+    [ -f "$todo" ] || fail "todo.md missing; nothing to remove"
+    run_awk_to "$todo" "$todo" TASKFLOW_CMD=remove TASKFLOW_ID="$todo_id" \
+      TASKFLOW_REASON="$reason" TASKFLOW_NOTFOUND="Todo entry not found: $todo_id"
+    echo "remove OK: $todo_id (recorded in ## Removed)"
+    ;;
+
+  progress)
+    split_root "$@"
+    [ "${#rest[@]}" -ge 3 ] && [ "${#rest[@]}" -le 4 ] || fail 'usage: task progress <task-id> <step-number> <pending|in_progress|done|blocked> [verification] [--root <path>]'
+    task="${rest[0]}"; number="${rest[1]}"; step_status="${rest[2]}"
+    case "$step_status" in
+      pending|in_progress|done|blocked) ;;
+      *) fail 'usage: task progress <task-id> <step-number> <pending|in_progress|done|blocked> [verification] [--root <path>]' ;;
+    esac
+    need_task_id "$task"
+    if [ "${#rest[@]}" -eq 4 ]; then verification="${rest[3]}"; else verification=""; fi
+    task_paths "$root" "$task"
+    require_approval "$task"
+    run_awk_to "$plan" "$plan" TASKFLOW_CMD=step TASKFLOW_STEP="$number" \
+      TASKFLOW_STEP_STATUS="$step_status" TASKFLOW_VERIFICATION="$verification"
+    echo "progress OK: $task Step $number -> $step_status"
+    ;;
+
+  # Transcribes an approval the user has already given. Does not invent
+  # consent, is not gated by require_approval (writing approval is not
+  # "already approved"), and leaves > Status: / Todo / Git alone.
+  declared)
+    split_root "$@"
+    [ "${#rest[@]}" -eq 3 ] && [ "${rest[1]}" = "--capability" ] || { echo 'usage: task declared <PRD|Spec|Plan|Test> --capability <name> [--root <path>]' >&2; exit 2; }
+    stage="${rest[0]}"; capability="${rest[2]}"
+    case "$stage" in PRD|Spec|Plan|Test) ;; *) echo 'invalid stage' >&2; exit 2 ;; esac
+    case "$capability" in ''|*$'\n'*|*$'\r'*|*'|'*|*'`'*) echo 'invalid capability name' >&2; exit 2 ;; esac
+    [ -n "$(printf '%s' "$capability" | tr -d '[:space:]')" ] || { echo 'invalid capability name' >&2; exit 2; }
+    active="$(resolve_active_task "$root")" || exit 2
+    git_dir="$(git -C "$root" rev-parse --absolute-git-dir 2>/dev/null)" || fail "cannot locate git directory"
+    version="$(sed -n 's/^> Task version: \(v[0-9][0-9]*\)$/\1/p' "$root/TaskFlowDocs/$active/plan.md" | sed -n '1p')"
+    [ -n "$version" ] || fail "cannot read task version"
+    released="$git_dir/taskflow/released"; declarations="$git_dir/taskflow/declarations"
+    if bash "$SCRIPT_DIR/capability-valid" "$released" "$git_dir/taskflow/evidence" "$active" "$version" "$stage"; then
+      fail "stage already released; no declaration was written"
+    fi
+    existing="$(capability_records "$git_dir/taskflow" declarations "$active" "$version" "$stage")" ||
+      fail 'Cannot read active capability declarations.'
+    if [ -n "$existing" ]; then
+      fail "stage already declared; no declaration was written"
+    fi
+    mkdir -p "$git_dir/taskflow" || fail "cannot create capability store"
+    printf '%s|%s|%s|%s\n' "$active" "$version" "$stage" "$capability" >> "$declarations" || fail "cannot write declaration"
+    printf 'declared OK: %s in %s -> %s (not host-observed)\n' "$stage" "$active" "$capability"
+    ;;
+
+  contribution)
+    split_root "$@"
+    [ "${#rest[@]}" -eq 1 ] || { echo 'usage: task contribution <PRD|Spec|Plan|Test> [--root <path>]' >&2; exit 2; }
+    stage="${rest[0]}"
+    case "$stage" in
+      PRD) artifact=prd.md ;;
+      Spec) artifact=spec.md ;;
+      Plan|Test) artifact=plan.md ;;
+      *) echo 'Choose PRD, Spec, Plan, or Test.' >&2; exit 2 ;;
+    esac
+    active="$(resolve_active_task "$root")" || exit 2
+    task_paths "$root" "$active"
+    version="$(bash "$SCRIPT_DIR/markdown-field" 'Task version' "$plan")" || exit 1
+    git_dir="$(git -C "$root" rev-parse --absolute-git-dir)" || exit 1
+    record="$(stage_record "$git_dir" "$active" "$version" "$stage")" || exit 1
+    [ -n "$record" ] || fail "stage [$stage] has no recorded capability choice. Record the actual invocation or reviewed Unaided decision first."
+    if ! bash "$SCRIPT_DIR/approval-check" "$plan" >/dev/null 2>&1; then
+      require_unaided_review "$git_dir" "$active" "$record"
+    fi
+    IFS='|' read -r _ _ _ _ kind capability <<< "$record"
+    [ "$kind" != unaided ] || capability=''
+    if ! bash "$SCRIPT_DIR/capability-contribution" "$base" "$stage" "$capability" preflight; then
+      if [ -n "$capability" ]; then
+        printf 'In ## Capability Contributions, use one line:\n- [%s] %s%s%s | %s#<exact current heading> | <specific change the capability made to the artifact>\n' \
+          "$stage" '`' "$capability" '`' "$artifact" >&2
+        [ "$stage" != Test ] || printf 'Test can also reference a section in spec.md.\n' >&2
+      fi
+      exit 1
+    fi
+    printf 'contribution OK: %s in %s (%s)\n' "$stage" "$active" "$version"
+    ;;
+
+  correct-stage)
+    split_root "$@"
+    [ "${#rest[@]}" -eq 3 ] && [ "${rest[1]}" = --reason ] ||
+      { echo 'usage: task correct-stage <PRD|Spec|Plan|Test> --reason <reason> [--root <path>]' >&2; exit 2; }
+    stage="${rest[0]}"; reason="${rest[2]}"
+    case "$stage" in PRD|Spec|Plan|Test) ;; *) fail 'Invalid stage.' ;; esac
+    case "$reason" in *'|'*|*$'\n'*|*$'\r'*) fail 'Give a single-line reason without pipe characters.' ;; esac
+    [[ "$reason" =~ [^[:space:]] ]] || fail 'Give a reason for correcting this stage.'
+    active="$(resolve_active_task "$root")" || exit 2
+    task_paths "$root" "$active"
+    version="$(bash "$SCRIPT_DIR/markdown-field" 'Task version' "$plan")" || exit 1
+    state="$(bash "$SCRIPT_DIR/markdown-field" Status "$plan")" || exit 1
+    case "$state" in planning|ready) ;; *) fail 'Stage correction requires the current Plan to be awaiting approval.' ;; esac
+    bash "$SCRIPT_DIR/approval-check" --stale-only "$plan" || exit 1
+    if bash "$SCRIPT_DIR/approval-check" "$plan" >/dev/null 2>&1; then fail 'The current Plan is already approved.'; fi
+    gitdir="$ledger_gitdir"
+    [ -n "$gitdir" ] && [ -f "$gitdir/commondir" ] || fail 'Stage correction requires the task worktree.'
+    (
+      source "$SCRIPT_DIR/worktree-owner"
+      root="$(git -C "$root" rev-parse --show-toplevel)"
+      owner_identity && owner_load && [ "${#members[@]}" -eq 1 ] && [ "${members[0]}" = "$owner_id" ]
+    ) || fail 'Stage correction requires exclusive ownership of the task worktree.'
+    store="$gitdir/taskflow"
+    capability_epoch "$store" "$active" "$version" "$stage" >/dev/null || fail 'Cannot read stage corrections.'
+    for ledger in evidence declarations; do
+      [ ! -L "$store/$ledger" ] || fail "Invalid capability ledger: $ledger."
+      lines=0
+      if [ -f "$store/$ledger" ]; then lines="$(awk 'END {print NR+0}' "$store/$ledger")"; fi
+      if [ "$ledger" = evidence ]; then evidence_floor="$lines"; else declaration_floor="$lines"; fi
+    done
+    actor="${TASKFLOW_SESSION_ID:-${CODEX_THREAD_ID:-${CLAUDE_CODE_SESSION_ID:-}}}"
+    revisions="$store/capability-revisions"
+    correction="$(mktemp "$store/.capability-revision.XXXXXXXX")" || fail 'Cannot stage correction.'
+    if ! { if [ -f "$revisions" ]; then cat "$revisions"; fi &&
+      printf '%s|%s|%s|%s|%s|%s|%s\n' "$active" "$version" "$stage" "$evidence_floor" "$declaration_floor" "$actor" "$reason"; } > "$correction" ||
+      ! mv -f "$correction" "$revisions"; then
+      rm -f "$correction"
+      fail 'Could not record the stage correction.'
+    fi
+    printf 'correct-stage OK: %s %s [%s]. Choose another capability or record Unaided.\n' "$active" "$version" "$stage"
+    ;;
+
+  unaided)
+    split_root "$@"
+    # Exit 2 rather than `fail`, on purpose: CODE_STYLE reserves 2 for
+    # needs-user-input, and an unusable invocation here is exactly that — the
+    # caller must supply the missing input. `fail` is the house helper for
+    # argument errors and exits 1, so do not tidy this branch back onto it.
+    unaided_usage='usage: task unaided <PRD|Spec|Plan|Test> --considered "<concept class>" --checked "<availability source>" (--none | --reject "<candidate>" "<reason>" [--reject ...]) [--root <path>]'
+    unaided_input_error() {
+      printf '%s\n%s\n' "$1" "$unaided_usage" >&2
+      exit 2
+    }
+    review_text() {
+      case "$1" in *'|'*|*$'\n'*|*$'\r'*|*$'\t'*) return 1 ;; esac
+      printf '%s\n' "$1" | awk '
+        {
+          gsub(/^[[:space:]]+|[[:space:]]+$/, "")
+          value=tolower($0)
+          if (value ~ /[^[:space:][:punct:]]/ && value !~ /^(todo|tbd|pending|unknown|none|n\/a|待定|待补|未知)[.]?$/) {
+            print
+            exit
+          }
+          exit 1
+        }
+      '
+    }
+    [ "${#rest[@]}" -ge 6 ] && [ "${rest[1]}" = --considered ] && [ "${rest[3]}" = --checked ] ||
+      unaided_input_error 'Record where you checked available capabilities and the result before writing.'
+    stage="${rest[0]}"
+    case "$stage" in PRD|Spec|Plan|Test) ;; *) unaided_input_error "Invalid stage: $stage." ;; esac
+    considered="$(review_text "${rest[2]}")" || unaided_input_error 'Provide a single, non-placeholder concept class.'
+    printf '%s' "$considered" | grep -qiE "$concept_class_re" || {
+      printf 'concept class must name a phase-table class: %s\n' "$(printf '%s' "$concept_class_re" | sed 's/|/, /g')" >&2
+      exit 2
+    }
+    checked="$(review_text "${rest[4]}")" || unaided_input_error 'Name the actual capability source you checked.'
+    decision="${rest[5]}"
+    review="$checked"
+    case "$decision" in
+      --none)
+        [ "${#rest[@]}" -eq 6 ] || unaided_input_error 'Use --none only when you found no candidates.'
+        review="$review|none"
+        ;;
+      --reject)
+        review="$review|rejected"
+        candidates='|'
+        for ((i=5; i<${#rest[@]}; i+=3)); do
+          [ "${rest[i]}" = --reject ] && [ "$((i+2))" -lt "${#rest[@]}" ] ||
+            unaided_input_error 'Give each rejected candidate a name and a reason specific to this stage.'
+          candidate="$(review_text "${rest[i+1]}")" || unaided_input_error 'Give the rejected candidate a name.'
+          reason="$(review_text "${rest[i+2]}")" || unaided_input_error 'Give a reason why that candidate cannot help this stage.'
+          case "$candidates" in *"|$candidate|"*) unaided_input_error "Candidate listed twice: $candidate." ;; esac
+          candidates="$candidates$candidate|"
+          review="$review|$candidate|$reason"
+        done
+        ;;
+      *) unaided_input_error 'Use an applicable candidate, or report --none or each --reject.' ;;
+    esac
+    # Resolve before writing a byte. `resolve_active_task` refuses with exit 2
+    # when it cannot tell which task this is for, and that code has to survive:
+    # it is the difference between "your input is missing something" and "this
+    # failed", and only the first tells the caller to supply a task name. `fail`
+    # is exit 1 and would flatten the two, so the refusal is passed through
+    # rather than re-reported.
+    #
+    # The gate reads the record back from the *task directory's* git dir, so the
+    # same refusal covers a caller outside any active task, whose record nothing
+    # would ever read.
+    active="$(resolve_active_task "$root")" || exit 2
+    git_dir="$(git -C "$root" rev-parse --absolute-git-dir 2>/dev/null)" \
+      || fail "cannot locate the git directory for $root"
+    # The declaration has to release the stage itself, because `approve` reads
+    # the release record and capability-gate is not the only host that might
+    # never run. Measured 2026-10-11: on a host whose hook wiring subscribes to
+    # no tool-call event the gate never fires, so `released` was never created —
+    # `unaided` printed OK and exited 0, `approve` refused forever, and the
+    # remedy `approve` printed was this same command. Approve is the only
+    # sanctioned writer of the Approval block, so in_progress, complete and
+    # archive were all unreachable and the user was left hand-writing approvals.
+    #
+    # Both files get a line, in this order and never one without the other. The
+    # gate's own release condition is `evidence lines > consumed`, and consumed
+    # is the highest sequence in `released`: writing only `released` would make
+    # consumed exceed the evidence, and every stage would deny from then on.
+    dir="$root/TaskFlowDocs/$active"
+    unaided_version="$(sed -n 's/^> Task version: \(v[0-9][0-9]*\)$/\1/p' "$dir/plan.md" | sed -n '1p')"
+    [ -n "$unaided_version" ] \
+      || fail "cannot read the Plan task version for $active; the stage was not declared"
+    released="$git_dir/taskflow/released"
+    evidence="$git_dir/taskflow/evidence"
+    existing="$(capability_records "$git_dir/taskflow" declarations "$active" "$unaided_version" "$stage")" ||
+      fail 'Cannot read active capability declarations.'
+    if [ -n "$existing" ]; then
+      fail "stage already declared as a capability; unaided was not recorded"
+    fi
+    if bash "$SCRIPT_DIR/capability-valid" "$released" "$evidence" "$active" "$unaided_version" "$stage"; then
+      current_release="$(capability_records "$git_dir/taskflow" released "$active" "$unaided_version" "$stage" | tail -1)"
+      [ "$(printf '%s\n' "$current_release" | cut -d'|' -f5)" = unaided ] ||
+        fail "stage already released by an observed capability; Unaided was not recorded"
+      bash "$SCRIPT_DIR/capability-valid" "$released" "$evidence" "$active" "$unaided_version" "$stage" --reviewed ||
+        fail "stage has a category-only Unaided record. Use task correct-stage $stage --reason 'Review available candidates' and record the decision again."
+      printf 'unaided OK: %s in %s (already released)\n' "$stage" "$active"
+      exit 0
+    fi
+    store="$git_dir/taskflow"
+    epoch="$(capability_epoch "$store" "$active" "$unaided_version" "$stage")" ||
+      fail 'Cannot read stage corrections.'
+    # Selection, in-flight invocation and successful invocation are all positive
+    # evidence. Check the same task and version under the shared writer lock.
+    for ledger in capability-contexts capability-pending evidence released; do
+      [ ! -L "$store/$ledger" ] || fail "Invalid capability ledger: $ledger."
+    done
+    for ledger in capability-contexts capability-pending evidence; do
+      [ -f "$store/$ledger" ] || continue
+      selected="$(awk -F'|' -v ledger="$ledger" -v t="$active" -v v="$unaided_version" \
+        -v s="$stage" -v generation="${epoch%%|*}" -v floor="${epoch#*|}" '
+        ledger == "capability-contexts" && NF == 6 && $2 == t && $3 == v && $4 == s && $6 == generation {print $5; exit}
+        ledger == "capability-pending" && NF == 7 && $3 == t && $4 == v && $5 == s && $7 == generation {print $6; exit}
+        ledger == "evidence" && NF == 7 && FNR > floor && $1 == "invoke" && $3 == t && $4 == v && $5 == s {print $2; exit}
+      ' "$store/$ledger")" || fail "Cannot read $ledger."
+      [ -z "$selected" ] || fail "stage already has a selected or invoked capability ($selected). Use it, or correct the stage before recording Unaided."
+    done
+    consumed=0
+    if [ -f "$released" ]; then
+      consumed="$(rel_max_seq "$released")"
+      case "$consumed" in
+        ''|*[!0-9]*)
+          fail "$released holds a line that is neither the current six-field release row nor the five-field one it replaced, so the next sequence cannot be worked out; the stage was not declared"
+          ;;
+      esac
+    fi
+    total=0
+    [ -f "$evidence" ] && total="$(awk 'END { print NR }' "$evidence")"
+    # I1 can already be broken when this command arrives, and this is the only
+    # writer that would get a chance to notice. `consumed` comes from `released`
+    # alone, so a store whose `evidence` was deleted or truncated reads as
+    # `consumed` above the queue length: the gate denies every stage from then on
+    # and each further write here pushes the two further apart. Refusing is the
+    # honest answer -- the lost lines cannot be reconstructed, and a release
+    # against a sequence nothing backs is what makes the desync permanent.
+    [ "$consumed" -le "$total" ] \
+      || fail "capability store out of step under $git_dir/taskflow: released reaches seq $consumed but evidence holds $total line(s). Repair it first:  bash hooks/task recover  — it keeps every release whose record still exists and discards only the ones whose record is gone, after which each discarded stage has to be declared again. Removing $git_dir/taskflow also works and discards every release, not only the unbacked ones."
+    mkdir -p "$git_dir/taskflow" || fail "cannot create the capability store under $git_dir"
+    # A declaration appends its own evidence; existing unconsumed calls stay intact.
+    printf 'unaided|%s|%s|%s|%s|%s\n' "$considered" "$active" "$unaided_version" "$stage" "$review" >> "$evidence" ||
+      fail 'Cannot write Unaided decision evidence.'
+    printf '%s|%s|%s|%s|unaided|%s\n' "$active" "$unaided_version" "$stage" "$((total + 1))" "$considered" >> "$released" ||
+      fail 'Cannot release the stage. Retry the command to register the decision.'
+    printf 'unaided OK: %s in %s -> %s\n' "$stage" "$active" "$considered"
+    ;;
+
+  external)
+    # The declaration channel for a fact earned with no observable tool event:
+    # the user looked it up and pasted the URL, the host wires no tool event, or
+    # the host's tool names never reach the hook. Without it, `approve` refuses
+    # every such task forever -- a fail-closed rule with no way to satisfy it is
+    # not a check, it is a dead end.
+    #
+    # It is deliberately the same trust model as `unaided`: explicit, visible and
+    # auditable, rather than a check that quietly stops applying. What it is NOT
+    # is observation, so the row is prefixed `declared|` and `approve` reports
+    # those sources separately. Making the two read the same in the store would
+    # put the v1 rubber stamp back, one file over.
+    split_root "$@"
+    ext_usage='usage: task external <absolute http(s) URL> --why "<the conclusion it changed>" [--root <path>]'
+    [ "${#rest[@]}" -eq 3 ] || { echo "$ext_usage" >&2; exit 2; }
+    ext_url="${rest[0]}"
+    ext_why="${rest[2]}"
+    [ "${rest[1]}" = "--why" ] || { echo "$ext_usage" >&2; exit 2; }
+    printf '%s\n' "$ext_url" | grep -qE '^https?://[^[:space:]]+$' \
+      || { printf 'source must be an absolute http(s) URL: %s\n' "$ext_url" >&2; exit 2; }
+    [ -n "$ext_why" ] || { echo "--why must not be empty: it names the conclusion this source changed" >&2; exit 2; }
+    case "$ext_url$ext_why" in
+      *'|'*|*$'\n'*|*$'\r'*)
+        echo "the URL and --why must not contain a pipe or a newline: they would forge a store row" >&2
+        exit 2 ;;
+    esac
+    # Refuse rather than recording a line in a store that `approve` will never
+    # read for this task. Note what this does *not* need: the task's name. The
+    # external store is keyed to the git dir alone, so any active task under this
+    # tree is enough — resolving one here would refuse a multi-task tree for a
+    # question this command never asks. That is also why the old shared loop was
+    # wrong twice over: it picked a name by directory order, and this branch
+    # discarded the name it picked.
+    [ -n "$(active_task_names "$root")" ] \
+      || fail "no active task under $root/TaskFlowDocs; record the source from the task worktree"
+    git_dir="$(git -C "$root" rev-parse --absolute-git-dir 2>/dev/null)" \
+      || fail "cannot locate the git directory for $root"
+    store="$git_dir/taskflow"
+    # Idempotent on the URL in any of the three row shapes. A second declaration
+    # would say nothing the first did not, and re-running a command that failed
+    # after it wrote is the ordinary way a duplicate arrives.
+    if [ -f "$store/external" ] && grep -qF -- "$ext_url" "$store/external"; then
+      printf 'external OK: %s already recorded\n' "$ext_url"
+      exit 0
+    fi
+    ext_why="$(printf '%s' "$ext_why" | tr '|\r\n' '   ' | cut -c1-400)"
+    mkdir -p "$store" || fail "cannot create the external store under $git_dir"
+    printf 'declared|%s — %s\n' "$ext_url" "$ext_why" >> "$store/external" \
+      || fail "could not append to $store/external"
+    printf 'external OK: declared %s (a declaration, not an observed lookup)\n' "$ext_url"
+    ;;
+
+  recover)
+    # The one repair for a store whose `evidence` fell behind `released`. Both
+    # other writers take the next sequence from `released` alone, so a store in
+    # that state reads as further along than the queue is: the gate denies every
+    # stage, `unaided` refuses to widen the gap, and `approve` now refuses too.
+    # Until this command existed the only recovery was `rm -rf` on the whole
+    # store, which threw away every backed release as well.
+    #
+    # The repair is arithmetic, not reconstruction: a release whose sequence
+    # exceeds the number of evidence lines points at a record that is gone, so
+    # it is the only kind that can be identified as unsupported. Dropping those
+    # rows makes the highest released sequence equal the queue length again,
+    # which is exactly the invariant all three writers maintain. Every release
+    # with a record behind it survives, and `approve` reconciles against this
+    # file alone, so those stages stay approved.
+    #
+    # Nothing is inferred. The lost records cannot be rebuilt — a seq is a queue
+    # position, and an Approval block proves a stage was approved, never which
+    # record backed it — so this command adds no rows and accepts no argument
+    # naming rows. That is deliberate: a command that could write a release
+    # would be a way to edit the ledger, which is the thing the gate exists to
+    # make impossible.
+    #
+    # Discarded rows are appended to `released.discarded` rather than deleted
+    # outright. They are the only remaining statement of which stages had been
+    # released, and an append keeps two repairs from overwriting each other.
+    split_root "$@"
+    [ "${#rest[@]}" -eq 0 ] || fail 'usage: task recover [--root <path>]'
+    git_dir="$(git -C "$root" rev-parse --absolute-git-dir 2>/dev/null)" \
+      || fail "cannot locate the git directory for $root"
+    store="$git_dir/taskflow"
+    released="$store/released"
+    evidence="$store/evidence"
+    if [ ! -f "$released" ]; then
+      printf 'recover OK: no capability store at %s, nothing to repair\n' "$store"
+      exit 0
+    fi
+    total=0
+    [ -f "$evidence" ] && total="$(awk 'END { print NR }' "$evidence")"
+    consumed="$(rel_max_seq "$released")"
+    # In step already: no file is created and none is touched, so running this on
+    # a healthy store is a read-only no-op rather than a rewrite.
+    if [ "$consumed" -le "$total" ]; then
+      printf 'recover OK: in step (released reaches seq %s, %s evidence line(s)), nothing to discard\n' "$consumed" "$total"
+      exit 0
+    fi
+    # Counted from the file rather than from `consumed - total`. The two are
+    # equal only when the surviving releases are a contiguous run from seq 1: a
+    # store holding seq 1,2,3,5 against 3 evidence lines has a gap of 2 but one
+    # row to drop, and a message that reported the gap as a row count would
+    # overstate what was thrown away.
+    discarded="$(rel_seq_gt "$released" "$total" | awk 'END { print NR }')"
+    [ "$discarded" -gt 0 ] || fail "the store reads as out of step but holds no unsupported release; nothing was changed"
+    rel_seq_gt "$released" "$total" >> "$released.discarded" \
+      || fail "cannot append to $released.discarded; the store was not changed"
+    rel_seq_le "$released" "$total" > "$released.tmp" \
+      && mv "$released.tmp" "$released" \
+      || { rm -f "$released.tmp"; fail "cannot rewrite $released; the store was not changed"; }
+    kept=0
+    [ -s "$released" ] && kept="$(rel_max_seq "$released")"
+    printf 'recover OK: discarded %s release line(s) whose record is gone; released now reaches seq %s with %s evidence line(s)\n' \
+      "$discarded" "$kept" "$total"
+    printf 'Every release whose record still exists was kept. The stages those %s line(s) named are unreleased again, so each has to be declared or re-run: bash hooks/task unaided <stage> --considered "<concept class>" --checked "<source>" with --none or --reject entries\n' "$discarded"
+    ;;
+
+  approve)
+    split_root "$@"
+    [ "${#rest[@]}" -ge 1 ] && [ "${#rest[@]}" -le 2 ] || fail 'usage: task approve <task-id> [approver] [--root <path>]'
+    task="${rest[0]}"
+    if [ "${#rest[@]}" -eq 2 ]; then approver="${rest[1]}"; else approver="user"; fi
+    [ -n "$approver" ] || fail "approver must not be empty"
+    need_task_id "$task"
+    task_paths "$root" "$task"
+    [ -f "$plan" ] || fail "missing plan.md; approval not written"
+    # Read Markdown structure outside fenced examples; the writer preserves them.
+    fence_rules='
+      {
+        text = $0; sub(/\r$/, "", text)
+        for (indent = 0; indent < 3 && substr(text, 1, 1) == " "; indent++) text = substr(text, 2)
+        marker = substr(text, 1, 1); run = 0
+        if (marker == "`" || marker == "~") while (substr(text, run + 1, 1) == marker) run++
+        if (fence != "") {
+          if (marker == fence && run >= fence_len && substr(text, run + 1) ~ /^[[:space:]]*$/) fence = ""
+          if (keep) print; next
+        }
+        if (run >= 3 && (marker != "`" || index(substr(text, run + 1), "`") == 0)) {
+          fence = marker; fence_len = run; if (keep) print; next
+        }
+      }
+    '
+    bash "$SCRIPT_DIR/approval-check" --stale-only "$plan" || exit 1
+    awk "$fence_rules"' /^## Approval$/ { count++ } END { exit count != 1 }' "$plan" || fail "missing or ambiguous Approval section; approval not written"
+    [ ! -f "$prd" ] || awk "$fence_rules"' END { exit fence != "" }' "$prd" || fail "unclosed Markdown fence in prd.md; approval not written"
+    [ ! -f "$base/spec.md" ] || bash "$SCRIPT_DIR/markdown-field" Check "$base/spec.md" >/dev/null || fail "unclosed Markdown fence in spec.md; approval not written"
+    awk "$fence_rules"'
+      /^## (Skills \/ Tools Used|Plan Review|Verification \/ Review|Change Log|Steps)$/ { if (++seen[$0] > 1) bad = 1 }
+      END { exit bad }
+    ' "$plan" || fail "duplicate reserved Plan section; approval not written"
+    if [ -f "$prd" ]; then
+      research_mark="$(awk "$fence_rules"'
+        /^## (External Facts|Task Kind)$/ { if (++seen[$0] > 1) bad = 1 }
+        /^## Research Evidence$/ { research=1 }
+        END { if (bad) exit 1; if (research) print "required" }
+      ' "$prd")" || fail "duplicate reserved PRD section; approval not written"
+      if [ "$research_mark" = required ]; then
+        bash "$SCRIPT_DIR/research-evidence" "$base" || fail "approve blocked: repair the research evidence above; approval not written."
+      fi
+    fi
+    # Reconcile each stage with its own validated release or declaration.
+    cap_git_dir="$(git -C "$root" rev-parse --absolute-git-dir 2>/dev/null)" || cap_git_dir=""
+    cap_released="$cap_git_dir/taskflow/released"
+    cap_evidence="$cap_git_dir/taskflow/evidence"
+    cap_consumed=0
+    if [ -f "$cap_released" ]; then
+      cap_consumed="$(rel_max_seq "$cap_released")"
+    fi
+    cap_total=0
+    [ -f "$cap_evidence" ] && cap_total="$(awk 'END { print NR }' "$cap_evidence")"
+    [ "$cap_consumed" -le "$cap_total" ] \
+      || fail "approve blocked: the capability store under $cap_git_dir is out of step, so no stage can be reconciled. released reaches seq $cap_consumed while evidence holds $cap_total line(s) — at least one release points at a record that is gone, and this command cannot tell a backed release from an unbacked one until they agree again. Repair it first:  bash hooks/task recover   — it keeps every release whose record still exists and discards the ones whose record is gone, after which each discarded stage has to be declared again. Removing $cap_git_dir/taskflow also works and discards every release, not only the unbacked ones."
+    cap_size=small
+    [ -f "$base/spec.md" ] && cap_size=large
+    cap_skills="$(awk "$fence_rules"'
+      /^## Skills \/ Tools Used$/ { p = 1; next }
+      p && /^## / { exit }
+      p { print }
+    ' "$plan")"
+    if [ -z "$(printf '%s' "$cap_skills" | tr -d '[:space:]')" ]; then
+      fail "approve blocked: Skills / Tools Used is missing or empty"
+    fi
+    # `## External Facts` is the one place a task says whether its conclusion
+    # depends on a fact from outside this repository, and names what it found if
+    # so. It exists because prose could not be checked: measured 2026-10-31 over
+    # 94 archived tasks, `## Reference Pointers` holds 382 bullets and not one
+    # is a URL, and 3 of 94 tasks have a `reference/` directory -- while nothing
+    # in that measurement can say whether any of them should have searched or
+    # none of them needed to, because most work here is internal. So the field
+    # does not demand a search: it demands that the question was answered once,
+    # in a form a reader can check. `no` must carry its reason for the same
+    # reason -- an unexplained `no` is the default the field exists to displace.
+    #
+    # Only `prd.md` carries it. Whether evidence is gathered at all is a
+    # requirements question; the Plan's job is how, not whether.
+    ext_msg="approve blocked: prd.md has no '## External Facts' answer, so it cannot be seen whether this task's conclusions rest on anything outside the repository. Add the section with one of:
+  - Depends on external facts: no
+  - Why not: <what puts every conclusion inside this repository>
+or
+  - Depends on external facts: yes
+  - Source: <absolute https URL>
+  - What it settled: <the conclusion that source changed>"
+    ext_body="$(awk "$fence_rules"'
+      /^## External Facts$/ { p = 1; next }
+      p && /^## / { exit }
+      p { print }
+    ' "$prd" 2>/dev/null)" || ext_body=""
+    # No separate "is the section there" test: an absent section and an empty
+    # one reach the `""` arm below with the same message, which is what they
+    # are -- both say nothing. A line that checked for absence first could only
+    # ever fire on a document the arm below would refuse anyway.
+    ext_answer="$(printf '%s\n' "$ext_body" | sed -n 's/^- Depends on external facts:[[:space:]]*\(..*\)[[:space:]]*$/\1/p' | head -1)"
+    case "$ext_answer" in
+      no)
+        printf '%s\n' "$ext_body" | grep -qE '^- Why not:[[:space:]]*[^[:space:]]' \
+          || fail "approve blocked: 'Depends on external facts: no' needs a '- Why not:' line. An unexplained no is the default this field exists to displace. Say what puts the conclusion inside this repository."
+        # A reason is prose, so the only checkable part is whether it points at
+        # something a reader can open. A backticked path or a `path:line` is that
+        # pointer; "this is an internal refactor" is not, and it is exactly the
+        # sentence an unexamined `no` produces. This does not verify the path
+        # exists -- a Plan may predate a move, and a false MISSING is worse than a
+        # loose reason -- it only requires that the reason names one.
+        ext_why="$(printf '%s\n' "$ext_body" | sed -n 's/^- Why not:[[:space:]]*//p' | head -1)"
+        printf '%s\n' "$ext_why" | grep -qE '`[^`]+`|[A-Za-z0-9_./-]+\.[A-Za-z]+:[0-9]+' \
+          || fail "approve blocked: the '- Why not:' reason names nothing a reader can open. Point at where the conclusion is settled inside this repository — a backticked path such as \`hooks/task\` or \`skills/taskflow/SKILL.md:54\`, or a path with a line number. 'It is an internal change' is the sentence an unexamined no produces, and this field exists to stop that sentence being the default."
+        ;;
+      yes)
+        # One pass over the section, because the three defects have three
+        # different remedies and a reader who is told "invalid" has to guess.
+        ext_bad="$(printf '%s\n' "$ext_body" | awk '
+          { line = $0; sub(/\r$/, "", line) }
+          /^- Source:/ {
+            src++
+            v = line; sub(/^- Source:[[:space:]]*/, "", v); sub(/[[:space:]]+$/, "", v)
+            if (v !~ /^https?:\/\/[^[:space:]]+$/) badurl = (badurl == "" ? v : badurl)
+            next
+          }
+          /^- What it settled:/ {
+            v = line; sub(/^- What it settled:[[:space:]]*/, "", v); sub(/[[:space:]]+$/, "", v)
+            if (v != "") settled++
+            next
+          }
+          END {
+            if (src == 0) { print "none"; exit }
+            if (badurl != "") { print "url\t" badurl; exit }
+            if (settled < src) { print "settled\t" src "\t" settled; exit }
+          }')" || ext_bad=""
+        case "$ext_bad" in
+          "") ;;
+          none)
+            fail "approve blocked: 'Depends on external facts: yes' needs at least one '- Source:' line. If nothing outside the repository settles a conclusion, answer no and give the reason."
+            ;;
+          url*)
+            fail "approve blocked: a '- Source:' is not an absolute http(s) URL: $(printf '%s' "$ext_bad" | cut -f2). A repository path, a tool name, or a sentence is not an external source."
+            ;;
+          settled*)
+            fail "approve blocked: $(printf '%s' "$ext_bad" | cut -f2) '- Source:' line(s) but $(printf '%s' "$ext_bad" | cut -f3) '- What it settled:'. Each source has to say which conclusion it changed; a source that changed nothing did not need fetching."
+            ;;
+        esac
+        # Every `- Source:` has to be backed by a recorded lookup. Without this the
+        # section is a form a task fills in from memory, which is the failure the
+        # whole task exists to prevent: measured 2026-11-01, `achieved/` holds a
+        # Plan whose `## Reference Pointers` names Anthropic's hooks reference and
+        # Codex's hooks guide in prose, with no URL and no date, and nothing in the
+        # repository can tell whether either was ever opened.
+        #
+        # The store is `taskflow/external`, NOT `taskflow/evidence`. `external` is
+        # written by `hooks/external-evidence` from `WebSearch`/`WebFetch`, the two
+        # built-in tools `capability-evidence` deliberately refuses to count, so a
+        # lookup can never release a stage. This check reads it for the opposite
+        # purpose and reads nothing else from it.
+        ext_store="$cap_git_dir/taskflow/external"
+        ext_unbacked=""
+        ext_declared=""
+        while IFS= read -r ext_src; do
+          [ -n "$ext_src" ] || continue
+          ext_host="$(printf '%s' "$ext_src" | sed -n 's|^https\{0,1\}://\([^/]*\).*|\1|p')"
+          ext_seen=0
+          ext_by_declaration=0
+          if [ -f "$ext_store" ] && [ -n "$ext_host" ]; then
+            while IFS= read -r ext_line; do
+              case "$ext_line" in
+                *"$ext_host"*|*"$ext_src"*)
+                  ext_seen=1
+                  # A `declared|` line was written by `task external`, not
+                  # observed from a tool event. It backs the claim -- otherwise a
+                  # host with no tool events could never approve a task that
+                  # needed an outside fact -- but it is not the same evidence,
+                  # and the success line below says which one it was.
+                  case "$ext_line" in declared\|*) ext_by_declaration=1 ;; esac
+                  break
+                  ;;
+              esac
+            done < "$ext_store"
+          fi
+          if [ "$ext_seen" = 0 ]; then
+            ext_unbacked="$ext_unbacked${ext_unbacked:+, }$ext_src"
+          elif [ "$ext_by_declaration" = 1 ]; then
+            ext_declared="$ext_declared${ext_declared:+, }$ext_src"
+          fi
+        done <<EXT_SOURCES
+$(printf '%s\n' "$ext_body" | sed -n 's/^- Source:[[:space:]]*\(.*\)$/\1/p')
+EXT_SOURCES
+        # Fail closed on an unreadable store, not open: a missing file is "no
+        # lookups were recorded", which is exactly the claim being refused.
+        if [ -n "$ext_unbacked" ]; then
+          fail "approve blocked: this task says its conclusions depend on facts from outside the repository, but no lookup backs: $ext_unbacked. Either run the search and fetch the source (any tool's result recording an absolute URL in this task's working tree counts, as does: bash hooks/task external <url> --why '<what it settled>' when no tool event can be observed), or drop the claim and answer no with the reason. A source named from memory is the thing this check exists to catch."
+        fi
+        [ -z "$ext_declared" ] || printf 'external facts: backed by declaration, not observation: %s\n' "$ext_declared"
+        ;;
+      "")
+        fail "$ext_msg"
+        ;;
+      *)
+        fail "approve blocked: 'Depends on external facts: $ext_answer' is not an answer. Write exactly 'no' or 'yes'."
+        ;;
+    esac
+
+    # `## Plan Review` is the one place a Plan says it was read before it was
+    # approved, and it is checked here because this is the last moment the answer
+    # can change anything. Phase 4 ends at this document and `approve` is the only
+    # writer of the Approval block, so every later state — in_progress, complete,
+    # the archive — sits behind this command. A plan reviewed nowhere else is a
+    # plan whose errors are locked in by the approval that was supposed to catch
+    # them: an acceptance criterion no Step covers, a Step whose Verification
+    # cannot verify its Acceptance, or a Step that intends to make a downstream
+    # check green by editing what it reads.
+    #
+    # What this can decide is that the three questions were answered. Whether they
+    # were answered well is not a property of the text, and a check that keyword-
+    # matched its way toward one would report more confidence than it has — the
+    # same reason `hooks/repo-rules check` calls its findings possible conflicts.
+    # So the gate is the questions asked, and the answers are the reviewer's.
+    #
+    # The section is read in one `awk`, never `printf | grep -q`: this script runs
+    # under `pipefail`, where a large enough Plan makes the producer take SIGPIPE
+    # on the early exit and turns a successful match into a failed pipeline.
+    # `completion-gate` carries the measurement.
+    pr_body="$(awk "$fence_rules"'
+      /^## Plan Review$/ { p = 1; next }
+      p && /^## / { exit }
+      p { print }
+    ' "$plan")"
+    pr_what='- Verdict: sound   (or: needs revision)
+- Coverage: which Step covers each acceptance criterion in prd.md, and any that none does
+- Verifiability: whether each Step'"'"'s Verification can actually verify its Acceptance
+- Layer ownership: whether any Step makes a downstream check go green by editing what it reads — an intermediate value, a fixture, an expected result'
+    if [ -z "$pr_body" ]; then
+      if [ -n "$(sed -n '/^## Plan Review$/p' "$plan")" ]; then
+        fail "approve blocked: '## Plan Review' is present but empty, so the Plan was not reviewed before approval. Fill in the verdict and the three answers that support it:
+$pr_what"
+      fi
+      fail "approve blocked: plan.md has no '## Plan Review' section, so nothing shows the Plan was read before it was approved. Add this section above '## Approval', with a verdict and the three answers it rests on:
+$pr_what"
+    fi
+    pr_missing=""
+    for pr_field in 'Verdict' 'Coverage' 'Verifiability' 'Layer ownership'; do
+      # A line counts only when the field is followed by something. `- Coverage:`
+      # with nothing after it is the shape a plan passes through on its way to
+      # being reviewed, not a review, so it is reported as missing like an absent
+      # line rather than as an answered one.
+      pr_line="$(printf '%s\n' "$pr_body" | sed -n "s/^- ${pr_field}:[[:space:]]*\(.*\)$/\1/p" | head -1)"
+      if [ -z "$(printf '%s' "$pr_line" | tr -d '[:space:]')" ]; then
+        pr_missing="$pr_missing${pr_missing:+, }$pr_field"
+      fi
+    done
+    if [ -n "$pr_missing" ]; then
+      fail "approve blocked: '## Plan Review' does not answer: $pr_missing. Each of these needs its own line with something after the colon:
+$pr_what"
+    fi
+    # The verdict is the review, and the three answers are its evidence — so the
+    # verdict is a decision the gate acts on, not a field it records. A reviewer
+    # who concluded the Plan will not solve the problem says so, and this refuses
+    # the approval rather than filing the objection beside a document it then
+    # approves. Without that, "reviewed" and "reviewed and found wanting" would
+    # both reach `approved`, and the review would be a formality with better
+    # vocabulary.
+    #
+    # The vocabulary is two words, deliberately: this command cannot weigh an
+    # argument, so a scale it cannot read would be a number it ignores. Two words
+    # are the ones its behaviour differs on — one lets approval through, one does
+    # not — and anything else is refused as unreadable rather than guessed.
+    # Read in awk, not sed. The value is a phrase rather than a token, so the
+    # reader has to be able to say where it ends — and the sed form for that
+    # (`\([^[:space:]]*[[:space:]]\+[^[:space:]]*\)`) depends on `\+`, which BSD
+    # sed on macOS reads as a literal plus. Measured 2026-11-07: the CI matrix
+    # passed on ubuntu and windows and failed on macos with `not ''`, because
+    # the two-word branch there matched nothing and produced an empty verdict.
+    # Splitting fields is what awk already does portably.
+    pr_verdict="$(printf '%s\n' "$pr_body" | awk '
+      /^- Verdict:/ {
+        sub(/^- Verdict:[ \t]*/, "")
+        n = split($0, w, /[ \t]+/)
+        if (n >= 2 && w[1] == "needs" && w[2] == "revision") { print "needs revision"; exit }
+        print w[1]
+        exit
+      }
+    ')"
+    case "$pr_verdict" in
+      sound) ;;
+      'needs revision')
+        fail "approve blocked: '## Plan Review' says the Plan needs revision, so it is not approved. The review found something that stops this Plan from solving the problem — revise the Plan, or record what changed in '## Plan Review' and answer 'sound' once it is:
+
+  - Verdict: sound" ;;
+      *)
+        fail "approve blocked: '- Verdict:' must be 'sound' or 'needs revision', not '$pr_verdict'. Nothing else is a decision this command can act on." ;;
+    esac
+
+    # A defect task has to have named the thing that finds causes.
+    #
+    # The gap this closes is a routing one, not a wording one. The phase table
+    # offered seven phases and a concept class for each, and none of them was
+    # "find out why this is broken" — so a request to fix a bug entered the same
+    # path as a request to build a feature, and the only classes on offer
+    # described writing documents. The most available action was therefore an
+    # edit to one, and the work that actually settles a defect had nothing in
+    # the workflow to point at it. Measured 2026-11-07: `reproduc*` appears once
+    # in SKILL.md, in the definition of `blocked`, and nothing in `hooks/` reads
+    # `git diff`.
+    #
+    # What this check does NOT do is say how to investigate. That belongs to the
+    # capability, and `SKILL.md` states the boundary: TaskFlow is the lifecycle
+    # layer, not the expert-capability layer. Reproducing first, tracing, a
+    # single hypothesis, a red-green pair — all of it is the capability's
+    # business, and duplicating it here would be this file doing another
+    # layer's job badly. So the check asks one question: was a capability of the
+    # investigating kind named, or was its absence declared on purpose.
+    #
+    # The absent-kind case is deliberately not an error. A PRD written before
+    # this section existed has no `## Task Kind`, and refusing it would rewrite
+    # history to fit an implementation. Same for any value other than `defect`:
+    # only an explicit declaration opts a task into this check.
+    tk_body="$(awk "$fence_rules"'
+      /^## Task Kind$/ { p = 1; next }
+      p && /^## / { exit }
+      p { print }
+    ' "$prd" 2>/dev/null)" || tk_body=""
+    tk_kind="$(printf '%s\n' "$tk_body" | sed -n 's/^- Kind:[[:space:]]*\(..*\)[[:space:]]*$/\1/p' | head -1)"
+    if [ "$tk_kind" = "defect" ]; then
+      tk_pr_line="$(printf '%s\n' "$cap_skills" | grep -m1 '^- \[PRD\]' || true)"
+      [ -n "$tk_pr_line" ] || fail "approve blocked: this is a defect task ('## Task Kind' says so) but '## Skills / Tools Used' has no [PRD] line naming what investigated it. Add one, in either shape:
+  - [PRD] \`<a capability of the investigating kind>\` — purpose: …; outcome: …; incorporated: …
+  - [PRD] Unaided — …; considered: root cause investigation"
+      tk_probe="$tk_pr_line"
+      case "$tk_pr_line" in
+        "- [PRD] Unaided"|"- [PRD] Unaided "*)
+          tk_probe="$(printf '%s\n' "$tk_pr_line" | sed -n 's/.*considered:[[:space:]]*//p' | head -1)"
+          ;;
+      esac
+      printf '%s' "$tk_probe" | grep -qiE 'root cause|defect investigation|investigat|diagnos|debug' || fail "approve blocked: this is a defect task, and its [PRD] line names nothing that investigates the cause:
+
+  $tk_pr_line
+
+A defect task's requirements come from finding out why the behaviour is wrong, so the phase that writes them has to have consulted something that does that — or record that nothing available does, with 'bash hooks/task unaided PRD --considered \"root cause investigation\" --checked \"<availability source>\" and --none or --reject entries' and an [PRD] Unaided line carrying that class. What the capability then does is its own business; this check only asks whether one was named."
+    fi
+
+    approved_version="$(bash "$SCRIPT_DIR/markdown-field" 'Task version' "$plan")"
+    [ -n "$approved_version" ] || fail "missing Plan Task version; approval not written"
+    cap_invoked=0
+    cap_unaided=0
+    cap_declared=0
+    require_stage() {
+      local stage="$1" stage_lines line record kind capability cap_hit record_version
+      stage_lines="$(printf '%s\n' "$cap_skills" | grep -E "^- \\[${stage}\\] " || true)"
+      if [ -z "$(printf '%s' "$stage_lines" | tr -d '[:space:]')" ]; then
+        # The remedy is named for `Test` because its stage has no document: every
+        # other stage's remedy is to re-run the phase with a capability invoked,
+        # and there is no phase to re-run for a stage the gate cannot see.
+        if [ "$stage" = "Test" ]; then
+          fail "approve blocked: missing stage [$stage]. Declare it in one line: - [Test] ... ; or record the phase with: bash hooks/task unaided Test --considered 'testing strategy' --checked '<availability source>' and --none or --reject entries"
+        fi
+        fail "approve blocked: missing stage [$stage]"
+      fi
+      record="$(stage_record "$cap_git_dir" "$task" "$approved_version" "$stage")" || exit 1
+      if [ -z "$record" ]; then
+        fail "approve blocked: stage [$stage] was never released by the pre-write gate, and no earlier version of this task released it either.$(rel_old_note "$cap_released") Re-run that phase with a capability invoked, or declare it: bash hooks/task unaided $stage --considered '<concept class>' --checked '<availability source>' with --none or --reject entries"
+      fi
+      require_unaided_review "$cap_git_dir" "$task" "$record"
+      IFS='|' read -r _ record_version _ _ kind capability <<< "$record"
+      # Every line the section devotes to this stage is evidence, not just the
+      # first. One phase can invoke more than once -- a stage is recorded as a line
+      # each time a capability helped it -- and reading only the first meant a
+      # section that reported its calls honestly and in order was refused for the
+      # one reason it was not: the name happened to be on the second line.
+      # Measured 2026-10-26.
+      cap_hit=0
+      cap_inv_lines=0
+      cap_una_lines=0
+      cap_una_noconsider=0
+      while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        case "$line" in
+          "- [$stage] Declared \`"*)
+            if [ "$kind" = "declared" ] && printf '%s\n' "$line" | grep -qF -- "Declared \`$capability\`"; then cap_hit=1; fi
+            ;;
+          "- [$stage] Unaided"|"- [$stage] Unaided "*)
+            cap_una_lines=$((cap_una_lines + 1))
+            printf '%s\n' "$line" | grep -q 'considered:' || cap_una_noconsider=1
+            if [ "$kind" = "unaided" ] \
+               && printf '%s\n' "$line" | grep -q 'considered:' \
+               && printf '%s\n' "$line" | grep -qF -- "$capability"; then
+              cap_hit=1
+            fi
+            ;;
+          *)
+            cap_inv_lines=$((cap_inv_lines + 1))
+            if [ "$kind" = "invoke" ] && printf '%s\n' "$line" | grep -qF -- "\`$capability\`"; then cap_hit=1; fi
+            ;;
+        esac
+        [ "$cap_hit" = "1" ] && break
+      done <<STAGE_LINES
+$stage_lines
+STAGE_LINES
+      if [ "$cap_hit" != "1" ]; then
+        if [ "$kind" = "declared" ]; then
+          fail "approve blocked: stage [$stage] must report Declared and name the declared capability ($capability)"
+        fi
+        # Four failures, four messages. Collapsing them into one would tell the
+        # reader that something is wrong without telling them which of the four
+        # things it is, and the fix differs for each.
+        if [ "$kind" = "unaided" ]; then
+          [ "$cap_una_lines" -gt 0 ] \
+            || fail "approve blocked: stage [$stage] is reported as an invocation but was recorded as an unaided decision"
+          [ "$cap_una_noconsider" = "0" ] \
+            || fail "approve blocked: stage [$stage] Unaided needs considered:"
+          fail "approve blocked: stage [$stage] reports a different considered class than the recorded one ($capability)"
+        fi
+        [ "$cap_inv_lines" -gt 0 ] \
+          || fail "approve blocked: stage [$stage] is reported Unaided but was recorded as an invocation ($capability)"
+        fail "approve blocked: stage [$stage] does not name the capability released for this stage ($capability)"
+      fi
+      if [ "$kind" = "unaided" ]; then
+        [ "$(printf '%s\n' "$stage_lines" | awk 'NF { n++ } END {print n+0}')" -eq 1 ] ||
+          fail "approve blocked: stage [$stage] is Unaided and cannot also report a phase capability."
+        bash "$SCRIPT_DIR/capability-contribution" "$base" "$stage" '' || exit 1
+        cap_unaided=$((cap_unaided + 1))
+      else
+        bash "$SCRIPT_DIR/capability-contribution" "$base" "$stage" "$capability" || exit 1
+        if [ "$kind" = "declared" ]; then cap_declared=$((cap_declared + 1))
+        else cap_invoked=$((cap_invoked + 1)); fi
+      fi
+      # Named, not silent: an inherited stage wrote no row at this version, so a
+      # reader comparing `released` with the Plan would otherwise find a stage
+      # that passed with nothing behind it and read that as a hole.
+      if [ "$record_version" != "$approved_version" ]; then
+        printf 'stage [%s] inherited from %s (no record in %s)\n' "$stage" "$record_version" "$approved_version"
+      fi
+    }
+    require_stage PRD
+    require_stage Plan
+    # `Test` is required for every task, not only ones whose Plan happens to
+    # contain a testing Step. A test document does not exist, so there is no
+    # existence test to hang it on, and inferring one (a Step mentioning tests,
+    # a path-shaped file) would be a second standard for what counts. A task
+    # that wrote no tests declares that in one line instead:
+    #   bash hooks/task unaided Test --considered 'testing strategy' --checked '<source>' --none
+    # Measured 2026-10-24: 77 of 85 archived Plans ran tests and none recorded
+    # the phase at all, which is what a requirement nobody carries looks like.
+    require_stage Test
+    if [ "$cap_size" = large ]; then
+      require_stage Spec
+    fi
+    printf 'stages released by the gate: %s invoked, %s unaided' "$cap_invoked" "$cap_unaided"
+    [ "$cap_declared" -eq 0 ] || printf ', %s declared (not host-observed)' "$cap_declared"
+    printf '\n'
+    bash "$SCRIPT_DIR/version-inheritance" approve "$base" || exit 1
+    bash "$SCRIPT_DIR/repo-rules" approve "$plan" --root "$root" || exit 1
+    repository_checks="$(bash "$SCRIPT_DIR/repository-rule-checks" approve "$root" "$base")" || exit 1
+    bash "$SCRIPT_DIR/research-planning" "$base" || exit 1
+    research_delivery="$(bash "$SCRIPT_DIR/research-delivery" approve "$base")" || exit 1
+    approved_at="$(date '+%Y-%m-%d %H:%M %z')"
+    approved_scope=""
+    [ -f "$prd" ] && approved_scope="PRD"
+    if [ -f "$base/spec.md" ]; then
+      if [ -n "$approved_scope" ]; then approved_scope="$approved_scope / Spec"; else approved_scope="Spec"; fi
+    fi
+    if [ -n "$approved_scope" ]; then approved_scope="$approved_scope / Plan"; else approved_scope="Plan"; fi
+    # Rewrite the approval fields, including a repository rule snapshot when
+    # the repository declares checks. Other lines stay in the section. Values come
+    # from the environment (not awk -v) so backslashes are not rewritten.
+    if ! TASKFLOW_APPROVER="$approver" TASKFLOW_APPROVED_AT="$approved_at" \
+      TASKFLOW_APPROVED_VERSION="$approved_version" TASKFLOW_APPROVED_SCOPE="$approved_scope" \
+      TASKFLOW_APPROVED_REPOSITORY_CHECKS="$repository_checks" TASKFLOW_APPROVED_RESEARCH_DELIVERY="$research_delivery" \
+      awk -v keep=1 "$fence_rules"'
+        BEGIN {
+          t[1] = "- Status: approved"
+          t[2] = "- Approved by: " ENVIRON["TASKFLOW_APPROVER"]
+          t[3] = "- Approved at: " ENVIRON["TASKFLOW_APPROVED_AT"]
+          t[4] = "- Approved version: " ENVIRON["TASKFLOW_APPROVED_VERSION"]
+          t[5] = "- Approved scope: " ENVIRON["TASKFLOW_APPROVED_SCOPE"]
+        }
+        function flush_approval(   i, rules, delivery) {
+          for (i = 1; i <= 5; i++) print t[i]
+          rules = ENVIRON["TASKFLOW_APPROVED_REPOSITORY_CHECKS"]
+          if (rules != "") print "- Approved repository checks: " rules
+          delivery = ENVIRON["TASKFLOW_APPROVED_RESEARCH_DELIVERY"]
+          if (delivery != "") print "- Approved research delivery: " delivery
+          emitted = 1
+        }
+        /^## Approval$/ { approval = 1; emitted = 0; print; next }
+        approval && /^## / {
+          if (!emitted) flush_approval()
+          approval = 0
+          print
+          next
+        }
+        approval && /^- Status:/ ||
+        approval && /^- Approved by:/ ||
+        approval && /^- Approved at:/ ||
+        approval && /^- Approved version:/ ||
+        approval && /^- Approved scope:/ ||
+        approval && /^- Approved repository checks:/ ||
+        approval && /^- Approved research delivery:/ {
+          if (!emitted) flush_approval()
+          next
+        }
+        { print }
+        END { if (approval && !emitted) flush_approval() }
+      ' "$plan" > "$plan.tmp"; then
+      rm -f "$plan.tmp"
+      fail "approval not written"
+    fi
+    mv "$plan.tmp" "$plan"
+    echo "approve OK: $task ($approver, $approved_version)"
+    ;;
+
+  complete)
+    split_root "$@"
+    [ "${#rest[@]}" -eq 2 ] && [ "${rest[1]}" = "--user-accepted" ] || fail 'usage: task complete <task-id> --user-accepted [--root <path>]'
+    task="${rest[0]}"
+    need_task_id "$task"
+    task_paths "$root" "$task"
+    docs="$root/TaskFlowDocs"
+    # The same three conditions `archive` enforces, from the same file, so the
+    # two entry points into `achieved/` cannot drift apart. Reading them through
+    # a pipeline of `$plan_text` was not merely redundant — under `pipefail`
+    # `printf ... | grep -q` fails when the match is early and the text larger
+    # than the pipe buffer, so a 111 KB Plan with an unchecked item first in the
+    # file was archived 15 times out of 15. See `completion-gate`.
+    bash "$SCRIPT_DIR/completion-gate" "$base" || exit 1
+    version="$(bash "$SCRIPT_DIR/markdown-field" 'Task version' "$plan")"
+    bash "$SCRIPT_DIR/version-baseline" check "$root" "$task" "$version" || exit 1
+    [ -e "$docs/achieved/$task" ] && fail "achieved/$task already exists"
+    todo="$docs/todo.md"
+    [ -f "$todo" ] || fail "todo.md missing; completion not started"
+    # Every archive precondition that does not depend on the docs already being
+    # `completed` runs before the first write, and `completion-gate` above is
+    # the same one archive runs. Failing here means no docstatus to roll back;
+    # archive runs it again on the far side because it is also reachable on its
+    # own, and one shared file is what keeps the two from disagreeing.
+    [ -f "$prd" ] || fail "prd.md missing; completion not started"
+    [ -f "$plan" ] || fail "plan.md missing; completion not started"
+    run_task_awk "$todo" TASKFLOW_CMD=get TASKFLOW_TASK="$task" TASKFLOW_KEYS="ID" \
+      TASKFLOW_NOTFOUND="Todo entry not found: $task"
+    # Marking completed is irreversible unless archive succeeds — so remember
+    # the prior statuses and put them back when archive fails. Without this a
+    # failed archive left prd/plan saying completed beside an active directory.
+    plan_prev="$(bash "$SCRIPT_DIR/markdown-field" Status "$plan")"
+    prd_prev="$(bash "$SCRIPT_DIR/markdown-field" Status "$prd")"
+    [ -n "$plan_prev" ] || fail "plan.md has no > Status: line"
+    [ -n "$prd_prev" ] || fail "prd.md has no > Status: line"
+    run_awk_to "$plan" "$plan" TASKFLOW_CMD=docstatus TASKFLOW_VALUE=completed
+    run_awk_to "$prd" "$prd" TASKFLOW_CMD=docstatus TASKFLOW_VALUE=completed
+    archive_out=""
+    if ! archive_out="$(cd "$root" && "$bash_cmd" "$SCRIPT_DIR/archive" "$task" "$root" 2>&1)"; then
+      # Best-effort rollback: each docstatus independently; report archive last.
+      run_awk_to "$plan" "$plan" TASKFLOW_CMD=docstatus TASKFLOW_VALUE="$plan_prev" || true
+      run_awk_to "$prd" "$prd" TASKFLOW_CMD=docstatus TASKFLOW_VALUE="$prd_prev" || true
+      fail "${archive_out:-archive failed}"
+    fi
+    # Stage/branch instructions from archive go to the Agent, not swallowed.
+    [ -z "$archive_out" ] || printf '%s\n' "$archive_out"
+    echo "complete OK: $task"
+    ;;
+
+  *)
+    fail "unknown task command: $command"
+    ;;
+esac

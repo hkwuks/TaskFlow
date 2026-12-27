@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# install-git-hygiene — point this repository's Git at TaskFlow's Todo merge
+# driver, and keep TaskFlow's clone-local files out of `git status`.
+#
+# Everything this writes is repository-local and untracked:
+#   * `merge.taskflow-todo.driver` in the repository's own config, so parallel
+#     task branches merge `TaskFlowDocs/todo.md` by entry
+#   * an atomic driver copy in the Git common directory, outside the plugin cache
+#   * a `TaskFlowDocs/todo.md merge=taskflow-todo` line in `.git/info/attributes`
+#   * local-only ignore rules in `.git/info/exclude`, for the files that belong to one
+#     clone rather than to the repository
+#
+# Nothing is written outside the repository, and nothing tracked is edited: a
+# fresh clone picks all of it up on its first SessionStart. Idempotent, silent
+# on success, and best-effort — a repository that cannot be configured (no Git,
+# a read-only .git) must not stop SessionStart. An unusable configured driver
+# gets a repair hint when the installer cannot recover it.
+set -uo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/project-scope"
+command -v git >/dev/null 2>&1 || exit 0
+taskflow_project_resolve "${TASKFLOW_REPO_ROOT:-$PWD}" >/dev/null 2>&1 || exit 0
+root="$TASKFLOW_PROJECT_GIT_ROOT"
+[ -n "$root" ] || exit 0
+scope="$TASKFLOW_PROJECT_RELATIVE"
+
+# `TASKFLOW_REPO_ROOT` is the TaskFlow root, which is not necessarily inside a Git
+# repository at all (a fixture, or a project kept out of version control).
+git -C "$root" rev-parse --git-dir >/dev/null 2>&1 || exit 0
+
+# Resolve the common directory at install time and again at merge time.
+# Linked worktrees share it, and plugin caches may be removed on upgrade.
+wanted='common=$(git rev-parse --path-format=absolute --git-common-dir) && bash "$common/taskflow/merge-todo" %O %A %B'
+legacy_prefix="bash '"
+legacy_suffix="' %O %A %B"
+common="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || exit 0
+driver="$common/taskflow/merge-todo"
+current="$(git -C "$root" config --local --get merge.taskflow-todo.driver 2>/dev/null)" || true
+
+refresh_driver() {
+  local dir="${driver%/*}" staged
+  [ ! -L "$dir" ] && [ ! -L "$driver" ] || return 1
+  if [ -e "$driver" ]; then
+    [ -f "$driver" ] || return 1
+    cmp -s "$HERE/merge-todo" "$driver" && return 0
+  fi
+  mkdir -p -- "$dir" || return 1
+  staged="$(mktemp "$dir/.merge-todo.XXXXXX")" || return 1
+  if cp -- "$HERE/merge-todo" "$staged" && mv -f -- "$staged" "$driver"; then
+    return 0
+  fi
+  rm -f -- "$staged"
+  return 1
+}
+
+warn_unavailable_driver() {
+  local configured
+  case "$current" in
+    "$wanted") configured="$driver" ;;
+    "$legacy_prefix"*"$legacy_suffix")
+      configured="${current#"$legacy_prefix"}"
+      configured="${configured%"$legacy_suffix"}"
+      ;;
+    *) return 0 ;;
+  esac
+  [ -f "$configured" ] && [ -r "$configured" ] && return 0
+  printf '%s\n' 'TaskFlow: Todo merge driver is unavailable. Run the current TaskFlow hooks/install-git-hygiene in this repository when its Git metadata is writable.'
+}
+
+if ! refresh_driver 2>/dev/null; then
+  warn_unavailable_driver
+  exit 0
+fi
+if [ "$current" != "$wanted" ] &&
+   ! git -C "$root" config --local merge.taskflow-todo.driver "$wanted" >/dev/null 2>&1; then
+  warn_unavailable_driver
+  exit 0
+fi
+
+# `info/attributes` rather than the tracked `.gitattributes`: it is per-clone, so a
+# repository that has not adopted the driver is unaffected by another's setup.
+info="$(git -C "$root" rev-parse --git-path info/attributes 2>/dev/null)" || exit 0
+[ -n "$info" ] || exit 0
+case "$info" in /*|[A-Za-z]:[/\\]*) ;; *) info="$root/$info" ;; esac
+attributes='TaskFlowDocs/todo.md merge=taskflow-todo'
+if [ -n "$scope" ]; then
+  scope="$(printf '%s' "$scope" | sed 's/[][?*]/\\&/g')"
+  attr_scope="$(printf '%s' "$scope" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+  attributes="\"/$attr_scope/TaskFlowDocs/todo.md\" merge=taskflow-todo"
+fi
+if [ ! -f "$info" ] || ! grep -qxF -- "$attributes" "$info" 2>/dev/null; then
+  mkdir -p "$(dirname "$info")" 2>/dev/null || exit 0
+  printf '%s\n' "$attributes" >> "$info" 2>/dev/null || exit 0
+fi
+
+# These TaskFlow paths belong to the clone, not to the repository:
+#   * `repository-docs/personal.md` is a personal rule, which is never team policy
+#   * `sessions.md` carries a session id, a working directory, timestamps and
+#     `Session availability: local-only`, so it is a resume index for the machine
+#     that wrote it
+#   * remote Todo operation and update records contain local recovery state
+# These are documented as never committed, and until now nothing made that true
+# for a repository that is not this one: a `.gitignore` line lives in a tracked
+# file, so it would change every clone's view — including the clones that really
+# do want to commit them. `info/exclude` is the per-clone place for a per-clone
+# rule, which is the same reason this script already uses `info/attributes`.
+#
+# The rules only hide what is untracked. Git applies neither an exclude nor an
+# ignore rule to a tracked path, so a copy that was forced in once keeps showing
+# in `git status` — deliberately, because a rule that hid real changes to a
+# tracked file would be worse than the stale file itself. Clearing those copies
+# out is a separate decision about tracked history.
+#
+# Matched whole-line and written whole-line: a rule already present in a
+# different spelling (say a leading `/`) is left alone and this one is added
+# beside it. Two spellings of one path are two rules Git takes the union of;
+# trying to recognise them as the same rule would be a guess, and the direction
+# it fails is the file getting committed again.
+LOCAL_ONLY='TaskFlowDocs/repository-docs/personal.md
+TaskFlowDocs/**/sessions.md
+TaskFlowDocs/.remote-todo-operations/
+TaskFlowDocs/.remote-todo-updates/'
+if [ -n "$scope" ]; then
+  LOCAL_ONLY="$(printf '%s\n' "$LOCAL_ONLY" | while IFS= read -r path; do printf '/%s/%s\n' "$scope" "$path"; done)"
+fi
+exclude="$(git -C "$root" rev-parse --git-path info/exclude 2>/dev/null)" || exit 0
+[ -n "$exclude" ] || exit 0
+case "$exclude" in /*|[A-Za-z]:[/\\]*) ;; *) exclude="$root/$exclude" ;; esac
+if [ ! -f "$exclude" ]; then
+  mkdir -p "$(dirname "$exclude")" 2>/dev/null || exit 0
+  printf '%s\n' "$LOCAL_ONLY" >> "$exclude" 2>/dev/null || exit 0
+else
+  # Append only what is missing, in the constant order above. `while read` rather
+  # than a loop over argv: the patterns are one per line by construction, and
+  # `$LOCAL_ONLY` is never word-split.
+  missing="$(printf '%s\n' "$LOCAL_ONLY" | while IFS= read -r pattern; do
+    grep -qxF -- "$pattern" "$exclude" 2>/dev/null || printf '%s\n' "$pattern"
+  done)" || exit 0
+  [ -z "$missing" ] || printf '%s\n' "$missing" >> "$exclude" 2>/dev/null || exit 0
+fi
+
+exit 0

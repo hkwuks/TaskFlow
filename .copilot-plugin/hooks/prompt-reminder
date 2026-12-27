@@ -1,0 +1,326 @@
+#!/usr/bin/env bash
+# prompt-reminder — UserPromptSubmit hook: put the in-flight task and the
+# classification question beside the prompt the Agent is about to read.
+#
+# The problem it addresses is measured, not imagined: the workflow is described
+# once at SessionStart and then says nothing until the next compaction, so a
+# long implementation runs with no TaskFlow signal at all. When a user says
+# "there is a bug here, fix it" in that window, the instruction reads as more of
+# the same work and is absorbed into whatever Step was running, while `plan.md`
+# stops describing what is being built. `SKILL.md` already rules that such a
+# message is a change event; nothing was reminding the Agent to apply that rule.
+#
+# UserPromptSubmit runs before the Agent decides what the prompt means, which is
+# the correct side of the decision that Stop (after it) is not.
+#
+# One script serves every host this repository wires, because the hosts agree on
+# the shape and disagree only in names. Measured 2026-10-22:
+#   claude-code, codebuddy, trae, codex-cli — event `UserPromptSubmit`, input
+#     carries `cwd`, output is `hookSpecificOutput.additionalContext` with
+#     `hookEventName: "UserPromptSubmit"`.
+#   dsh — the `@deepseek-ai/dsh-hooks-claude-code` bridge subscribes to
+#     `agent/pre-step` and runs the configured `UserPromptSubmit` command with a
+#     payload whose own `hook_event_name` is `"UserPromptSubmit"`
+#     (`lib/index.js:234,362`), then decodes the Claude Code envelope and rejects
+#     a `hookSpecificOutput` whose `hookEventName` differs from the firing event
+#     (`dsh-hook-protocol/lib/index.js:144-154`). So dsh takes the same arm: the
+#     envelope name has to be spelled `UserPromptSubmit` there too.
+# Standing per host is recorded in `skills/taskflow/references/runtime.md`; this
+# header only says why the arms collapse to one.
+#
+# What this hook does NOT do, deliberately:
+#   - it writes nothing: no store, no once-per-session marker, no document;
+#   - it decides nothing: the two-bucket classification is a judgement about
+#     approved facts, and a hook that guessed it would be a fourth opinion on a
+#     two-bucket rule;
+#   - it matches no prompt wording: a keyword classifier over free text is wrong
+#     in both directions ("why does this return null?" is the same case), and
+#     would make behaviour depend on English phrasing. It fires on task state.
+#
+# Every error path exits 0. The host discards a timed-out hook's output and
+# still delivers the prompt, so this degrades to no reminder rather than to a
+# broken prompt; a non-zero exit here would be a way to fail a turn over a hint.
+#
+# Extensionless, like every other TaskFlow hook, so Claude Code Windows
+# auto-detection never interferes.
+
+set -euo pipefail
+LC_ALL=C
+export LC_ALL
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/project-scope"
+
+# Unparseable input is not a reportable error here: there is nothing to report to.
+event_json="$(cat)"
+fields="$(printf '%s\n' "$event_json" | bash "$HERE/json-field" hook_event_name cwd 2>/dev/null)" || exit 0
+event_name="$(printf '%s\n' "$fields" | sed -n '1p')"
+event_cwd="$(printf '%s\n' "$fields" | sed -n '2p')"
+
+[ -n "$event_name" ] || exit 0
+
+# Which host this event came from decides the envelope, not the name alone: dsh's
+# bridge emits the Claude Code event names and reads the Claude Code envelope
+# (measured against @deepseek-ai/dsh-hooks-claude-code 0.2.0-rc.2 and
+# dsh-hook-protocol below), so `UserPromptSubmit` covers Claude Code, CodeBuddy,
+# Trae, Codex CLI and dsh in one arm. A host whose name is not served exits here,
+# which is what keeps an unrelated event from being answered.
+case "$event_name" in
+  UserPromptSubmit) ;;
+  *) exit 0 ;;
+esac
+
+# The event's cwd decides the repository, never a stale shell PWD: the hook is
+# installed machine-wide and fires in every concurrent session. Trae's documented
+# input carries no `cwd` at all and dsh's bridge fills it from the session, so a
+# missing value falls back to the process working directory rather than silencing
+# the hook on a host that never sends one.
+escape_for_json() {
+    local s="$1"
+    s="${s//\\/\\\\}"
+    s="${s//\"/\\\"}"
+    s="${s//$'\n'/\\n}"
+    s="${s//$'\r'/\\r}"
+    s="${s//$'\t'/\\t}"
+    printf '%s' "$s"
+}
+
+
+# The host's current directory is not necessarily the user's target project.
+# Leave intent and target selection to the agent. A prompt hook only supplies context.
+proposal_guidance='For a confirmed next step, recover the latest single proposal from this conversation: project, Todo or task, action and its prerequisites. Resolve unselected alternatives before writing. Recheck current Plan and results. When development enters a target project, run hooks/repo-rules preflight --root <target-project> before writing the Plan. Use hooks/task-workspace continue <todo-id> [known-worktree] for an existing task, or hooks/task-workspace start for new work. Reuse that checked project location before any shell, nested tool or other write the host cannot observe. If context is missing, reconcile project records before selecting. Advice alone neither claims a worktree nor changes a Todo.'
+proposal_guidance="$proposal_guidance First verify the host and its worktree requirements. Reuse a released project worktree when eligible; otherwise create in the project when permitted. Use the Codex Desktop relocation workflow only when its host-managed location is confirmed to be required."
+rules_guidance=''
+first_intake_reminder() {
+  local ctx='Use the preceding plan to interpret confirmations. If the agreed action changes a repository or delivers a development artifact, use an existing matching task or register in the target project before the first repository write or delegating implementation. Use its selected Todo backend (local: installed hooks/task intake). Read-only advice and read-only delegation need no intake unless TaskFlow was explicitly requested. For new development branches, use hooks/task-workspace start to select a workspace and verify the selected remote base before drafting task documents. Non-development documents retain their usual workflow. For a release, follow RELEASE.md.'
+  ctx="$ctx $proposal_guidance$rules_guidance"
+  printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"%s"}}\n' "$(escape_for_json "$ctx")"
+}
+
+root="${event_cwd:-$PWD}"
+[ -d "$root" ] || exit 0
+if ! taskflow_project_resolve "$root"; then
+  printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"%s"}}\n' \
+    "$(escape_for_json "${TASKFLOW_PROJECT_ERROR:-Cannot resolve the TaskFlow project.}")"
+  exit 0
+fi
+worktree="$TASKFLOW_PROJECT_GIT_ROOT"
+if [ -z "$worktree" ]; then
+  first_intake_reminder
+  exit 0
+fi
+if [ -f "$worktree/CONTRIBUTING.md" ]; then
+  rules_guidance=$'\n- Read CONTRIBUTING.md in this checkout and map applicable rules to the Plan and its verification.'
+fi
+if [ -n "$TASKFLOW_PROJECT_RELATIVE" ]; then
+  rules_guidance="$rules_guidance"$'\n'"- TaskFlow project: $TASKFLOW_PROJECT_RELATIVE (Git worktree: $worktree)"
+  if [ -f "$TASKFLOW_PROJECT_ROOT/CONTRIBUTING.md" ]; then
+    rules_guidance="$rules_guidance"$'\n'"- Read the project CONTRIBUTING.md at $TASKFLOW_PROJECT_ROOT/CONTRIBUTING.md."
+  fi
+fi
+if [ -n "$TASKFLOW_PROJECT_WARNINGS" ]; then
+  rules_guidance="$rules_guidance"$'\n'"$TASKFLOW_PROJECT_WARNINGS"
+fi
+
+# The one derivation of a task's state already exists and is covered by smoke.
+# Re-reading `plan.md` here would be a second set of answers to the same
+# questions (which directories are active, which Step is next, how approval is
+# read), so this hook consumes that line instead of re-deriving it.
+summary="$(TASKFLOW_REPO_ROOT="$TASKFLOW_PROJECT_ROOT" bash "$HERE/summarize-state" 2>/dev/null)" || exit 0
+[ -n "$summary" ] || exit 0
+
+
+# Advice can become implementation after a short confirmation, including in a
+# checkout with no TaskFlow history. The agent knows what it is about to do.
+# Give it the intake rule on each prompt without classifying the prompt text.
+capability_guidance='Before substantive work, match the current work against available capability descriptions (skills, tools, MCP, agents). Consider task-specific expertise as well as lifecycle guidance: for example, research, specification, work breakdown, implementation, testing, review or decision records, as relevant to this work. If a capability fits, read or invoke it through the host and review its result against the confirmed scope; surface unconfirmed assumptions instead of treating them as requirements. Otherwise work unaided. For a new development task, hooks/task-workspace start checks released candidates and verifies the selected remote base before planning documents.'
+
+entrance_reminder() {
+  local ctx
+  case "$(printf '%s\n' "$summary" | sed -n '1p')" in
+    '# TaskFlow (not started in this repository)') first_intake_reminder; return ;;
+    '# TaskFlow (no active task)') ;;
+    *) printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"%s"}}\n' "$(escape_for_json "$proposal_guidance$rules_guidance")"; return ;;
+  esac
+  ctx='This work tree has no TaskFlow task in flight, but this repository records work in TaskFlow.
+If this instruction asks you to change this repository or deliver a development artifact, use the following order before drafting PRD, Spec or Plan:
+  Select the workspace (reuse or create) with:
+  bash hooks/task-workspace start <type>/<slug> <selected-base>
+  In that worktree use the existing Todo or run bash hooks/task intake "<the goal in one sentence>", then promote.
+Read-only work — explanation, translation, status, research, review, diagnosis — needs neither. If the work is already recorded elsewhere, say where and continue.'
+  case "$summary" in
+    *'- Todo backend: remote'*)
+      ctx='This repository uses remote Issues as its Todo backend. For development work, select a configured remote repository and record the request there before task selection; retain existing local records and use hooks/task-workspace start to select an eligible released archive or create a worktree. Remote access is explicit, not automatic.' ;;
+    *'- Todo backend: invalid'*)
+      ctx='This repository has an invalid remote Todo configuration. Repair it before selecting an intake location; do not silently switch to a different backend.' ;;
+  esac
+  ctx="$ctx
+Read a short confirmation together with the preceding plan. Before the first repository write or delegating implementation, apply the intake rule to the agreed action. For a release, follow RELEASE.md.
+For development tasks: $capability_guidance
+$proposal_guidance$rules_guidance"
+  printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "UserPromptSubmit",\n    "additionalContext": "%s"\n  }\n}\n' "$(escape_for_json "$ctx")"
+  exit 0
+}
+
+# Exactly one task line under "# Active tasks" in planning or active execution.
+# `no active task` prints no line and
+# `Multiple active tasks` prints a line that does not split into fields; both
+# leave `line` empty and fall through to the entrance reminder below.
+line="$(printf '%s\n' "$summary" | awk '
+  { n++; all[n] = $0 }
+  END {
+    inside = 0; count = 0; picked = ""
+    for (i = 1; i <= n; i++) {
+      l = all[i]
+      if (l == "# Active tasks") { inside = 1; continue }
+      if (inside && index(l, "# ") == 1) { inside = 0; continue }
+      if (!inside) continue
+      if (index(l, "- ") != 1) continue
+      count++; picked = l
+    }
+    if (count != 1) exit 0
+    k = split(picked, f, "|")
+    if (k < 3) exit 0
+    # The status is the first token of the third field: the value is always one
+    # word, and the heading that follows it is separated by an optional em dash.
+    split(f[3], w, " ")
+    if (w[1] != "planning" && w[1] != "in_progress" && w[1] != "checking") exit 0
+    print picked
+  }
+' )"
+if [ -z "$line" ]; then
+  # An ambiguous base checkout must not suppress the new-task reuse guidance.
+  active_count=0
+  for plan in "$worktree"/TaskFlowDocs/*/plan.md; do [ -f "$plan" ] && active_count=$((active_count + 1)); done
+  gitdir="$(git -C "$worktree" rev-parse --absolute-git-dir 2>/dev/null || true)"
+  if [ "$active_count" -gt 1 ] && [ -n "$gitdir" ] && [ ! -f "$gitdir/commondir" ]; then
+    ctx='Multiple tasks exist. For a new development task, select with hooks/task-workspace start. Inspect candidate details with hooks/repository-check. Do not select an existing task by guess.'
+    ctx="$ctx $proposal_guidance$rules_guidance"
+    printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"%s"}}\n' "$(escape_for_json "$ctx")"
+    exit 0
+  fi
+  entrance_reminder
+  exit 0
+fi
+
+phase="${line#* | }"
+phase="${phase#* | }"
+phase="${phase%% *}"
+if [ "$phase" = planning ]; then
+  ctx="$line
+$proposal_guidance
+$capability_guidance$rules_guidance"
+  printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "UserPromptSubmit",\n    "additionalContext": "%s"\n  }\n}\n' "$(escape_for_json "$ctx")"
+  exit 0
+fi
+
+# Four lines, or three: the derived state verbatim, the material the Plan asks to
+# be reminded of, the question the rule asks, and the default. The default is the
+# work revision because it is reversible in one line, while a version bump returns
+# the task to `ready` and stops work. The reinforce line is omitted entirely when
+# the Plan names nothing, so a task that does not use the feature sees the output
+# it always saw.
+
+# --- reinforce pointers ----------------------------------------------------
+# A Plan names material it must be reminded of while the task runs; this hook is
+# the only per-prompt carrier such a note can ride, because the routed document
+# list is injected at SessionStart and never again.
+#
+# The marker is `- [Reinforce] `path` — reason`. Four conditions decide
+# admission, and each is answerable while the Plan is written rather than being
+# a guess about importance: the marker, a backticked path, the separator, and a
+# non-empty reason after it. Missing any of them drops the entry unread, because
+# a malformed bullet reported as a pointer claims a document has gone missing
+# when what is actually wrong is the bullet. On top of those, a URL, an absolute
+# path, or one climbing out with `..` is dropped: the hook cannot check those,
+# and an unverifiable entry would turn the line from a fact into a claim.
+#
+# Existence is reported, not filtered. A path that no longer resolves prints as
+# `MISSING: <path>` inside the same line. Material disappearing is precisely the
+# failure this list exists to make visible, and dropping it would make the
+# reminder get quieter the more wrong it became.
+reinforce_line=""
+plan_doc="$worktree/TaskFlowDocs/${line#- }"
+plan_doc="${plan_doc%% | *}/plan.md"
+if [ -f "$plan_doc" ]; then
+  # Only this section: a `[Reinforce]` bullet elsewhere in the Plan is not a
+  # declaration, and treating it as one would make the section name meaningless.
+  # Fenced blocks are skipped because `artifacts.md`'s own Plan outline is one and
+  # contains this heading verbatim: pasting the outline before filling it in was
+  # measured on 2026-10-24 printing an example as a real pointer.
+  reinforce_entries="$(awk '
+    /^```/ { fence = !fence; next }
+    fence { next }
+    /^## Reference Pointers[[:space:]]*$/ { p = 1; next }
+    p && /^## / { exit }
+    p && /^- \[Reinforce\] / { print }
+  ' "$plan_doc" 2>/dev/null)" || reinforce_entries=""
+  parts=""
+  while IFS= read -r entry; do
+    [ -n "$entry" ] || continue
+    rest="${entry#- \[Reinforce\] \`}"
+    # A line with no opening backtick leaves `rest` equal to `entry`, and is
+    # dropped here. A missing closing backtick needs no guard of its own: the
+    # separator below then lands nowhere and the entry is dropped there. Measured
+    # 2026-10-24 under bash 3.2 before the separator was required, a line with no
+    # closing backtick became a pointer whose path was the whole line and whose
+    # reason was reported as a document that had gone missing.
+    [ "$rest" != "$entry" ] || continue
+    pointer="${rest%%\`*}"
+    reason="${rest#*\`}"
+    # Trim the pointer. Untrimmed, a stray space made a file that exists report as
+    # MISSING -- the very claim the MISSING report exists to make trustworthy.
+    pointer="${pointer#"${pointer%%[![:space:]]*}"}"
+    pointer="${pointer%"${pointer##*[![:space:]]}"}"
+    [ -n "$pointer" ] || continue
+    # One conservative shape instead of a list of escapes: a POSIX
+    # repository-relative path. A backslash, a colon, a leading slash or tilde
+    # each names something outside it -- a Windows drive or UNC share, a URL
+    # scheme, an absolute path -- and a `..` segment leaves the worktree without
+    # being visible as a prefix, so `docs/..` slipped through a prefix-only test.
+    # Each was measured on 2026-10-24 printing as a MISSING document rather than
+    # being dropped.
+    case "$pointer" in
+      *\\*|*:*|/*|~*|..|../*|*/..|*/../*) continue ;;
+    esac
+    # Strip the separator and surrounding space; what is left is the reason. The
+    # separator is required rather than optional: without it the closing backtick
+    # is inferred, and `- [Reinforce] `a` — b.md`` truncated the path to `a` and
+    # took the rest as the reason. A backtick anywhere in the reason is that same
+    # truncation arriving with a separator after the first one, so it is rejected
+    # too -- a path cannot encode an internal backtick, and silently truncating to
+    # another real path is the worst answer available.
+    reason="${reason#"${reason%%[![:space:]]*}"}"
+    case "$reason" in
+      *\`*) continue ;;
+      —*) reason="${reason#—}" ;;
+      *) continue ;;
+    esac
+    reason="${reason#"${reason%%[![:space:]]*}"}"
+    [ -n "$reason" ] || continue
+    # A pointer declared twice would print twice on every prompt of the task, and
+    # the second copy says nothing the first did not.
+    case ", $parts," in
+      *", $pointer,"*|*", MISSING: $pointer,"*) continue ;;
+    esac
+    if [ -e "$worktree/$pointer" ]; then
+      parts="$parts${parts:+, }$pointer"
+    else
+      parts="$parts${parts:+, }MISSING: $pointer"
+    fi
+  done <<REINFORCE
+$reinforce_entries
+REINFORCE
+  [ -z "$parts" ] || reinforce_line="- Reinforce while this task runs: $parts"
+fi
+
+[ "$phase" = checking ] || rules_guidance=''
+context="$line$rules_guidance${reinforce_line:+
+$reinforce_line}
+$proposal_guidance $capability_guidance Searching is allowed: if this step needs a fact from outside this repository — a version, a spec, another project's behaviour — go and look, with any tool. The lookup is recorded for you.
+When the instruction is a change event, classify it before acting: does it change what this task promised to deliver, or only how it is delivered?
+If it changes the promise, archive this Task version, bump every core document to vN+1, and return the task to ready for re-approval. Otherwise it is a work revision: update the affected documents and add one line to the Plan change log. When it is not obvious, take the work revision."
+
+escaped="$(escape_for_json "$context")"
+printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "UserPromptSubmit",\n    "additionalContext": "%s"\n  }\n}\n' "$escaped"
+exit 0
