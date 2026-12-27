@@ -150,7 +150,9 @@ class ReuseTests(unittest.TestCase):
               "base": {"sha": BASE}, "head": {"sha": OLD, "repo": {"full_name": "owner/repo"}}}
         expected = {"smoke": True, "release": True, "evals": True}
         def command(*args):
-            return (HEAD + " " + BASE + " " + OLD + "\n").encode() if "rev-list" in args else b""
+            if "rev-list" in args:
+                return (HEAD + " " + BASE + " " + OLD + "\n").encode()
+            return (("d" * 40) + "\n").encode() if "rev-parse" in args else b""
         with patch.object(reuse, "run", side_effect=command), patch.object(reuse, "api", return_value=[pr]), patch.object(
             reuse, "find_reusable", return_value=(expected, "source")
         ):
@@ -167,6 +169,61 @@ class ReuseTests(unittest.TestCase):
             self.assertFalse(any(reuse.reusable_merge_push("owner/repo", BASE, HEAD)[0].values()))
         with patch.object(reuse, "run", return_value=(HEAD + " " + BASE + "\n").encode()):
             self.assertFalse(any(reuse.reusable_merge_push("owner/repo", BASE, HEAD)[0].values()))
+
+    def test_merge_reuses_only_executed_jobs_on_the_trusted_checkout_tree(self):
+        tree = "d" * 40
+        pr = {"number": 12, "merged_at": "2026-01-01", "merge_commit_sha": HEAD,
+              "base": {"sha": BASE}, "head": {"sha": OLD, "repo": {"full_name": "owner/repo"}}}
+        names = {
+            "smoke (ubuntu-latest)": "Run bash smoke tests",
+            "smoke (macos-latest)": "Run bash smoke tests",
+            "smoke-windows-core": "Run Windows core tests",
+            "smoke-windows-fixtures-a": "Run Windows fixture tests A",
+            "smoke-windows-fixtures-b": "Run Windows fixture tests B",
+            "smoke-windows-remote": "Run Windows remote Todo tests",
+            "release": "Check release version consistency",
+            "evals": "Run evals",
+        }
+        for case in ("identical", "different", "missing", "changed-workflow", "skipped", "failed", "unexecuted"):
+            with self.subTest(case=case):
+                meta = dict(META)
+                if case != "missing":
+                    meta["tree"] = tree if case != "different" else "f" * 40
+                jobs = [{"name": name, "head_sha": OLD, "status": "completed", "conclusion": "success",
+                         "steps": [{"name": step, "status": "completed", "conclusion": "success"}]}
+                        for name, step in names.items()]
+                if case in ("skipped", "failed"):
+                    jobs[1]["conclusion"] = "skipped" if case == "skipped" else "failure"
+                if case == "unexecuted":
+                    jobs[1]["steps"][0]["conclusion"] = "skipped"
+
+                def command(*args):
+                    if "rev-list" in args:
+                        return f"{HEAD} {BASE} {OLD}\n".encode()
+                    if "rev-parse" in args:
+                        return f"{tree}\n".encode()
+                    if "tools/ci-reuse.py" in args or (
+                        case == "changed-workflow" and ".github/workflows/hooks.yml" in args
+                    ):
+                        raise subprocess.CalledProcessError(1, args)
+                    return b""
+
+                def api(path):
+                    if path.endswith("/pulls"):
+                        return [pr]
+                    if "/workflows/" in path:
+                        return {"workflow_runs": [CANDIDATE]}
+                    if "/artifacts?" in path:
+                        return {"artifacts": [ARTIFACT]}
+                    if "/jobs?" in path:
+                        return {"jobs": jobs, "total_count": len(jobs)}
+                    self.fail(f"Unexpected API path: {path}")
+
+                with patch.object(reuse, "run", side_effect=command), patch.object(reuse, "api", side_effect=api), \
+                        patch.object(reuse, "metadata_from_artifact", return_value=meta):
+                    reused, _ = reuse.reusable_merge_push("owner/repo", BASE, HEAD)
+                valid_tree = case not in ("different", "missing", "changed-workflow")
+                self.assertEqual(reused, {"smoke": case == "identical", "release": valid_tree, "evals": valid_tree})
 
     def test_release_push_reuses_only_proven_jobs_and_fails_closed(self):
         candidate = {"id": 19, "event": "push", "head_branch": "main", "head_sha": OLD,

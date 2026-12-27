@@ -35,6 +35,14 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## Reuse verified PR CI for an identical main merge Git tree
+
+- ID: TF-20261227-95f7d7
+- Status: done
+- Goal: Reuse verified PR CI for an identical main merge Git tree
+- Task: `TaskFlowDocs/achieved/2026-12-27-ci-identical-tree/`
+- Next action: None — completed and archived.
+
 ## 隔离 Copilot 插件发布目录并恢复 Codex hooks 注册
 
 - ID: TF-20261227-eced2c

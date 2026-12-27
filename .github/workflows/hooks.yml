@@ -47,6 +47,38 @@ jobs:
           # The pull-request comparison names both ends explicitly, and the push
           # comparison walks one commit back; neither works on a shallow clone.
           fetch-depth: 0
+      # Capture provenance directly after checkout, before calling code from the PR.
+      - name: Record PR baseline
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        env:
+          TF_CI_REPO: ${{ github.repository }}
+          TF_CI_PR: ${{ github.event.pull_request.number }}
+          TF_CI_BASE: ${{ github.event.pull_request.base.sha }}
+          TF_CI_HEAD: ${{ github.event.pull_request.head.sha }}
+          TF_CI_RUN: ${{ github.run_id }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/taskflow-ci-metadata"
+          python3 - "$RUNNER_TEMP/taskflow-ci-metadata/metadata.json" <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+
+          metadata = {key: os.environ["TF_CI_" + key.upper()] for key in ("repo", "pr", "base", "head", "run")}
+          metadata["tree"] = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
+          with open(sys.argv[1], "w", encoding="utf-8") as output:
+              json.dump(metadata, output)
+          PY
+      - name: Save PR baseline
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: taskflow-ci-${{ github.run_id }}
+          path: ${{ runner.temp }}/taskflow-ci-metadata/metadata.json
+          retention-days: 14
+          if-no-files-found: ignore
       - name: List the changed paths
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -79,27 +111,6 @@ jobs:
           for key in smoke release evals; do
             grep "^$key=" classified >> "$GITHUB_OUTPUT"
           done
-      - name: Record PR baseline
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        continue-on-error: true
-        env:
-          TF_CI_REPO: ${{ github.repository }}
-          TF_CI_PR: ${{ github.event.pull_request.number }}
-          TF_CI_BASE: ${{ github.event.pull_request.base.sha }}
-          TF_CI_HEAD: ${{ github.event.pull_request.head.sha }}
-          TF_CI_RUN: ${{ github.run_id }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/taskflow-ci-metadata"
-          python3 tools/ci-reuse.py write "$RUNNER_TEMP/taskflow-ci-metadata/metadata.json"
-      - name: Save PR baseline
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: taskflow-ci-${{ github.run_id }}
-          path: ${{ runner.temp }}/taskflow-ci-metadata/metadata.json
-          retention-days: 14
-          if-no-files-found: ignore
       - name: Find reusable PR checks
         id: reuse
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
