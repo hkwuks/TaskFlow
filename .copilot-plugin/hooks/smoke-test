@@ -4950,6 +4950,9 @@ mkdir -p "$vb/TaskFlowDocs/2026-09-27-inherit"
 git -C "$vb" init -q
 fixture_repository_rules "$vb"
 vb_name=2026-09-27-inherit
+git -C "$vb" add CONTRIBUTING.md CODE_STYLE.md
+git -C "$vb" -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false commit -qm baseline
+bash "$HERE/version-baseline" init "$vb" "$vb_name" v1
 vb_plan() {  # vb_plan <version>
   cat > "$vb/TaskFlowDocs/$vb_name/plan.md" <<EOF
 # Plan
@@ -4995,17 +4998,15 @@ for s in "PRD:requirements elicitation and framing" "Plan:work breakdown and tas
   bash "$HERE/task" unaided "${s%%:*}" --considered "${s#*:}" --checked 'fixture capability inventory' --none --root "$vb" >/dev/null \
     || { echo "FAIL v1 unaided ${s%%:*}"; exit 1; }
 done
-bash "$HERE/task" approve "$vb_name" --root "$vb" >/dev/null 2>"$vb/approve.err" \
-  || { echo "FAIL v1 approve:"; cat "$vb/approve.err"; exit 1; }
+bash "$HERE/task" approve "$vb_name" --root "$vb" >/dev/null 2>"$tmp/version-inherit-approve.err" \
+  || { echo "FAIL v1 approve:"; cat "$tmp/version-inherit-approve.err"; exit 1; }
 vb_evidence_v1="$(wc -l < "$vb_store/evidence" | tr -d ' ')"
 vb_seq_v1="$(awk -F'|' 'NF == 6 { s = $4 + 0 } { if (s > m) m = s } END { print m + 0 }' "$vb_store/released")"
 
-# v2: change the version and nothing else. Approve must now pass with no new
-# declaration, and it must say which stages it inherited — a stage that passes
-# with no row in `released` at this version reads as a hole otherwise.
-vb_plan v2
-sed 's/^> Task version: v1$/> Task version: v2/' "$vb/TaskFlowDocs/$vb_name/prd.md" > "$vb/p.tmp"
-mv "$vb/p.tmp" "$vb/TaskFlowDocs/$vb_name/prd.md"
+# v2 uses the real transition; only the stage declarations stay unchanged.
+bash "$HERE/version" "$vb_name" v2 "$vb" prd.md >/dev/null
+awk '/^- Pending: describe the reason/ { print "- Changes: preserve existing stage declarations."; next } { print }' "$vb/TaskFlowDocs/$vb_name/plan.md" > "$tmp/version-inherit-plan"
+mv "$tmp/version-inherit-plan" "$vb/TaskFlowDocs/$vb_name/plan.md"
 vb_out="$tmp/version-inherit-approve.out"
 bash "$HERE/task" approve "$vb_name" --root "$vb" > "$vb_out" 2>&1 \
   || { echo "FAIL approve refused a bumped version with unchanged stages:"; cat "$vb_out"; exit 1; }
@@ -5025,9 +5026,9 @@ grep -q 'stage \[PRD\] inherited from v1' "$vb_out" \
 
 # A stage with its own record in the new version uses it, not the old one. A
 # different class at v3 proves which record answered: the Plan line has to match.
-vb_plan v3
-sed 's/^> Task version: v2$/> Task version: v3/' "$vb/TaskFlowDocs/$vb_name/prd.md" > "$vb/p.tmp"
-mv "$vb/p.tmp" "$vb/TaskFlowDocs/$vb_name/prd.md"
+bash "$HERE/version" "$vb_name" v3 "$vb" prd.md >/dev/null
+awk '/^- Pending: describe the reason/ { print "- Changes: update the PRD capability class."; next } { print }' "$vb/TaskFlowDocs/$vb_name/plan.md" > "$tmp/version-inherit-plan"
+mv "$tmp/version-inherit-plan" "$vb/TaskFlowDocs/$vb_name/plan.md"
 sed 's|considered: requirements elicitation and framing$|considered: divergent exploration|' \
   "$vb/TaskFlowDocs/$vb_name/plan.md" > "$vb/p.tmp"
 mv "$vb/p.tmp" "$vb/TaskFlowDocs/$vb_name/plan.md"

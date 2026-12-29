@@ -72,7 +72,7 @@ if [[ "$number" =~ ^[0-9]+$ ]] && [ "$number" -gt 1 ]; then
     if [ ! -f "$prior_plan" ]; then
       prior_plan="$(mktemp "$dir/.taskflow-previous-plan.XXXXXX")" || fail 'Cannot inspect the previous Plan.'
       trap 'rm -f -- "$prior_plan"' EXIT
-      git -C "$dir" show "$revision:${prefix}plan.md" > "$prior_plan" || fail 'Previous Plan is unavailable in Git.'
+      git -C "$dir" cat-file blob "$revision:${prefix}plan.md" > "$prior_plan" || fail 'Previous Plan is unavailable in Git.'
     fi
     [ "$(bash "$here/markdown-field" 'Task version' "$prior_plan")" = "$previous" ] ||
       fail "Previous Plan does not match $previous."

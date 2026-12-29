@@ -93,6 +93,8 @@ No spec required — 修改现有版本转换及审批流程。
 
 ## Verification / Review
 
+- PR Hooks run 52549262775 found a synthetic version-bump fixture bypassing the actual transition, and Windows Git failed to read a prior Plan from a long Unicode path. The fixture now performs real transitions; Git blob reads use cat-file. The revised PR CI is the final cross-platform check.
+
 - PR 初次 Hooks 运行 52546506263：Ubuntu 和 Windows fixtures-b 因 Git 基线测试夹具缺少完整批准字段失败；已补全字段并验证拒绝原因，Windows 本机完整 test-version-baseline 通过。
 
 - 发布前审查：核对升版、审批、恢复和 Copilot 副本；Git 历史改写后旧提交可能不可恢复的限制已保留。
