@@ -2,7 +2,7 @@
 # version — atomic Task-version transition archiving only changed core docs.
 # Usage: version <task-id> <new-version> [root] [file...]
 # Copies the superseded core docs whose approved content materially changed
-# into old/<old>/ (only those + version.md), then prepares retained root docs
+# via Git when recoverable or old/<old>/ otherwise, then prepares root docs
 # for the new approval cycle. Default archives prd + spec.
 # Approval stays with the user.
 set -euo pipefail
@@ -35,9 +35,11 @@ for f in "${files[@]}"; do
   [[ " ${selected[*]:-} " == *" $f "* ]] || selected+=("$f")
 done
 [ "${#selected[@]}" -gt 0 ] || { echo "no core documents selected"; exit 1; }
+[[ " ${selected[*]} " == *" plan.md "* ]] || selected+=(plan.md)
 
 for f in prd.md spec.md plan.md; do
   fpath="$docs/$task/$f"
+  [ ! -L "$fpath" ] || { echo "Use a direct path for $f"; exit 1; }
   [ -f "$fpath" ] || continue
   [ "$(bash "$HERE/markdown-field" 'Task version' "$fpath")" = "$oldv" ] || { echo "mixed or missing Task version in $f"; exit 1; }
 done
@@ -78,12 +80,22 @@ fence_guard='
 if git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   checked=("${selected[@]}")
   if [ "$approved" -eq 1 ]; then checked=(prd.md spec.md plan.md); fi
+  task_prefix="$(git -C "$docs/$task" rev-parse --show-prefix)" || exit 1
   for f in "${checked[@]}"; do
     fpath="$docs/$task/$f"
     git -C "$root" ls-files --error-unmatch "$fpath" >/dev/null 2>&1 || continue
     if ! git -C "$root" diff --quiet -- "$fpath" || ! git -C "$root" diff --cached --quiet -- "$fpath"; then
       echo "$f has uncommitted changes; commit the superseded version first, then re-run version"
       exit 1
+    fi
+    # Index flags can hide a modified working file from git diff.
+    if git -C "$root" cat-file -e "HEAD:$task_prefix$f" 2>/dev/null; then
+      current_blob="$(git -C "$root" hash-object --path="$task_prefix$f" "$fpath")" || exit 1
+      previous_blob="$(git -C "$root" rev-parse "HEAD:$task_prefix$f")" || exit 1
+      [ "$current_blob" = "$previous_blob" ] || {
+        echo "$f has uncommitted changes hidden by the Git index; restore or commit the superseded version first"
+        exit 1
+      }
     fi
   done
 fi
@@ -110,37 +122,31 @@ if [ -n "$git_root" ]; then
   [ "$(bash "$HERE/markdown-field" 'Task version' "$plan")" = "$oldv" ] && [ ! -e "$archdir" ] ||
     { echo 'Task version changed during preparation; inspect the current Plan.' >&2; exit 3; }
 fi
-inheritance=''
-if [ "$approved" -eq 1 ]; then
-  inheritance="$(bash "$HERE/version-inheritance" snapshot "$docs/$task")" || exit 1
+# Prefer the committed version; retain copies only where Git cannot recover it.
+revision=''
+prefix=''
+if [ -n "$git_root" ]; then
+  revision="$(git -C "$root" rev-parse --verify HEAD 2>/dev/null || true)"
+  prefix="$(git -C "$docs/$task" rev-parse --show-prefix 2>/dev/null || true)"
 fi
-mkdir -p "$archdir"
-
-# version.md (always)
-cat > "$archdir/version.md" <<EOF
-# Archived Version $oldv — $(head -1 "$plan" | sed 's/^# //')
-> Task: $task
-> Version: $oldv
-> Status: superseded
-> Archived: $(date '+%Y-%m-%d %H:%M %z')
-> Superseded by: $newv
-> Archive mode: file
-
-## Change Summary
-(Agent: summarize what changed between $oldv and $newv.)
-
-## Archived Materials
-$(for f in "${selected[@]}"; do echo "- $f"; done)
-
-## Restore
-Read the archived $oldv core docs from a new temporary restore root. Do not overwrite the current task root.
-EOF
-if [ -n "$inheritance" ]; then
-  printf '\n## Inheritance Baseline\n\n%s\n' "$inheritance" >> "$archdir/version.md"
+archived=()
+archive_count=0
+git_count=0
+for f in "${selected[@]}"; do
+  if [ -n "$revision" ] && [ -n "$prefix" ] &&
+     git -C "$root" ls-files --error-unmatch "$docs/$task/$f" >/dev/null 2>&1 &&
+     git -C "$root" cat-file -e "$revision:$prefix$f" 2>/dev/null; then
+    git_count=$((git_count + 1))
+  else
+    archived+=("$f")
+    archive_count=$((archive_count + 1))
+  fi
+done
+if [ "$archive_count" -gt 0 ]; then
+  mkdir -p "$archdir"
+  for f in "${archived[@]}"; do cp "$docs/$task/$f" "$archdir/$f"; done
 fi
-
-# copy only changed core docs; retained roots become the new version
-for f in "${selected[@]}"; do cp "$docs/$task/$f" "$archdir/$f"; done
+[ "$git_count" -gt 0 ] || revision=''
 
 # prepare all root docs for the new approval cycle (temp file + mv keeps
 # BSD/macOS sed working, which has no GNU-style bare `sed -i`)
@@ -192,7 +198,38 @@ awk -v keep=1 "$fence_guard"'
 ' "$plan" > "$plan.tmp"
 mv "$plan.tmp" "$plan"
 
-for f in "${selected[@]}"; do [ -f "$archdir/$f" ] || { echo "archive check failed: $f"; exit 1; }; done
+# Append the new transition after existing history, keeping older entries intact.
+awk -v keep=1 -v oldv="$oldv" -v newv="$newv" -v revision="$revision" -v archived="$archive_count" "$fence_guard"'
+  function transition() {
+    print ""
+    print "### " oldv " -> " newv
+    print ""
+    if (revision != "") print "- Previous Git commit: " revision
+    if (archived > 0) print "- Previous archive: old/" oldv "/"
+    print "- Pending: describe the reason, changes, retained commitments and verification."
+  }
+  /^## Version History$/ && !found {
+    print
+    found = 1
+    in_history = 1
+    next
+  }
+  /^## / && in_history { transition(); in_history = 0 }
+  { print }
+  END {
+    if (in_history) transition()
+    else if (!found) {
+      print ""
+      print "## Version History"
+      transition()
+    }
+  }
+' "$plan" > "$plan.tmp"
+mv "$plan.tmp" "$plan"
+
+if [ "$archive_count" -gt 0 ]; then
+  for f in "${archived[@]}"; do [ -f "$archdir/$f" ] || { echo "archive check failed: $f"; exit 1; }; done
+fi
 for f in prd.md spec.md plan.md; do
   fpath="$docs/$task/$f"; [ -f "$fpath" ] || continue
   [ "$(bash "$HERE/markdown-field" 'Task version' "$fpath")" = "$newv" ] || { echo "root version check failed: $f"; exit 1; }
@@ -219,4 +256,4 @@ expected_approval='- Status: requested
   exit 1
 }
 
-echo "version OK: copied $oldv (changed docs only) -> root $newv ready; record approval before implementation"
+echo "version OK: preserved $oldv via Git or archive -> root $newv ready; record approval before implementation"

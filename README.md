@@ -56,7 +56,7 @@ chat → draft → edit → new chat → overwrite
 ```text
 task directory → approval → implementation
       │               │
-      └ old/vN/ ◀─────┘  material change
+      └ Git / old/vN/ ◀┘  material change
 ```
 
 - One directory holds requirements, design, plan, and verification.
@@ -198,10 +198,12 @@ keep current vN               archive vN → create vN+1 → return to ready →
 | This is a work revision | This creates a Task version |
 | --- | --- |
 | Wording, approach clarification within the approved design, typo, progress, test result | Goal, requirement, acceptance criterion, scope, architecture/interface/data contract, compatibility, risk, standard |
-| Update current files + one Plan change-log line | Preserve the old version under `old/vN/`, then update current files |
+| Update current files + one Plan change-log line | Record the prior Git commit or preserve an unrecoverable document under `old/vN/` |
 | Git shows the edit | Git plus TaskFlow explain the decision |
 
 ### A concrete recovery story
+
+This example shows file-mode recovery. When Git already contains the previous documents, the current Plan records their commit instead of duplicating them.
 
 ```diff
   TaskFlowDocs/2026-09-05-billing-export/
@@ -209,8 +211,8 @@ keep current vN               archive vN → create vN+1 → return to ready →
   ├── spec.md                      # current v2 design
   ├── plan.md                      # v2 approval + verification
 + └── old/v1/
-+     ├── version.md               # why v1 was superseded
-+     └── snapshot/                # v1 PRD / Spec / Plan recovery point
++     ├── prd.md
++     └── plan.md
 ```
 
 Someone changes the export requirement midway through implementation. Instead of rewriting the only design document, TaskFlow preserves `v1`, records why `v2` exists, and requires a new approval before implementation continues.
@@ -516,7 +518,7 @@ TaskFlow is not trying to replace specification-driven development, role-based m
 | --- | --- | --- | --- | --- | --- |
 | **Primary concern** | Task state and semantic history | Spec-driven workflow | Configurable spec/change workflow | Role-based Agent methodology | Ownership and coordination |
 | **Core unit** | Local TaskFlowDocs directory | Specs and workflow artifacts | Specs and changes | Agents, roles, workflows | Tickets, cards, issues |
-| **Design recovery** | Explicit `old/vN/` archive | Adoption/repository dependent | Project/Git practice dependent | Workflow/repository dependent | Usually activity history only |
+| **Design recovery** | Git revision or `old/vN/` archive | Adoption/repository dependent | Project/Git practice dependent | Workflow/repository dependent | Usually activity history only |
 | **Agent interaction** | Skill instructions + bounded host-hook coordination (Claude Code, Codex, CodeBuddy, dsh, Trae) | Tool/workflow conventions | Configurable workflow conventions | Role and orchestration patterns | Usually outside Agent context |
 | **Infrastructure** | Markdown + filesystem + Git | Adopted repository tooling | Adopted repository tooling | Method assets + adopted tooling | Usually a hosted service |
 | **Use it with TaskFlow?** | — | Generate specs, then route reviewed task facts into TaskFlow | Route reviewed specs/changes into TaskFlow | Keep role outputs as reviewed task references | Link a ticket to its task directory |

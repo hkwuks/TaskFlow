@@ -4,7 +4,7 @@ set -euo pipefail
 export LC_ALL=C
 
 fail() { printf 'Version inheritance: %s\n' "$*" >&2; exit 1; }
-[ "$#" -eq 2 ] || fail 'Usage: version-inheritance snapshot|approve|protect TASK-DIR'
+[ "$#" -eq 2 ] || fail 'Usage: version-inheritance approve|protect TASK-DIR'
 mode="$1"; dir="$2"; plan="$dir/plan.md"
 here="$(cd "$(dirname "$0")" && pwd)"
 files=()
@@ -33,51 +33,60 @@ markdown_scan='
   }
 '
 
-if [ "$mode" = snapshot ]; then
-  awk '
-    function flush_step() {
-      if (step_line) printf "- plan.md:%d | %s%s\n", step_line, step, (status == "" ? "" : " [" status "]")
-      if (step_items != "") printf "%s", step_items
-      step_line = 0; status = ""; step_items = ""
-    }
-    FNR == 1 {
-      flush_step()
-      fence = ""; heading = ""; name = FILENAME
-      sub(/^.*\//, "", name)
-    }
-  '"$markdown_scan"'
-    name == "plan.md" {
-      if (/^## / || /^### /) flush_step()
-      if (/^### Step [1-9][0-9]*([[:space:]:]|$)/) { step_line = FNR; step = $0 }
-      if (step_line && /^- Status: /) status = substr($0, 11)
-      if (step_line && (/^- Acceptance: .+/ || /^[ \t]+- \[[ xX]\] .+/))
-        step_items = step_items sprintf("- plan.md:%d | %s\n", FNR, $0)
-      next
-    }
-    /^## / {
-      heading = ""
-      if ($0 !~ /^## (Task Kind|Background \/ Confirmed Facts|External Facts|Open Questions|Change Log|Version History|Related Tasks)$/) {
-        heading = $0
-        heading_line = FNR
-        emitted = 0
-      }
-      next
-    }
-    heading != "" && $0 !~ /^[[:space:]]*$/ && $0 !~ /^<!--/ {
-      if (!emitted) {
-        printf "- %s:%d | %s\n", name, heading_line, heading
-        emitted = 1
-      }
-      if ($0 ~ /^(- |\* |[0-9]+[.)] )[^[:space:]]/)
-        printf "- %s:%d | %s\n", name, FNR, $0
-    }
-    END { flush_step() }
-  ' "${files[@]}"
-  exit
-fi
-
 [[ "$mode" = approve || "$mode" = protect ]] || fail 'Unknown check mode.'
 current="$(bash "$here/markdown-field" 'Task version' "$plan")" || exit 1
+# New transitions record recovery and review state in the current Plan.
+number="${current#v}"
+if [[ "$number" =~ ^[0-9]+$ ]] && [ "$number" -gt 1 ]; then
+  previous="v$((number - 1))"
+  old_dir="$dir/old/$previous"
+  if [ ! -f "$old_dir/version.md" ]; then
+    [ ! -L "$dir/old" ] && [ ! -L "$old_dir" ] && [ ! -L "$old_dir/plan.md" ] ||
+      fail 'Use direct paths for the version archive.'
+    record="$(awk -v old="$previous" -v current="$current" "$markdown_scan"'
+      /^## / { section = $0; in_transition = 0; next }
+      section == "## Version History" && /^### / {
+        in_transition = ($0 == "### " old " -> " current)
+        if (in_transition) count++
+        next
+      }
+      in_transition && /^- Previous Git commit: / { revision = $5; revisions++; next }
+      in_transition && /^- Previous archive: / { archives++; next }
+      in_transition && /^- Pending: describe the reason/ { pending = 1; next }
+      in_transition && $0 !~ /^[[:space:][:punct:]]*$/ { content = 1 }
+      END {
+        if (count != 1 || revisions > 1 || archives > 1 || fence != "") exit 1
+        print revision "|" content "|" pending
+      }
+    ' "$plan")" || fail "Describe the $previous -> $current changes in Version History before approval."
+    IFS='|' read -r revision content pending <<< "$record"
+    git_plan=0
+    if [ -n "$revision" ]; then
+      [[ "$revision" =~ ^[0-9a-f]{40,64}$ ]] || fail 'Invalid previous Git commit.'
+      prefix="$(git -C "$dir" rev-parse --show-prefix 2>/dev/null)" || fail 'Previous Git commit is unavailable.'
+      git -C "$dir" cat-file -e "$revision^{commit}" 2>/dev/null || fail 'Previous Git commit is unavailable.'
+      if git -C "$dir" cat-file -e "$revision:${prefix}plan.md" 2>/dev/null; then git_plan=1; fi
+    fi
+    [ -f "$old_dir/plan.md" ] || [ "$git_plan" = 1 ] || fail "Previous Plan is unavailable in Git or $previous."
+    prior_plan="$old_dir/plan.md"
+    if [ ! -f "$prior_plan" ]; then
+      prior_plan="$(mktemp "$dir/.taskflow-previous-plan.XXXXXX")" || fail 'Cannot inspect the previous Plan.'
+      trap 'rm -f -- "$prior_plan"' EXIT
+      git -C "$dir" show "$revision:${prefix}plan.md" > "$prior_plan" || fail 'Previous Plan is unavailable in Git.'
+    fi
+    [ "$(bash "$here/markdown-field" 'Task version' "$prior_plan")" = "$previous" ] ||
+      fail "Previous Plan does not match $previous."
+    if [ "$mode" = protect ]; then
+      if bash "$here/approval-check" "$prior_plan" >/dev/null 2>&1; then
+        fail "Finish reviewing $current before opening another version. Revise the pending Plan in place."
+      fi
+      exit 0
+    fi
+    [ "$content" = 1 ] && [ "$pending" != 1 ] ||
+      fail "Describe the $previous -> $current changes in Version History before approval."
+    exit 0
+  fi
+fi
 archive=''
 for meta in "$dir"/old/v*/version.md; do
   [ -f "$meta" ] || continue
