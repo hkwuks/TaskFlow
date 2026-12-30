@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [1.3.17] ? 2026-12-30
+
+### Changed
+
+- Keep concise, readable task version transitions in the current Plan instead of creating a separate version record for each transition.
+- Recover prior task documents from Git when available, or from archived copies when necessary; preserve existing archives and approval safeguards.
+
+### Installation
+
+- Update pinned marketplace references to `v1.3.17`. Copilot uses the standalone plugin from the release tag; Gemini uses the platform-specific release assets.
+
+### Verification
+
+- The [merged main Hooks workflow](https://github.com/hkwuks/TaskFlow/actions/runs/52656346379) passed Ubuntu, macOS and Windows; its release consistency result was reused under the existing verified-input rule.
+- Task transition fixtures and host packaging paths were checked. Interactive sessions on the seven supported hosts were not run. Git-only snapshots may become unavailable if their history is rewritten.
+- The release diff consists of version metadata, installation references, this changelog and the generated Copilot runtime.
+
 ## [1.3.16] — 2026-12-27
 
 ### Fixed
