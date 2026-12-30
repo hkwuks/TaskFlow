@@ -38,17 +38,10 @@ has an issue number or URL.
 ## 简化任务版本变更记录，移除新增 version.md 并在 Plan 中记录
 
 - ID: TF-20261229-64faf9
-- Status: in_progress
-- Priority: normal
-- Owner: Unknown
-- Source: 用户确认方案
-- Kind: internal
-- Added: 2026-12-29
-- Updated: 2026-12-29
+- Status: done
 - Goal: 简化任务版本变更记录，移除新增 version.md 并在 Plan 中记录可读变更，保留历史资料与恢复能力
-- Task: `TaskFlowDocs/2026-12-29-readable-version-history/`
-- Initial files: plan.md=a360fc7264258140616f1c4583b5c415f37ecc40057e7b9871304711e960152e prd.md=e240dfa802ccc4f12ef63b2beee159f6e8618831c25c7d257c29cdb12c848c33
-- Next action: Complete PRD / Spec / Plan and request approval.
+- Task: `TaskFlowDocs/achieved/2026-12-29-readable-version-history/`
+- Next action: None — completed and archived.
 
 ## Always run selected release consistency checks against current Git refs
 

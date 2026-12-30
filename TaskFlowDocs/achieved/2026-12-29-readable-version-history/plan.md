@@ -1,6 +1,6 @@
 # Plan — 简化任务版本变更记录
 > Task version: v1
-> Status: checking
+> Status: completed
 
 No spec required — 修改现有版本转换及审批流程。
 
@@ -92,6 +92,9 @@ No spec required — 修改现有版本转换及审批流程。
 - 先让真实版本转换与审批通过，再完成用户文档和共享宿主核验。
 
 ## Verification / Review
+
+- 2026-12-30: PR code commit `5c810eb49802bb868e8d07f5c31bcf48ecb6d2da` passed the [Hooks workflow, attempt 4](https://github.com/hkwuks/TaskFlow/actions/runs/52553187949): Ubuntu, macOS, all Windows jobs, release, evals, CI reuse and Todo audit. macOS attempts 1-3 did not finish; attempt 4 ran successfully.
+- PR template mapping: summary and scope describe readable version history; traceability is TF-20261229-64faf9 targeting hkwuks/TaskFlow main; verification includes the linked code CI, git diff --check and Skill validation; host coverage distinguishes static checks from unrun real sessions.
 
 - PR Hooks run 52549262775 found a synthetic version-bump fixture bypassing the actual transition, and Windows Git failed to read a prior Plan from a long Unicode path. The fixture now performs real transitions; Git blob reads use cat-file. The revised PR CI is the final cross-platform check.
 

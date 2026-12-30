@@ -1,6 +1,6 @@
 # 简化任务版本变更记录
 > Task version: v1
-> Status: checking
+> Status: completed
 
 ## Goal
 
