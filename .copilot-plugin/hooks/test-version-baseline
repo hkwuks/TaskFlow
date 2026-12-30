@@ -51,9 +51,14 @@ reject check check "$fixture" "$task" v2
 git -C "$fixture" add TaskFlowDocs/other-task.md
 git -C "$fixture" commit -qm other
 printf '# PRD\n> Task version: v2\n> Status: in_progress\n' > "$fixture/TaskFlowDocs/$task/prd.md"
-printf '# Plan\n> Task version: v2\n> Status: in_progress\n\n## Approval\n- Status: approved\n' > "$fixture/TaskFlowDocs/$task/plan.md"
+printf '# Plan\n> Task version: v2\n> Status: in_progress\n\n## Approval\n- Status: approved\n- Approved by: fixture\n- Approved at: 2026-11-12 00:00 +0000\n- Approved version: v2\n- Approved scope: PRD / Plan\n' > "$fixture/TaskFlowDocs/$task/plan.md"
 printf 'new code\n' >> "$fixture/code.txt"
-reject bash "$HERE/version" "$task" v3 "$fixture" prd.md
+if bash "$HERE/version" "$task" v3 "$fixture" prd.md > "$fixture/TaskFlowDocs/$task/version-rejection" 2>&1; then
+  echo 'expected refusal for uncommitted repository changes' >&2; exit 1
+fi
+grep -Fq 'repository changes must be committed before check v2' "$fixture/TaskFlowDocs/$task/version-rejection" || {
+  cat "$fixture/TaskFlowDocs/$task/version-rejection" >&2; exit 1
+}
 grep -q '^> Task version: v2$' "$fixture/TaskFlowDocs/$task/plan.md"
 [ ! -e "$fixture/TaskFlowDocs/$task/old/v2" ]
 git -C "$fixture" add code.txt

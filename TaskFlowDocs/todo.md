@@ -35,6 +35,14 @@ has an issue number or URL.
 
 <!-- Add new items at the top using the template below. -->
 
+## 简化任务版本变更记录，移除新增 version.md 并在 Plan 中记录
+
+- ID: TF-20261229-64faf9
+- Status: done
+- Goal: 简化任务版本变更记录，移除新增 version.md 并在 Plan 中记录可读变更，保留历史资料与恢复能力
+- Task: `TaskFlowDocs/achieved/2026-12-29-readable-version-history/`
+- Next action: None — completed and archived.
+
 ## Always run selected release consistency checks against current Git refs
 
 - ID: TF-20261227-ee9651

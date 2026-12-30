@@ -1974,12 +1974,14 @@ fi
 [ ! -e "$dirty/old/v2" ] || { echo "FAIL rejected version still created the archive"; exit 1; }
 [ "$dirty_before" = "$(digest "$dirty/prd.md")" ] || { echo "FAIL rejected version mutated the root document"; exit 1; }
 grep -q '> Task version: v2' "$dirty/plan.md" || { echo "FAIL rejected version bumped the root Plan"; exit 1; }
-# Committing the superseded version is the documented way out, and then the
-# archive holds that committed content.
+# Once committed, the previous content is recovered from Git without a copy.
 ( cd "$vroot" && git add -A && git commit -q -m superseded ) || { echo "FAIL fixture commit"; exit 1; }
 bash "$HERE/version" 2026-09-09-dirty v3 "$vroot" prd.md >/dev/null
-[ -f "$dirty/old/v2/prd.md" ] || { echo "FAIL clean superseded version not archived"; exit 1; }
-[ "$dirty_before" = "$(digest "$dirty/old/v2/prd.md")" ] || { echo "FAIL archive differs from the committed version"; exit 1; }
+[ ! -e "$dirty/old/v2/prd.md" ] || { echo "FAIL Git-recoverable PRD duplicated"; exit 1; }
+revision="$(git -C "$vroot" rev-parse HEAD)"
+grep -Fxq -- "- Previous Git commit: $revision" "$dirty/plan.md" || { echo "FAIL previous Git commit not recorded"; exit 1; }
+git -C "$vroot" show "$revision:TaskFlowDocs/2026-09-09-dirty/prd.md" > "$tmp/recovered-prd"
+[ "$dirty_before" = "$(digest "$tmp/recovered-prd")" ] || { echo "FAIL recovered PRD differs from the committed version"; exit 1; }
 # Documents kept out of Git have no committed baseline to protect and stay
 # archivable while dirty.
 uroot="$tmp/version-untracked"
@@ -4948,6 +4950,9 @@ mkdir -p "$vb/TaskFlowDocs/2026-09-27-inherit"
 git -C "$vb" init -q
 fixture_repository_rules "$vb"
 vb_name=2026-09-27-inherit
+git -C "$vb" add CONTRIBUTING.md CODE_STYLE.md
+git -C "$vb" -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false commit -qm baseline
+bash "$HERE/version-baseline" init "$vb" "$vb_name" v1
 vb_plan() {  # vb_plan <version>
   cat > "$vb/TaskFlowDocs/$vb_name/plan.md" <<EOF
 # Plan
@@ -4993,17 +4998,15 @@ for s in "PRD:requirements elicitation and framing" "Plan:work breakdown and tas
   bash "$HERE/task" unaided "${s%%:*}" --considered "${s#*:}" --checked 'fixture capability inventory' --none --root "$vb" >/dev/null \
     || { echo "FAIL v1 unaided ${s%%:*}"; exit 1; }
 done
-bash "$HERE/task" approve "$vb_name" --root "$vb" >/dev/null 2>"$vb/approve.err" \
-  || { echo "FAIL v1 approve:"; cat "$vb/approve.err"; exit 1; }
+bash "$HERE/task" approve "$vb_name" --root "$vb" >/dev/null 2>"$tmp/version-inherit-approve.err" \
+  || { echo "FAIL v1 approve:"; cat "$tmp/version-inherit-approve.err"; exit 1; }
 vb_evidence_v1="$(wc -l < "$vb_store/evidence" | tr -d ' ')"
 vb_seq_v1="$(awk -F'|' 'NF == 6 { s = $4 + 0 } { if (s > m) m = s } END { print m + 0 }' "$vb_store/released")"
 
-# v2: change the version and nothing else. Approve must now pass with no new
-# declaration, and it must say which stages it inherited — a stage that passes
-# with no row in `released` at this version reads as a hole otherwise.
-vb_plan v2
-sed 's/^> Task version: v1$/> Task version: v2/' "$vb/TaskFlowDocs/$vb_name/prd.md" > "$vb/p.tmp"
-mv "$vb/p.tmp" "$vb/TaskFlowDocs/$vb_name/prd.md"
+# v2 uses the real transition; only the stage declarations stay unchanged.
+bash "$HERE/version" "$vb_name" v2 "$vb" prd.md >/dev/null
+awk '/^- Pending: describe the reason/ { print "- Changes: preserve existing stage declarations."; next } { print }' "$vb/TaskFlowDocs/$vb_name/plan.md" > "$tmp/version-inherit-plan"
+mv "$tmp/version-inherit-plan" "$vb/TaskFlowDocs/$vb_name/plan.md"
 vb_out="$tmp/version-inherit-approve.out"
 bash "$HERE/task" approve "$vb_name" --root "$vb" > "$vb_out" 2>&1 \
   || { echo "FAIL approve refused a bumped version with unchanged stages:"; cat "$vb_out"; exit 1; }
@@ -5023,9 +5026,9 @@ grep -q 'stage \[PRD\] inherited from v1' "$vb_out" \
 
 # A stage with its own record in the new version uses it, not the old one. A
 # different class at v3 proves which record answered: the Plan line has to match.
-vb_plan v3
-sed 's/^> Task version: v2$/> Task version: v3/' "$vb/TaskFlowDocs/$vb_name/prd.md" > "$vb/p.tmp"
-mv "$vb/p.tmp" "$vb/TaskFlowDocs/$vb_name/prd.md"
+bash "$HERE/version" "$vb_name" v3 "$vb" prd.md >/dev/null
+awk '/^- Pending: describe the reason/ { print "- Changes: update the PRD capability class."; next } { print }' "$vb/TaskFlowDocs/$vb_name/plan.md" > "$tmp/version-inherit-plan"
+mv "$tmp/version-inherit-plan" "$vb/TaskFlowDocs/$vb_name/plan.md"
 sed 's|considered: requirements elicitation and framing$|considered: divergent exploration|' \
   "$vb/TaskFlowDocs/$vb_name/plan.md" > "$vb/p.tmp"
 mv "$vb/p.tmp" "$vb/TaskFlowDocs/$vb_name/plan.md"
@@ -8330,12 +8333,9 @@ if printf '%s\n' "$empty_out" | grep -q 'possible conflict'; then
 fi
 echo ok
 
-echo "== an achieved Task version has its old/ directory for every version below it =="
-# The half this entry absorbed from TF-20261008-4d37b2. `hooks/version` writes
-# `old/vN/` before bumping the root to `vN+1`, so a missing directory means a
-# superseded version was overwritten in place rather than archived -- and the
-# recovery procedure has nothing to restore. Measured 2026-10-24: all 83 achieved
-# tasks, 0 gaps, so this is a regression guard rather than a repair.
+echo "== an achieved Task version has recoverable prior versions =="
+# A prior version is recoverable from either its archive or the exact Git
+# commit recorded in the current Plan. Missing both remains a regression.
 #
 # The fixture is written rather than found, because the live tree has no gap to
 # demonstrate against, and an assertion never seen to fail is not known to run.
@@ -8344,6 +8344,14 @@ mkdir -p "$vg/TaskFlowDocs/achieved/2026-01-01-gap/old/v1" "$vg/TaskFlowDocs/ach
 printf '> Task version: v3\n' > "$vg/TaskFlowDocs/achieved/2026-01-01-gap/plan.md"
 printf '> Task version: v3\n' > "$vg/TaskFlowDocs/achieved/2026-01-02-sound/plan.md"
 printf -- '- Task version: v2\n' > "$vg/TaskFlowDocs/achieved/2026-01-03-legacy/plan.md"
+git -c init.defaultBranch=main init -q "$vg"
+mkdir -p "$vg/TaskFlowDocs/2026-01-04-git"
+printf '> Task version: v1\n' > "$vg/TaskFlowDocs/2026-01-04-git/plan.md"
+git -C "$vg" add TaskFlowDocs/2026-01-04-git/plan.md
+git -C "$vg" -c user.name=Fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false commit -qm baseline
+vg_commit="$(git -C "$vg" rev-parse HEAD)"
+mkdir -p "$vg/TaskFlowDocs/achieved/2026-01-04-git"
+printf '> Task version: v2\n\n## Version History\n\n### v1 -> v2\n\n- Previous Git commit: %s\n' "$vg_commit" > "$vg/TaskFlowDocs/achieved/2026-01-04-git/plan.md"
 
 # version_gaps <root> — print "<task-id> old/vN" for every version with no archive.
 version_gaps() {
@@ -8354,7 +8362,18 @@ version_gaps() {
     [ -n "$v" ] || continue
     n=$((v - 1))
     while [ "$n" -ge 1 ]; do
-      [ -d "$task_dir/old/v$n" ] || printf '%s old/v%s\n' "$(basename "$task_dir")" "$n"
+      if [ ! -d "$task_dir/old/v$n" ]; then
+        next=$((n + 1))
+        revision="$(awk -v old="v$n" -v next_version="v$next" '
+          /^## / { section = $0; active = 0; next }
+          section == "## Version History" && /^### / { active = ($0 == "### " old " -> " next_version); next }
+          active && /^- Previous Git commit: / { print $5; exit }
+        ' "$plan")"
+        task_name="$(basename "$task_dir")"
+        if ! [[ "$revision" =~ ^[0-9a-f]{40,64}$ ]] || ! git -C "$1" cat-file -e "$revision:TaskFlowDocs/$task_name/plan.md" 2>/dev/null; then
+          printf '%s old/v%s\n' "$task_name" "$n"
+        fi
+      fi
       n=$((n - 1))
     done
   done

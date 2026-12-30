@@ -157,7 +157,48 @@ cp "$fixture/signed" "$plan"
 git add -- TaskFlowDocs
 commit_fixture . v1
 bash "$HERE/version" "$task" v2 . prd.md spec.md plan.md >/dev/null
+[ ! -e "$dir/old/v1/version.md" ] || { echo "FAIL: version.md should not be generated" >&2; exit 1; }
+[ ! -e "$dir/old/v1/plan.md" ] || { echo "FAIL: Git-recoverable Plan was copied" >&2; exit 1; }
+git show "HEAD:TaskFlowDocs/$task/plan.md" > "$fixture/recovered-plan"
+cmp -s "$fixture/signed" "$fixture/recovered-plan"
+expect_refusal 'Describe the v1 -> v2 changes' approve
+cp "$plan" "$fixture/pending-summary"
+sed '/^- Pending: describe the reason/d' "$fixture/pending-summary" > "$plan"
+expect_refusal 'Describe the v1 -> v2 changes' approve
+cp "$fixture/pending-summary" "$plan"
+printf '%s\n' '- An extra line must not make the placeholder valid.' >> "$plan"
+expect_refusal 'Describe the v1 -> v2 changes' approve
+cp "$fixture/pending-summary" "$plan"
+sed 's/^- Previous Git commit: .*/- Previous Git commit: 0000000000000000000000000000000000000000/' "$fixture/pending-summary" > "$plan"
+expect_refusal 'Previous Git commit is unavailable' approve
+cp "$fixture/pending-summary" "$plan"
+expect_refusal 'Finish reviewing v2' bash "$HERE/version" "$task" v3 . plan.md
+if compgen -G "$dir/.taskflow-previous-plan.*" > /dev/null; then
+  echo 'FAIL: previous Plan temporary file was not removed' >&2; exit 1
+fi
+awk '/^- Pending: describe the reason/ {
+  print "- Reason: User changed the trial."
+  print "- Changed: Select the team first."
+  print "- Retained: Preserve original inputs and permissions."
+  print "- Verification: Re-run the dispatch trial."
+  next
+} { print }' "$plan" > "$fixture/completed-summary"
+cp "$fixture/completed-summary" "$plan"
+bash "$HERE/version-inheritance" approve "$dir"
+
+# Preserve the existing regression for a previously archived version.
+mkdir -p "$dir/old/v1"
+for f in prd.md spec.md plan.md; do git show "HEAD:TaskFlowDocs/$task/$f" > "$dir/old/v1/$f"; done
 metadata="$dir/old/v1/version.md"
+{
+  printf '> Superseded by: v2\n\n## Inheritance Baseline\n'
+  awk '/First dispatch is autonomous/ { printf "- prd.md:%d | %s\n", NR, $0 }' "$dir/old/v1/prd.md"
+  awk '
+    /^### Step 1 / { printf "- plan.md:%d | %s [done]\n", NR, $0 }
+    /^### Step 2 / { printf "- plan.md:%d | %s [pending]\n", NR, $0 }
+    /^- Acceptance: / { printf "- plan.md:%d | %s\n", NR, $0 }
+  ' "$dir/old/v1/plan.md"
+} > "$metadata"
 grep -Fq 'First dispatch is autonomous.' "$metadata"
 grep -Fq 'Freeze the original dispatch receipt [done]' "$metadata"
 grep -Fq 'Check failure repair against the initial attempt [pending]' "$metadata"
@@ -230,3 +271,167 @@ cmp -s "$fixture/signed" "$dir/old/v1/plan.md"
 cp "$fixture/v2-body" "$plan"
 printf -- '- Replaced scope: Replace dispatch experiments with a documentary audit because execution permissions have ended.\n' >> "$plan"
 bash "$HERE/version-inheritance" approve "$dir"
+
+# A file-mode task has no Git history to recover from; successive transitions
+# must retain each prior Plan and keep both summaries in the current Plan.
+file_root="$fixture/file-mode"
+file_task=2026-12-03-file-mode
+file_docs="$file_root/TaskFlowDocs/$file_task"
+mkdir -p "$file_docs"
+cat > "$file_docs/prd.md" <<'PRD'
+# PRD
+> Task version: v1
+> Status: ready
+PRD
+cat > "$file_docs/plan.md" <<'PLAN'
+# Plan
+> Task version: v1
+> Status: ready
+## Approval
+- Status: approved
+- Approved by: fixture
+- Approved at: 2026-12-03 12:00 +0000
+- Approved version: v1
+- Approved scope: PRD / Plan
+## Version History
+- v1: initial plan.
+PLAN
+export GIT_CEILING_DIRECTORIES="$fixture"
+bash "$HERE/version" "$file_task" v2 "$file_root" prd.md >/dev/null
+[ -f "$file_docs/old/v1/plan.md" ] && [ ! -e "$file_docs/old/v1/version.md" ]
+cp "$file_docs/old/v1/plan.md" "$fixture/file-old-plan"
+sed 's/^> Task version: v1$/> Task version: v9/' "$fixture/file-old-plan" > "$file_docs/old/v1/plan.md"
+if bash "$HERE/version-inheritance" approve "$file_docs" > "$fixture/file-output" 2>&1; then
+  echo 'FAIL: incorrect previous version accepted' >&2; exit 1
+fi
+grep -Fq 'Previous Plan does not match v1' "$fixture/file-output"
+cp "$fixture/file-old-plan" "$file_docs/old/v1/plan.md"
+if bash "$HERE/version" "$file_task" v3 "$file_root" prd.md > "$fixture/file-output" 2>&1; then
+  echo 'FAIL: file-mode version advanced without approval' >&2; exit 1
+fi
+grep -Fq 'Finish reviewing v2' "$fixture/file-output"
+awk '/^- Pending: describe the reason/ { print "- Changes: Keep original constraints and test the new behavior."; next } { print }' "$file_docs/plan.md" > "$fixture/file-plan"
+cp "$fixture/file-plan" "$file_docs/plan.md"
+bash "$HERE/version-inheritance" approve "$file_docs"
+awk '
+  /^- Status: requested$/ { print "- Status: approved"; next }
+  /^- Approved by: pending$/ { print "- Approved by: fixture"; next }
+  /^- Approved at: pending$/ { print "- Approved at: 2026-12-03 13:00 +0000"; next }
+  /^- Approved version: pending$/ { print "- Approved version: v2"; next }
+  /^- Approved scope: pending$/ { print "- Approved scope: PRD / Plan"; next }
+  { print }
+' "$file_docs/plan.md" > "$fixture/file-approved"
+cp "$fixture/file-approved" "$file_docs/plan.md"
+bash "$HERE/version" "$file_task" v3 "$file_root" prd.md >/dev/null
+[ -f "$file_docs/old/v2/plan.md" ] && [ ! -e "$file_docs/old/v2/version.md" ]
+grep -Fq '### v1 -> v2' "$file_docs/plan.md"
+grep -Fq '### v2 -> v3' "$file_docs/plan.md"
+unset GIT_CEILING_DIRECTORIES
+echo 'PASS version history in file mode'
+
+# Mixed mode: the previous Plan is untracked while the PRD is in Git.
+mixed_root="$fixture/mixed-mode"
+mixed_task=2026-12-04-mixed-mode
+mixed_docs="$mixed_root/TaskFlowDocs/$mixed_task"
+mkdir -p "$mixed_docs"
+git -c init.defaultBranch=main init -q "$mixed_root"
+printf '# PRD\n> Task version: v1\n> Status: ready\n' > "$mixed_docs/prd.md"
+cat > "$mixed_docs/plan.md" <<'PLAN'
+# Plan
+> Task version: v1
+> Status: ready
+## Approval
+- Status: approved
+- Approved by: fixture
+- Approved at: 2026-12-04 12:00 +0000
+- Approved version: v1
+- Approved scope: PRD / Plan
+## Version History
+- v1: initial.
+PLAN
+git -C "$mixed_root" add "TaskFlowDocs/$mixed_task/prd.md"
+commit_fixture "$mixed_root" initial
+bash "$HERE/version-baseline" init "$mixed_root" "$mixed_task" v1
+bash "$HERE/version" "$mixed_task" v2 "$mixed_root" prd.md >/dev/null
+[ -f "$mixed_docs/old/v1/plan.md" ] || { echo 'FAIL: untracked Plan not retained' >&2; exit 1; }
+[ ! -e "$mixed_docs/old/v1/prd.md" ] || { echo 'FAIL: tracked PRD was duplicated' >&2; exit 1; }
+grep -q '^- Previous Git commit:' "$mixed_docs/plan.md"
+awk '/^- Pending: describe the reason/ { print "- Changes: retain the original requirement."; next } { print }' "$mixed_docs/plan.md" > "$fixture/mixed-plan"
+cp "$fixture/mixed-plan" "$mixed_docs/plan.md"
+bash "$HERE/version-inheritance" approve "$mixed_docs"
+if bash "$HERE/version" "$mixed_task" v3 "$mixed_root" prd.md > "$fixture/mixed-output" 2>&1; then
+  echo 'FAIL: mixed-mode version advanced without approval' >&2; exit 1
+fi
+grep -Fq 'Finish reviewing v2' "$fixture/mixed-output"
+echo 'PASS version history in mixed mode'
+
+# A Plan removed from the index may still exist at HEAD but have local edits.
+# Its current file, not the stale Git copy, is the recoverable old version.
+removed_root="$fixture/removed-from-index"
+removed_task=2026-12-05-removed-index
+removed_docs="$removed_root/TaskFlowDocs/$removed_task"
+mkdir -p "$removed_docs"
+git -c init.defaultBranch=main init -q "$removed_root"
+printf '# PRD\n> Task version: v1\n> Status: ready\n' > "$removed_docs/prd.md"
+cat > "$removed_docs/plan.md" <<'PLAN'
+# Plan
+> Task version: v1
+> Status: ready
+## Approval
+- Status: approved
+- Approved by: fixture
+- Approved at: 2026-12-05 12:00 +0000
+- Approved version: v1
+- Approved scope: PRD / Plan
+## Version History
+- v1: initial.
+PLAN
+git -C "$removed_root" add "TaskFlowDocs/$removed_task"
+commit_fixture "$removed_root" initial
+git -C "$removed_root" rm --cached -q "TaskFlowDocs/$removed_task/plan.md"
+printf '\nLOCAL PLAN CHANGE\n' >> "$removed_docs/plan.md"
+bash "$HERE/version-baseline" init "$removed_root" "$removed_task" v1
+bash "$HERE/version" "$removed_task" v2 "$removed_root" prd.md >/dev/null
+grep -Fxq 'LOCAL PLAN CHANGE' "$removed_docs/old/v1/plan.md" || {
+  echo 'FAIL: unindexed local Plan was replaced by a stale Git version' >&2; exit 1
+}
+grep -q '^- Previous Git commit:' "$removed_docs/plan.md"
+echo 'PASS version history after index removal'
+
+# Hidden index flags must not cause a modified approved document to be
+# recovered from the stale Git blob.
+flag_root="$fixture/hidden-index-flags"
+flag_task=2026-12-06-hidden-flags
+flag_docs="$flag_root/TaskFlowDocs/$flag_task"
+mkdir -p "$flag_docs"
+git -c init.defaultBranch=main init -q "$flag_root"
+printf '# PRD\n> Task version: v1\n> Status: ready\n' > "$flag_docs/prd.md"
+cat > "$flag_docs/plan.md" <<'PLAN'
+# Plan
+> Task version: v1
+> Status: ready
+## Approval
+- Status: approved
+- Approved by: fixture
+- Approved at: 2026-12-06 12:00 +0000
+- Approved version: v1
+- Approved scope: PRD / Plan
+## Version History
+- v1: initial.
+PLAN
+git -C "$flag_root" add "TaskFlowDocs/$flag_task"
+commit_fixture "$flag_root" initial
+bash "$HERE/version-baseline" init "$flag_root" "$flag_task" v1
+for flag in skip-worktree assume-unchanged; do
+  git -C "$flag_root" update-index "--$flag" "TaskFlowDocs/$flag_task/prd.md"
+  printf '\nLOCAL %s CHANGE\n' "$flag" >> "$flag_docs/prd.md"
+  if bash "$HERE/version" "$flag_task" v2 "$flag_root" prd.md > "$fixture/flag-output" 2>&1; then
+    echo "FAIL: hidden $flag change accepted" >&2; exit 1
+  fi
+  grep -Fq 'uncommitted changes hidden by the Git index' "$fixture/flag-output"
+  [ ! -e "$flag_docs/old/v1" ] || { echo "FAIL: rejected $flag change created archive" >&2; exit 1; }
+  grep -Fxq '> Task version: v1' "$flag_docs/plan.md"
+  git -C "$flag_root" update-index "--no-$flag" "TaskFlowDocs/$flag_task/prd.md"
+  git -C "$flag_root" restore --worktree -- "TaskFlowDocs/$flag_task/prd.md"
+done
+echo 'PASS hidden Git index flags preserve the approved version'
