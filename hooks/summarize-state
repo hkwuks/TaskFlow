@@ -121,6 +121,13 @@ if [ -f "$todo" ] && { [ "$verbose" = "1" ] || [ "${#active[@]}" -eq 0 ]; }; the
     function ltrim(s) { sub(/^[[:space:]]+/, "", s); return s }
     function rtrim(s) { sub(/[[:space:]]+$/, "", s); return s }
     function trim(s) { return rtrim(ltrim(s)) }
+    function utf8_prefix(s, limit) {
+      if (length(s) <= limit) return s
+      # LC_ALL=C counts bytes. Back up while the first excluded byte
+      # is a UTF-8 continuation byte (0x80-0xBF).
+      while (limit > 0 && substr(s, limit + 1, 1) ~ /[\200-\277]/) limit--
+      return substr(s, 1, limit)
+    }
     function rfield(a, b, name,   i, p) {
       p = "- " name ":"
       for (i = a; i <= b; i++) if (index(line[i], p) == 1) return trim(substr(line[i], length(p) + 1))
@@ -139,8 +146,7 @@ if [ -f "$todo" ] && { [ "$verbose" = "1" ] || [ "${#active[@]}" -eq 0 ]; }; the
         if (id ~ /[[:space:]]/) continue
         st = rfield(a, b, "Status")
         if (st == "done") continue
-        g = rfield(a, b, "Goal")
-        if (length(g) > 120) g = substr(g, 1, 120)
+        g = utf8_prefix(rfield(a, b, "Goal"), 120)
         printf "- %s | %s | %s\n", id, (st == "" ? "?" : st), g
       }
     }
