@@ -1022,6 +1022,22 @@ invalid=$(TASKFLOW_REPO_ROOT="$compact" TASKFLOW_TASK_ID=missing bash "$HERE/sum
 echo "$invalid" | grep -q 'Requested task unavailable' || { echo "FAIL invalid task diagnostic"; exit 1; }
 echo ok
 
+echo "== Todo summaries keep whole UTF-8 characters within 120 bytes =="
+summary_root="$tmp/utf8-summary"
+mkdir -p "$summary_root/TaskFlowDocs"
+# 39 common Chinese characters occupy 117 bytes. Vary the remaining space.
+han=$(printf '中%.0s' {1..39})
+ascii=$(printf '%0120d' 0)
+printf '## Item\n- ID: %s\n- Status: inbox\n- Goal: %s\n\n' \
+  short "修复" exact "${han}中" mixed "A${han}中" mixed2 "AI${han}中" \
+  emoji "${han}😀" full "${han}中😀" ascii "${ascii}X" > "$summary_root/TaskFlowDocs/todo.md"
+summary_out=$(TASKFLOW_REPO_ROOT="$summary_root" TASKFLOW_VERBOSE=1 bash "$HERE/summarize-state")
+for row in "short | inbox | 修复" "exact | inbox | ${han}中" "mixed | inbox | A$han" \
+           "mixed2 | inbox | AI$han" "emoji | inbox | $han" "full | inbox | ${han}中" "ascii | inbox | $ascii"; do
+  grep -Fqx -- "- $row" <<< "$summary_out" || { echo "FAIL missing summary: $row"; exit 1; }
+done
+echo ok
+
 if command -v cmd.exe >/dev/null 2>&1 && command -v cygpath >/dev/null 2>&1; then
   echo "== Windows launcher finds Git Bash =="
   win_hook=$(cygpath -w "$HERE/run-hook.cmd")
